@@ -1,5 +1,4 @@
 import { useState, type ReactNode, type Ref } from "react";
-import { FileText } from "lucide-react";
 import { AccountOrderClaim } from "@/components/account/account-order-claim";
 import { OrderProductionAuthorization } from "@/components/account/order-production-authorization";
 import { OrderCancellationRequest } from "@/components/account/order-cancellation-request";
@@ -11,13 +10,16 @@ import { canReviewDirectCancellation } from "@/lib/pre-production-cancellation";
 import { postLockCancellationOrderStatus } from "@/lib/order-cancellation";
 import { orderQuoteToReview } from "@/lib/orders/order-customer-status";
 import type { GuestOrderView } from "@/lib/guest-orders";
-import { actionClass as buttonClass, primaryAction, label, OrderRecordGroup } from "./account-order-records";
-import { OrderDetailLayout, OrderRingRow, OrderSection, OrderSupportActions, detailSection as panelClass, orderMoney as money, quoteFinance } from "./order-detail-layout";
+import { actionClass as buttonClass, primaryAction, OrderQuoteHistory } from "./account-order-records";
+import { OrderDetailLayout, OrderRingGallery, OrderRingRow, OrderSection, OrderSupportActions, detailSection as panelClass, quoteFinance } from "./order-detail-layout";
+import { InvoiceDocument, OrderDocuments } from "./order-documents";
 import { OrderHandover, orderHasHandover } from "./order-handover";
 import type { LoadGuestOrder, Selection } from "./guest-order-view";
-import { openOrderTask } from "./order-gallery-navigation";
+import { QuoteReviewButton, sameQuote, type InlineQuoteReview } from "./order-quote-review";
+import { GuestPaymentActivity } from "./guest-payment-activity";
 import { orderActionPresentation } from "@/lib/orders/order-action-presentation";
 import { OrderProductionWaitNotice } from "./order-production-wait";
+import { GuestRingSpecifications } from "./order-ring-details-dialog";
 
 function GuestRingClaim({ orderId, ringNo, target }: { orderId: string; ringNo: number; target: { ringItemId: string; versionId: string } }) {
   const [open, setOpen] = useState(false);
@@ -31,9 +33,9 @@ function GuestRingClaim({ orderId, ringNo, target }: { orderId: string; ringNo: 
 }
 
 
-export function GuestOrderOverview({ result, selection, load, pending, heading, back }: {
+export function GuestOrderOverview({ result, selection, load, pending, heading, back, quoteReview }: {
   result: GuestOrderView; selection: Selection; pending: boolean; heading: Ref<HTMLHeadingElement>; back: ReactNode;
-  load: LoadGuestOrder;
+  load: LoadGuestOrder; quoteReview?: InlineQuoteReview;
 }) {
   const { order } = result;
   const [confirmedHere, setConfirmation] = useState<PaymentConfirmation>();
@@ -50,9 +52,11 @@ export function GuestOrderOverview({ result, selection, load, pending, heading, 
     postLockCancellationOrderStatus.safeParse(order.status).success);
   const currentQuote = result.quotes.state === "ready" ? orderQuoteToReview(order.status, result.quotes.value) : undefined;
   const published = result.quotes.state === "ready" ? result.quotes.value : [];
-  const accepted = published.filter(({ quoteType, status }) => quoteType === "FINAL" && status === "ACCEPTED");
-  const summary = currentQuote ?? (accepted.length === 1 ? accepted[0] : undefined);
-  const history = published.filter(({ id }) => id !== currentQuote?.id);
+  const accepted = published.filter(({ quoteType, status }) => quoteType === "FINAL" && ["ACCEPTED", "CONFIRMED"].includes(status));
+  const summary = currentQuote ?? (accepted.length === 1 ? accepted[0] : undefined) ??
+    (published.length === 1 && ["ISSUED", "PUBLISHED", "ACTIVE"].includes(published[0].status) ? published[0] : undefined);
+  const history = published.filter(({ id }) => id !== summary?.id);
+  const reviewIsCurrent = sameQuote(currentQuote, quoteReview?.quote);
   const finance = summary && quoteFinance(summary);
   const cancellation = <OrderCancellationRequest key={`request-${order.id}`} actor="guest" orderId={order.id}
     orderStatus={order.status} current={result.cancellation} panelClass={panelClass} />;
@@ -61,63 +65,54 @@ export function GuestOrderOverview({ result, selection, load, pending, heading, 
   });
   const receiving = handover && <OrderHandover order={order} scope="guest" pickupAvailable={result.storeHandoverStatusAvailable}
     buttonClass={buttonClass} onGuestAccessExpired={() => load(selection, false)} onOrderUpdated={() => load(selection, false)} />;
+  const priorityProof = authorizationPending && !currentQuote;
   const productionProof = authorization && <OrderProductionAuthorization key={`production-${order.id}`} orderId={order.id} scope="guest"
-    buttonClass={buttonClass} panelClass={panelClass} onGuestAccessExpired={() => load(selection, false)} />;
+    buttonClass={buttonClass} panelClass={priorityProof ? panelClass : ""} showTitle={priorityProof} onGuestAccessExpired={() => load(selection, false)} />;
   const productionWait = !activeCancellation && order.productionWait;
   const priority = confirmation || activeCancellation || currentQuote || showPayment || authorizationPending || priorityHandover || productionWait ? <>
     {confirmation && <PaymentConfirmed payment={confirmation} order={{ reference: order.orderNo }} />}
     {activeCancellation && <div id="order-support" className="scroll-mt-24">{cancellation}</div>}
     {productionWait && <OrderProductionWaitNotice wait={productionWait} />}
     {currentQuote && <OrderSection id="current-quote" title="Review your final quote">
-      <p className="text-sm">{currentQuote.quoteNo} · Version {currentQuote.versionNo}</p>
-      <button type="button" className={`${primaryAction} mt-3`} disabled={pending}
-        onClick={() => openOrderTask("quote", currentQuote)}>Review quote</button>
+      {reviewIsCurrent && quoteReview?.content}
+      <QuoteReviewButton quote={currentQuote} reviewedQuote={quoteReview?.quote} className={`${primaryAction} mt-3`} disabled={pending}>
+        Review quote
+      </QuoteReviewButton>
     </OrderSection>}
     {showPayment && <OrderPayOsPayment key={order.id} orderId={order.id} scope="guest" emphasized={paymentPrimary} disabled={pending}
       onAccessExpired={() => load(selection, false)} onOrderUpdated={() => load(selection, false, true)} onPaymentConfirmed={setConfirmation} />}
-    {authorizationPending && !currentQuote && productionProof}
+    {priorityProof && productionProof}
     {priorityHandover && receiving}
   </> : undefined;
 
-  return <OrderDetailLayout order={order} back={back} heading={heading} priority={priority} finance={finance} ringCount={result.rings.length}
-    links={[
-      { id: "order-rings", label: "Your rings" }, { id: "order-payments", label: "Payments & quotes" },
-      ...(handover ? [{ id: "order-handover", label: "Receiving" }] : []),
-      ...(support || activeCancellation ? [{ id: "order-support", label: "Order support" }] : []),
-    ]}
-    rings={<OrderSection id="order-rings" title="Your rings">
-      <ul className="divide-y divide-customer-border/35">
-        {result.rings.map((ring) => <OrderRingRow key={ring.itemNo} itemNo={ring.itemNo} name={ring.templateName} multiple={result.rings.length > 1}>
+  return <OrderDetailLayout order={order} back={back} heading={heading} priority={priority} pieces={result.rings}
+    directPayment={Boolean(showPayment && order.status === "AWAITING_P1" && !confirmation && !activeCancellation && !productionWait)}
+    nextAction={confirmation ? "View confirmation" : activeCancellation ? "View cancellation" : productionWait ? "View update" :
+      currentQuote ? "View quote" : showPayment ? "Review payment" : priorityHandover ? "Receiving details" : undefined}
+    finance={finance && (reviewIsCurrent ? { ...finance, breakdown: undefined } : finance)} personalized={false}
+    archivedQuote={!reviewIsCurrent && quoteReview?.content}
+    financialRecords={<>
+      {result.paymentsAvailable && <GuestPaymentActivity key={order.id} orderId={order.id}
+        openPayment={(paymentId) => load({ ...selection, paymentId })} accessExpired={() => load(selection, false)} />}
+      <OrderQuoteHistory quotes={history} unavailable={result.quotes.state === "unavailable"}
+        reviewedQuote={quoteReview?.quote} disabled={pending} />
+    </>}
+    rings={<OrderRingGallery>
+        {result.rings.map((ring) => <OrderRingRow key={ring.itemNo} itemNo={ring.itemNo} name={ring.templateName} multiple={result.rings.length > 1}
+          preview={ring.preview} materialName={ring.materialName} details={[ring.materialName, ring.targetSize && `Size ${ring.targetSize}`].filter(Boolean).join(" · ")}>
+          <GuestRingSpecifications ring={ring} />
           {ring.claimTarget && canStartOrderClaim(order) && <GuestRingClaim key={ring.claimTarget.versionId}
             orderId={order.id} ringNo={ring.itemNo} target={ring.claimTarget} />}
         </OrderRingRow>)}
-      </ul>
-    </OrderSection>}>
-    {authorization && (!authorizationPending || currentQuote) && <OrderSection id="order-documents" title="Documents">{productionProof}</OrderSection>}
+    </OrderRingGallery>}>
     {!priorityHandover && receiving}
-    <OrderSection id="order-payments" title="Payments & quotes">
-      {(!currentQuote || history.length > 0) && <OrderRecordGroup title="Quote history" icon={FileText}>
-        {result.quotes.state === "unavailable" ? <p className="text-sm">Quotes are temporarily unavailable.</p> :
-          !history.length ? <p className="text-sm">No published quotes are available.</p> :
-            <ul className="divide-y divide-customer-border/35 text-sm">
-              {history.map((quote) => (
-                <li key={quote.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                  <div className="min-w-0 wrap-anywhere">
-                    <p className="font-semibold">{quote.quoteNo}</p>
-                    <p>Version {quote.versionNo} · {label(quote.status)} · {money(quote.totalAmount, quote.currency)}</p>
-                  </div>
-                  <button type="button" className={buttonClass} aria-label={`View quote ${quote.quoteNo}`} disabled={pending}
-                    onClick={() => openOrderTask("quote", quote)}>View quote</button>
-                </li>
-              ))}
-            </ul>}
-      </OrderRecordGroup>}
-      {result.invoiceAvailable && <button type="button" className={buttonClass} disabled={pending}
-        onClick={() => load({ ...selection, invoice: true })}>View invoice summary</button>}
-      {result.paymentsAvailable && <button type="button" className={buttonClass} disabled={pending}
-        onClick={() => load({ ...selection, payments: true })}>View payment activity</button>}
-    </OrderSection>
-    {support && <OrderSection id="order-support" title="Order support">
+    {(result.invoiceAvailable || (authorization && !priorityProof)) && <OrderDocuments id="order-documents"
+      invoice={result.invoiceAvailable && <InvoiceDocument>
+        <button type="button" aria-haspopup="dialog" className={`${primaryAction} mt-3`} disabled={pending}
+          onClick={() => load({ ...selection, invoice: true })}>View invoice summary</button>
+      </InvoiceDocument>}
+      production={authorization && !priorityProof && productionProof} />}
+    {support && <OrderSection id="order-support" title="Order support" split>
       <OrderSupportActions>
         {cancellation}
         <PreProductionCancellation key={`direct-${order.id}`} audience="guest" orderId={order.id} orderNo={order.orderNo}

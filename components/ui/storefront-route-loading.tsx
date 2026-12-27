@@ -8,6 +8,8 @@ import { CartSkeleton } from "@/components/cart/cart-layout";
 import { CheckoutLoading } from "@/components/cart/checkout-loading";
 import { OrdersRouteLoading } from "@/components/account/orders/order-gallery-loading";
 import { AuthenticationLoading } from "@/components/account/authentication-layout";
+import { AccountWorkspaceLoading } from "@/components/account/profile/account-workspace-loading";
+import { profileSection } from "@/lib/account-profile-edit";
 import { accountDestination, accountEntry } from "@/lib/account-destination";
 import { CustomerRouteLoading } from "./customer-route-loading";
 import { ClaimsRouteLoading, MemoryRouteLoading } from "@/components/account/account-list-loading";
@@ -28,7 +30,6 @@ const focusedTitles = new Map([
   ["/memory/invitation", "Open a Memory invitation"],
 ]);
 const authLoadingMessages = new Map([
-  ["/profile", "Checking your account…"],
   ["/forgot-password", "Opening password recovery…"],
   ["/account/reset-password", "Opening your reset link…"],
   ["/auth/error", "Opening sign-in help…"],
@@ -99,7 +100,9 @@ function EditorialRouteLoading({ pathname }: { pathname: string }) {
   return <CustomerRouteLoading label="Memora" />;
 }
 
-export function StorefrontRouteLoading({ pathname, search }: { pathname: string; search?: Pick<URLSearchParams, "get"> }) {
+export function StorefrontRouteLoading({ pathname, search, accountConsultationEnabled = false }: {
+  pathname: string; search?: Pick<URLSearchParams, "get">; accountConsultationEnabled?: boolean;
+}) {
   if (pathname === "/" || pathname === "/collection" || pathname === "/design") return null;
   if (/^\/collection\/[^/]+\/[^/]+$/.test(pathname)) return <CatalogRouteLoading page="piece" path={pathname} />;
   if (pathname.startsWith("/collection/")) return <CatalogRouteLoading page="collection" path={pathname} />;
@@ -109,11 +112,18 @@ export function StorefrontRouteLoading({ pathname, search }: { pathname: string;
   if (pathname.startsWith("/design/")) return <CatalogRouteLoading page="studio" path={pathname} studioCollection={search?.get("collection")} studioFrom={search?.get("from")} />;
   if (pathname === "/cart") return <CartSkeleton studioReturn={search?.get("studio")} />;
   if (pathname === "/checkout") return <CheckoutLoading />;
-  if (pathname === "/order-status") return <OrdersRouteLoading guest={search?.get("view") === "guest"}
+  if (pathname === "/orders") return <OrdersRouteLoading guest={search?.get("view") === "guest"} orderId={search?.get("order") ?? undefined}
     ringOrderId={search?.get("ring") && !search.get("claim") ? search.get("order") ?? undefined : undefined} />;
   if (pathname === "/account/memory") return <MemoryRouteLoading detail={Boolean(search?.get("card"))}
     showcase={!search?.get("mode") && !search?.get("tab")} />;
   if (pathname === "/account/claims") return <ClaimsRouteLoading detail={Boolean(search?.get("claim"))} guest={search?.get("view") === "guest"} />;
+  if (pathname === "/profile") {
+    const destination = accountDestination(search?.get("next"));
+    const entry = accountEntry(search?.get("from"));
+    return destination || entry || search?.get("link") || search?.get("step")
+      ? <AuthenticationLoading destination={destination} entry={entry} />
+      : <AccountWorkspaceLoading consultationEnabled={accountConsultationEnabled} section={profileSection(search?.get("section") ?? undefined)} />;
+  }
   const authLoading = authLoadingMessages.get(pathname);
   if (authLoading) {
     return <AuthenticationLoading destination={accountDestination(search?.get("next"))} entry={accountEntry(search?.get("from"))} message={authLoading} />;

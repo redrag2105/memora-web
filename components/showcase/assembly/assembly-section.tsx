@@ -170,7 +170,12 @@ export function AssemblySection() {
       let resources: AssemblyModels | undefined;
       let running = true;
       let started = false;
+      let nearStage = false;
       let onScreen = false;
+      let lastScroll = -Infinity;
+      let preparationTimer = 0;
+      let idleFrame: number | undefined;
+      let pendingMount = false;
       let lastPose = -1;
       let lastNote: AssemblyNote | undefined;
       let lastOverlay = -1;
@@ -395,7 +400,8 @@ export function AssemblySection() {
           request = undefined;
           window.clearTimeout(deadline);
           resources = result;
-          setModels(result);
+          pendingMount = true;
+          schedulePreparation();
         }, (problem: unknown) => {
           if (running && request === attempt) {
             if (process.env.NODE_ENV === "development") console.warn("MEMORA Chapter II preview:", problem instanceof Error ? problem.message : "asset unavailable");
@@ -406,9 +412,33 @@ export function AssemblySection() {
       const prepare = () => {
         if (started || !running) return;
         started = true;
-        window.removeEventListener("scroll", prime);
         loadPreview(true);
       };
+      const canPrepare = () => running && nearStage && !document.hidden &&
+        !document.documentElement.hasAttribute("data-dialog-scroll-lock") &&
+        (!scene.hasAttribute("data-curtain-active") || scene.dataset.curtainState === "revealed");
+      // The poster follows the score as soon as scrolling begins. Decode and mount the first
+      // WebGL scene in a quiet slot once the curtain has exposed the chapter.
+      function schedulePreparation() {
+        if (!canPrepare() || started && !pendingMount || preparationTimer || idleFrame !== undefined) return;
+        preparationTimer = window.setTimeout(() => {
+          preparationTimer = 0;
+          if (!canPrepare()) return;
+          const run = () => {
+            idleFrame = undefined;
+            if (!canPrepare()) return;
+            if (performance.now() - lastScroll < 120) { schedulePreparation(); return; }
+            if (pendingMount) {
+              pendingMount = false;
+              setModels(resources);
+              window.removeEventListener("scroll", recordScroll);
+            } else prepare();
+          };
+          if ("requestIdleCallback" in window) idleFrame = window.requestIdleCallback(run, { timeout: 500 });
+          else run();
+        }, Math.max(0, 120 - (performance.now() - lastScroll)));
+      }
+      const recordScroll = () => { lastScroll = performance.now(); };
       const dropRenderer = () => {
         const owned = resources;
         resources = undefined;
@@ -423,7 +453,8 @@ export function AssemblySection() {
         paint();
       };
       const visible = new IntersectionObserver(([entry]) => {
-        if (entry.isIntersecting && (window.scrollY > 16 || document.readyState === "complete")) prepare();
+        nearStage = entry.isIntersecting;
+        schedulePreparation();
       }, { rootMargin: "0px 0px 180px" });
       visible.observe(windowStage);
       const visibility = new IntersectionObserver(([entry]) => {
@@ -434,25 +465,23 @@ export function AssemblySection() {
         }
       });
       visibility.observe(windowStage);
-      const prime = () => {
-        if (started) return;
-        const { top, bottom } = windowStage.getBoundingClientRect();
-        if (top < window.innerHeight + 180 && bottom > 0) prepare();
-      };
       const remeasure = new ResizeObserver(measure);
       remeasure.observe(windowStage);
       annotations.current.forEach((node) => remeasure.observe(node));
       specimens.current.forEach((node) => remeasure.observe(node));
       const handoff = new MutationObserver(() => {
+        schedulePreparation();
         if (scene.dataset.curtainState === "revealed") {
           offerLive();
           sharedFrame.invalidate?.();
         }
       });
       handoff.observe(scene, { attributes: true, attributeFilter: ["data-curtain-state"] });
-      window.addEventListener("load", prime);
-      window.addEventListener("scroll", prime, { passive: true });
-      document.addEventListener("visibilitychange", paint);
+      const lock = new MutationObserver(schedulePreparation);
+      lock.observe(document.documentElement, { attributeFilter: ["data-dialog-scroll-lock"] });
+      window.addEventListener("scroll", recordScroll, { passive: true });
+      const visibilityChanged = () => { paint(); schedulePreparation(); };
+      document.addEventListener("visibilitychange", visibilityChanged);
       requestScrollRefresh();
 
       function cleanup() {
@@ -464,14 +493,16 @@ export function AssemblySection() {
         request?.abort();
         window.clearTimeout(deadline);
         window.clearTimeout(retryTimer);
+        window.clearTimeout(preparationTimer);
+        if (idleFrame !== undefined) window.cancelIdleCallback(idleFrame);
         cancelAnimationFrame(pulse);
         visible.disconnect();
         visibility.disconnect();
         remeasure.disconnect();
         handoff.disconnect();
-        window.removeEventListener("load", prime);
-        window.removeEventListener("scroll", prime);
-        document.removeEventListener("visibilitychange", paint);
+        lock.disconnect();
+        window.removeEventListener("scroll", recordScroll);
+        document.removeEventListener("visibilitychange", visibilityChanged);
         timeline.scrollTrigger?.kill();
         timeline.kill();
         scene?.removeAttribute("data-assembly-active");

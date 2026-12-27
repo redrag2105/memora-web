@@ -250,7 +250,13 @@
   min-width: 0;
   text-align: center;
 }
-.designTitle > button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.designTitle > button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-block: .2em;
+  margin-block: -.2em;
+}
 .designTitle > button svg { grid-column: 3; margin-inline-start: .5rem; }
 .titleField {
   display: grid;

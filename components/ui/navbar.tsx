@@ -2,7 +2,7 @@
 
 import { MemoraBrandLogo } from "@/components/ui/memora-brand-logo";
 import { NotificationInbox } from "@/components/shared/notification-inbox";
-import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
+import { accountClient, accountSessionChanged, getAccountSessionChannel, readAccountSessionPreview } from "@/lib/account-client";
 import { accountSignInHref } from "@/lib/account-destination";
 import { tw } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
@@ -14,7 +14,7 @@ import { ShoppingBagBadge } from "./shopping-bag-badge";
 import styles from "./storefront-navbar.module.css";
 import { Menu, PackageSearch, PencilLine, UserRound, X } from "lucide-react";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 async function renewInboxSession() {
   return (await accountClient.recoverSession()).state === "signed-in";
@@ -32,15 +32,20 @@ export function Navbar({ pathname, presentation, blocked = false, concealed = fa
   const [profile, setProfile] = useState<{ initial: string | null }>();
   const profileInitial = profile?.initial;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     let revision = 0;
+    const showProfile = (session: Awaited<ReturnType<typeof accountClient.session>>) => {
+      setProfile(session.state === "signed-in"
+        ? { initial: Array.from(session.account.fullName.trim())[0]?.toUpperCase() ?? "" }
+        : { initial: null });
+    };
+    const preview = readAccountSessionPreview();
+    if (preview) showProfile(preview);
     const refresh = () => {
       const requested = ++revision;
       void accountClient.session().then((session) => {
         if (requested !== revision) return;
-        setProfile(session.state === "signed-in"
-          ? { initial: Array.from(session.account.fullName.trim())[0]?.toUpperCase() ?? "" }
-          : { initial: null });
+        showProfile(session);
       }, () => {
         if (requested === revision) setProfile({ initial: null });
       });
@@ -110,7 +115,7 @@ export function Navbar({ pathname, presentation, blocked = false, concealed = fa
 
           <div data-nav-actions="" className={cn(styles.actions, "flex h-full shrink-0 items-center gap-0.5 sm:gap-[3px]")}>
             <Link href={studio.href} aria-current={current(studio.href)} aria-label="Design Studio" title="Design Studio"
-              className={cn(navAction, styles.studio, "hidden sm:inline-flex", morph && isFlat && "invisible pointer-events-none")} onNavigate={navigateFromMenu}>
+              className={cn(navAction, styles.studio, "hidden sm:inline-flex")} onNavigate={navigateFromMenu}>
               <PencilLine className={styles.utilityIcon} size={17} strokeWidth={1.6} aria-hidden />
             </Link>
             <Link href={orders.href} aria-current={current(orders.href)} aria-label={orders.label} title={orders.label}
@@ -192,7 +197,11 @@ export function Navbar({ pathname, presentation, blocked = false, concealed = fa
 
           {isHome ? (
             <div data-nav-aside="" className={styles.luminousMenuAside}>
-              <div className={styles.luminousMenuImage} aria-hidden="true" />
+              <picture className={styles.luminousMenuImage}>
+                <source media="(min-width: 768px) and (min-height: 540px)" srcSet="/showcase/v4-silk-detail.webp" />
+                {/* This local WebP already matches the menu artwork crop. */}
+                <img alt="" width={1050} height={700} decoding="async" fetchPriority="low" />
+              </picture>
               <Link href="/#capabilities" onNavigate={navigateFromMenu}>Discover the engraving</Link>
             </div>
           ) : <>

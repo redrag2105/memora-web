@@ -260,14 +260,19 @@ html.lenis body {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  [data-storefront-cover="exit"] {
-    animation: storefront-loading-out var(--motion-fast) var(--motion-enter) both;
+  [data-storefront-cover] {
+    transition: opacity var(--motion-fast) var(--motion-enter);
   }
 
-  [data-storefront-cover="enter"] [data-loading-region],
-  [data-route-content] [data-loading-region],
-  [data-route-content]:not([data-route-covered]) :is([data-route-loading], [data-catalog-loading]) :where(h1, nav[aria-label="Breadcrumb"]),
-  [data-storefront-cover="enter"] :where(h1, nav[aria-label="Breadcrumb"], [data-loading-heading]) {
+  [data-storefront-cover="exit"] {
+    opacity: 0;
+  }
+
+  /* The ready screen owns its headings and labels as soon as it commits. */
+  :is([data-storefront-cover="exit"], [data-loading-exit]) * { visibility: hidden; }
+  :is([data-storefront-cover="exit"], [data-loading-exit]) [data-skeleton] { visibility: visible; }
+
+  [data-route-content] [data-loading-region] {
     animation: storefront-loading-in var(--motion-fast) var(--motion-enter) both;
   }
 
@@ -279,7 +284,6 @@ html.lenis body {
     animation: storefront-loading-in 250ms var(--memora-ease-out) both;
   }
 
-  [data-scroll-policy="transaction"] [data-route-content] :is([data-loading-region], [data-loading-heading]) { animation: none; }
   [data-route-covered] [data-collection-hero] :is([data-hero-reveal], [data-hero-media], [data-hero-frame]) {
     animation: none;
   }
@@ -290,8 +294,8 @@ html.lenis body {
   }
 }
 
-@keyframes storefront-loading-out {
-  to { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  [data-storefront-cover="exit"] { visibility: hidden; }
 }
 
 @keyframes storefront-loading-in {

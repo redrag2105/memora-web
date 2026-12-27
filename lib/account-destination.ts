@@ -4,7 +4,7 @@ import { cartDestinationLimit, cartDraftReturnDestination, exactOrderDraftIds } 
 const routes = new Map<string, readonly string[]>([
   ["/cart", ["ring"]],
   ["/checkout", ["ring", "purchase", "resume", "from"]],
-  ["/order-status", ["order", "view", "page", "status", "ring", "claim", "transaction", "payment", "notice"]],
+  ["/orders", ["order", "view", "page", "status", "ring", "claim", "transaction", "payment", "notice"]],
   ["/account/claims", ["claim", "view", "page", "status"]],
   ["/account/memory", ["card", "page", "order"]],
   ["/consultation", ["view"]],
@@ -26,7 +26,8 @@ const presetFields = {
 export function accountDestination(value: unknown): string | undefined {
   if (typeof value !== "string" || value.length > cartDestinationLimit || !value.startsWith("/") || /[^!-~]|[\\#]/.test(value)) return;
   const question = value.indexOf("?");
-  const pathname = question === -1 ? value : value.slice(0, question);
+  const path = question === -1 ? value : value.slice(0, question);
+  const pathname = path === "/order-status" ? "/orders" : path;
   const cartRoute = pathname === "/checkout" || pathname === "/cart";
   const cartEdit = /^\/design\/edit\/[\da-f-]{36}$/i.test(pathname);
   if (!cartRoute && !cartEdit && pathname !== "/profile/guest-orders" && value.length > 512) return;

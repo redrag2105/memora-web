@@ -57,6 +57,10 @@ export const metadata: Metadata = {
 
 // Preserve explicit anchors on inner pages. Home reloads start at the campaign.
 const placeReloadedDocument = `
+  if (/^\\/collection\\/?$/.test(location.pathname) &&
+      (location.hash || performance.getEntriesByType("navigation")[0]?.type === "back_forward")) {
+    document.documentElement.setAttribute("data-skip-collection-entrance", "");
+  }
   if (performance.getEntriesByType("navigation")[0]?.type === "reload" &&
       (!location.hash || location.pathname === "/")) {
     const state = history.state;
@@ -99,7 +103,7 @@ export default async function RootLayout({
   const seasonalWindow = process.env.MEMORA_LUNAR_EDITORIAL === "true"
     ? lunarWindow(process.env.MEMORA_LUNAR_START, process.env.MEMORA_LUNAR_END) : null;
   return (
-    <html
+    <html suppressHydrationWarning
       lang="en"
       className={`${sans.variable} ${gretha.variable} ${articulat.variable} ${geistMono.variable}`}
     >
@@ -109,7 +113,7 @@ export default async function RootLayout({
           <NuqsAdapter><LunarCampaignProvider window={seasonalWindow} now={seasonalWindow ? requestTime : 0}
             allowPreview={process.env.NODE_ENV === "development"}>
             <ConsultationLauncher accountEnabled={accountConsultation} guestEnabled={guestConsultation}>
-              <StorefrontFrame>{children}</StorefrontFrame>
+              <StorefrontFrame accountConsultationEnabled={accountConsultation}>{children}</StorefrontFrame>
             </ConsultationLauncher>
           </LunarCampaignProvider></NuqsAdapter>
         </StorefrontSupportProvider></NavigationFeedbackProvider></MarketingScrollProvider>

@@ -46,7 +46,7 @@ export function FocusedCustomerPage({ children, back }: { children: ReactNode; b
 export function CustomerRecovery({ title, description, children, error }: {
   title: string; description: string; children?: ReactNode; error?: boolean;
 }) {
-  return <main className={cn(customerUi.page, "grid place-items-center px-5 py-12 sm:py-16")}>
+  return <main data-storefront-route-error className={cn(customerUi.page, "grid place-items-center px-5 py-12 sm:py-16")}>
     <section className="grid w-full max-w-md justify-items-center gap-5 rounded-2xl border border-customer-border/35 bg-customer-surface px-5 py-8 text-center sm:px-9 sm:py-10">
       <MemoraBrandLogo variant="ocean" size="sm" decorative />
       <CustomerPageHeading className="text-4xl font-medium leading-none sm:text-5xl">{title}</CustomerPageHeading>

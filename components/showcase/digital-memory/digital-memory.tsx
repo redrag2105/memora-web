@@ -35,6 +35,22 @@ export function DigitalMemory({ entries }: { entries: MemoryArchiveEntry[] }) {
   const { active, previous } = position;
   const opening = useMemoryOpening(section, !unavailable);
 
+  useEffect(() => {
+    const root = section.current;
+    if (!root) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      // Warm the four neighbouring prints on approach, before their first visible frame.
+      for (const image of root.querySelectorAll<HTMLImageElement>('[data-distance="1"] img, [data-distance="2"] img')) {
+        image.loading = "eager";
+        void image.decode().catch(() => undefined);
+      }
+    }, { rootMargin: "0px 0px 520px" });
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, []);
+
   useLayoutEffect(() => {
     if (!replayPending.current) return;
     replayPending.current = false;

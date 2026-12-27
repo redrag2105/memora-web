@@ -1,0 +1,97 @@
+.folio {
+  --folio-paper: #f5f2eb;
+  --folio-ink: #172636;
+  --folio-muted: #4e5a60;
+  --folio-accent: #24455e;
+  --folio-rule: #242e352b;
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  padding: clamp(1rem, 2.5vw, 2.625rem) 0 clamp(2rem, 4vw, 3.5rem);
+  color: var(--folio-ink);
+  font-family: var(--luminous-sans);
+}
+
+.folio::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--folio-paper);
+  box-shadow: 0 0 0 100vmax var(--folio-paper);
+  clip-path: inset(0 -100vmax);
+  content: "";
+}
+
+.folio :is(button, a):focus-visible {
+  outline: 2px solid var(--folio-accent);
+  outline-offset: 3px;
+}
+
+.folio ::selection { color: #fff8f0; background: var(--folio-accent); }
+
+.masthead {
+  display: grid;
+  gap: .75rem;
+  margin-bottom: .875rem;
+}
+
+.controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, 25rem);
+  align-items: center;
+  gap: .375rem 1.25rem;
+  padding-bottom: .375rem;
+  border-bottom: 1px solid var(--folio-rule);
+}
+
+.controls > :first-child { grid-column: 2; grid-row: 1; }
+.controls > :last-child { grid-column: 1; grid-row: 1; }
+
+.index { min-width: 0; scroll-margin-top: 5.5rem; }
+
+.titleLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .125rem 1.25rem;
+}
+
+.titleLine h1 {
+  font: 650 clamp(2.45rem, 5.25vw, 4.5rem)/1 var(--luminous-sans);
+  letter-spacing: -.052em;
+}
+
+.titleLine em {
+  color: var(--folio-accent);
+  font: italic 500 1.1em/.87 var(--luminous-emphasis);
+  letter-spacing: -.045em;
+}
+
+.guestLink {
+  display: inline-flex;
+  align-items: center;
+  gap: .375rem;
+  min-height: 2.75rem;
+  color: var(--folio-muted);
+  font-size: .78rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: .22em;
+}
+
+@media (max-width: 45rem) {
+  .controls { grid-template-columns: minmax(0, 1fr); padding-bottom: 0; }
+  .controls > :first-child { grid-column: 1; }
+  .controls > :last-child { grid-row: 2; }
+  .titleLine h1 { margin-top: .25rem; }
+}
+
+@media (min-width: 57rem) {
+  .folio {
+    --orders-width: min(112rem, calc(100vw - clamp(4.5rem, 9vw, 12rem)));
+    width: var(--orders-width);
+    margin-inline: calc((100% - var(--orders-width)) / 2);
+  }
+}

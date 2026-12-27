@@ -33,7 +33,7 @@ export function guestClaimsReturn(value: string | undefined) {
 }
 
 export function ringFolioReturn(value: string | undefined, orderId: string, ringId: string) {
-  const query = localQuery(value, "/order-status");
+  const query = localQuery(value, "/orders") ?? localQuery(value, "/order-status");
   const parsed = query && readOrderStatusSelection(Object.fromEntries(query));
   const matching = parsed?.orderId === orderId.toLowerCase() && parsed.ringId === ringId.toLowerCase() &&
     !query?.has("view") && !parsed.claim && !parsed.paymentId && !parsed.transactionId && !query?.has("task");
@@ -42,7 +42,7 @@ export function ringFolioReturn(value: string | undefined, orderId: string, ring
 }
 
 export function personalizationReturn(value: string | undefined, orderId: string, ringId: string) {
-  const query = localQuery(value, "/order-status");
+  const query = localQuery(value, "/orders") ?? localQuery(value, "/order-status");
   const parsed = query && readOrderStatusSelection(Object.fromEntries(query));
   if (parsed?.orderId !== orderId || parsed.ringId || query?.has("view") || query?.has("task") || parsed.claim || parsed.paymentId || parsed.transactionId) {
     return ringFolioReturn(value, orderId, ringId);

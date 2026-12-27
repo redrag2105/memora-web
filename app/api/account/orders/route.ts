@@ -5,7 +5,7 @@ import { readOrderTimeline } from "../../../../lib/account-order-timeline.ts";
 import { productionAuthorizationStatus, productionAuthorizationUnavailable, readOrderProductionView } from "../../../../lib/order-production-lock.ts";
 import { canResumePayOs } from "../../../../lib/pay-os-resume.ts";
 import {
-  accountPickupProgressSchema, orderDesignPhase, orderListLimit, orderListPath, orderListStatusSchema, orderRingDisplay, readAccountOrderDetail, readCurrentRingReview,
+  accountPickupProgressSchema, orderDesignIdsSchema, orderDesignPhase, orderListPath, orderListStatusSchema, orderRingDisplay, readAccountOrderDetail, readCurrentRingReview,
   readOrderConfirmations, readOrderConsentRecords, readOrderConsents, readOrderInvoice, readOrderPage, readOrderPayment,
   readOrderPayments, readOrderPersonalizationSources, readOrderPickupProgress, readOrderPickupSession, readOrderQuotes, readOrderReceipt,
   readOrderRings, readOrderSourceRecords, readRingMemoryCard, readRingReplacementCertificates, readRingHistory, type OrderDesignSnapshot,
@@ -37,8 +37,7 @@ import { getSoundwaveStorageOrigin, readSoundwaveUploadScopes } from "../../../.
 const id = z.uuid().transform((value) => value.toLowerCase());
 const querySchema = z.strictObject({
   history: z.literal("complete").optional(),
-  designOrders: z.string().max(orderListLimit * 37).transform((value) => value.split(","))
-    .pipe(z.array(id).min(1).max(orderListLimit).refine((ids) => new Set(ids).size === ids.length)).optional(),
+  designOrders: orderDesignIdsSchema.optional(),
   page: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().positive()).optional(),
   status: orderListStatusSchema.optional(),
   order: id.optional(),

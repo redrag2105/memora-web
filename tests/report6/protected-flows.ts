@@ -107,7 +107,7 @@ export async function orders(_page: Page, take: Take, checkpoint: Checkpoint) {
   await account("An owned QA order with Ring Items and real activity", async (page) => {
     const order = configured("REPORT6_ORDER_NUMBER", "Provide the safe display number of an owned QA order with real Ring Items and recorded activity");
     checkpoint("the owner-scoped order gallery and exact QA order");
-    await page.goto("/order-status");
+    await page.goto("/orders");
     const list = page.getByRole("list", { name: "Account orders" });
     const entry = list.getByRole("link").or(list.getByRole("button")).filter({ hasText: order });
     await expect(entry).toBeVisible();

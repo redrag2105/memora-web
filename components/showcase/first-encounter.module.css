@@ -17,9 +17,6 @@
   pointer-events: none;
 }
 
-.stage { translate: 0 var(--curtain-photo-shift, 0px); }
-.frame { translate: 0 var(--curtain-shift, 0px); }
-
 .campaign {
   position: absolute;
   inset: -14px 0 -6px;
@@ -48,7 +45,7 @@
 
 .content { max-width: min(43vw, 550px); pointer-events: auto; }
 .title { font-size: clamp(56px, 5.85vw, 88px); font-weight: 680; letter-spacing: -.036em; line-height: 1.045; }
-.titleLine { display: block; overflow: clip; overflow-clip-margin: 5px; padding-inline-end: .1em; }
+.titleLine { display: block; overflow: clip; overflow-clip-margin: .2em; padding-inline-end: .1em; }
 .titleLine > :is(span, em) { display: block; }
 .signatureLine {
   overflow-clip-margin: .18em;

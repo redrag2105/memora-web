@@ -315,7 +315,7 @@ export type StudioViewCommand = { action: "in" | "out" | "reset" | "left" | "rig
 const viewDirection = new Vector3(1.45, 1, 1.8).normalize();
 const viewCenter = new Vector3();
 
-function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGemstones = false, pageScroll, rotationSpeed = .24, onInteraction, engravingFocus, pavilion = false, lockOrbit,
+function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGemstones = false, pageScroll, wheelZoom = !pageScroll, rotationSpeed = .24, onInteraction, engravingFocus, pavilion = false, lockOrbit, initialOrbit,
   ...look }: StudioModelLook & {
   modelUrl: string;
   metalColor: string;
@@ -324,11 +324,13 @@ function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGe
   onReady: () => void;
   showGemstones?: boolean;
   pageScroll?: boolean;
+  wheelZoom?: boolean;
   rotationSpeed?: number;
   onInteraction?: () => void;
   engravingFocus?: string;
   pavilion?: boolean;
   lockOrbit?: boolean;
+  initialOrbit?: readonly [azimuth: number, roll: number];
 }) {
   const dragging = useRef(false);
   const camera = useThree(({ camera }) => camera) as PerspectiveCamera;
@@ -385,12 +387,19 @@ function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGe
     const span = pavilion ? Math.min(.84, .72 * aspect) : Math.min(1, aspect);
     const halfAngle = Math.atan(Math.tan(vertical) * Math.max(.05, span));
     const distance = (pavilion ? 1 : 1.08) * bounds / Math.sin(halfAngle);
-    if (!fit.current.distance) camera.position.copy(viewDirection).multiplyScalar(distance);
-    else camera.position.multiplyScalar(distance / fit.current.distance);
+    if (!fit.current.distance) {
+      camera.position.copy(viewDirection);
+      if (initialOrbit) {
+        camera.up.set(0, 1, 0);
+        camera.position.applyAxisAngle(camera.up, initialOrbit[0]);
+        camera.up.applyAxisAngle(camera.position, initialOrbit[1]);
+      }
+      camera.position.multiplyScalar(distance);
+    } else camera.position.multiplyScalar(distance / fit.current.distance);
     fit.current = { radius: bounds, distance };
     camera.lookAt(viewCenter);
     invalidate();
-  }, [aspect, camera, invalidate, pavilion]);
+  }, [aspect, camera, initialOrbit, invalidate, pavilion]);
 
   useLayoutEffect(() => {
     const distanceFit = fit.current.distance;
@@ -432,10 +441,14 @@ function StudioView({ modelUrl, metalColor, autoRotate, command, onReady, showGe
   }, [camera, command, invalidate, stopFocus]);
 
   return <>
-    {!lockOrbit && <RingPointerControls fit={fit} dragging={dragging} viewCommand={command} wheelZoom={!pageScroll} pageScroll={pageScroll} onInteraction={handleInteraction} />}
+    {!lockOrbit && <RingPointerControls fit={fit} dragging={dragging} viewCommand={command} wheelZoom={wheelZoom} pageScroll={pageScroll} onInteraction={handleInteraction} />}
     <BaseRing modelUrl={modelUrl} showGemstones={showGemstones} metalColor={metalColor} metalTransitionSeconds={pavilion ? motionTiming.fast / 1000 : .24} rotation={0} studio pavilion={pavilion} onBounds={fitRing} onReady={onReady}
       {...look} onEngravingNormal={receiveNormal} />
   </>;
+}
+
+export function preloadStudioModel(modelUrl: string) {
+  useLoader.preload(GLTFLoader, modelUrl);
 }
 
 export function clearStudioModelLoad(modelUrl: string) {
@@ -481,7 +494,7 @@ function fittedCamera({ viewpoint, span }: FittedRingProjection) {
 }
 
 export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, onReady, onUnavailable, snapshot, pageScroll, rotationSpeed, onInteraction, atelierLighting, engravingFocus,
-  preserveView, lockOrbit, lightPreset, renderPaused = false, ...look }: StudioModelLook & {
+  preserveView, lockOrbit, lightPreset, renderPaused = false, transformedParent, initialOrbit, frameRef, ...look }: StudioModelLook & {
   modelUrl: string;
   metalColor: string;
   autoRotate: boolean;
@@ -491,6 +504,7 @@ export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, on
   onUnavailable: () => void;
   snapshot?: Snapshot;
   pageScroll?: boolean;
+  wheelZoom?: boolean;
   rotationSpeed?: number;
   onInteraction?: () => void;
   atelierLighting?: AtelierLighting;
@@ -499,9 +513,32 @@ export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, on
   preserveView?: boolean;
   lockOrbit?: boolean;
   renderPaused?: boolean;
+  /** Measure the layout size before a parent scales the shared canvas between views. */
+  transformedParent?: boolean;
+  /** Optional one-shot copy of the current camera pose for a product handoff. */
+  frameRef?: { current: (() => HTMLCanvasElement | undefined) | null };
+  /** Starting orbit in radians for grouped product views. */
+  initialOrbit?: readonly [azimuth: number, roll: number];
 }) {
   const frameloop = renderPaused ? "never" : autoRotate ? "always" : "demand";
   return <Canvas camera={{ position: [1.45, 1, 1.8], fov: 40, near: 0.05, far: 100 }}
+    onCreated={frameRef ? ({ get }) => {
+      frameRef.current = () => {
+        const { gl, scene, camera } = get();
+        if (gl.getContext().isContextLost()) return;
+        // The WebGL drawing buffer is discarded between frames. Render only on
+        // handoff, with no preserveDrawingBuffer cost during normal rotation.
+        const frame = document.createElement("canvas");
+        frame.width = gl.domElement.width;
+        frame.height = gl.domElement.height;
+        const ctx = frame.getContext("2d");
+        if (!ctx || !frame.width || !frame.height) return;
+        gl.render(scene, camera);
+        ctx.drawImage(gl.domElement, 0, 0);
+        return frame;
+      };
+    } : undefined}
+    resize={transformedParent ? { offsetSize: true } : undefined}
     dpr={snapshot ? 1 : [1, 1.5]} frameloop={frameloop} gl={{ antialias: true, alpha: true }}
     className={pageScroll ? "touch-pan-y touch-pinch-zoom [&_canvas]:touch-pan-y! [&_canvas]:touch-pinch-zoom!" : "touch-none [&_canvas]:touch-none!"}>
     <PreviewEnvironment studio portrait={snapshot?.fittedProjection?.lighting === "portrait"} atelierLighting={atelierLighting && !snapshot}
@@ -509,7 +546,7 @@ export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, on
     <Suspense fallback={null}>
       <StudioView key={snapshot?.id ?? (preserveView ? "shared-view" : modelUrl)} modelUrl={modelUrl} metalColor={metalColor} autoRotate={autoRotate} command={command} onReady={onReady}
         pageScroll={pageScroll} rotationSpeed={rotationSpeed} onInteraction={onInteraction} engravingFocus={engravingFocus}
-        pavilion={atelierLighting === "pavilion" && !snapshot} lockOrbit={lockOrbit} {...look} />
+        pavilion={atelierLighting === "pavilion" && !snapshot} lockOrbit={lockOrbit} initialOrbit={initialOrbit} {...look} />
     </Suspense>
     {snapshot && <StudioSnapshot key={snapshot.id} {...snapshot} />}
   </Canvas>;

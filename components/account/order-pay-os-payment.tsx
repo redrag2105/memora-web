@@ -259,7 +259,7 @@ export function OrderPayOsPayment({ orderId, scope, due, finalQuoteId, emphasize
   const confirmDeposit = Boolean(checkoutFlow && review && !review.pending && !validCheckout);
   const canOpenDeposit = Boolean(review && depositReview?.snapshot === review.snapshot && !writesBlocked && !validCheckout);
   if (confirmed) return <PaymentConfirmed payment={confirmed} />;
-  return <section ref={paymentSection} tabIndex={-1} id="order-payment-due" aria-labelledby="order-payment-title" className={cn(
+  return <section ref={paymentSection} tabIndex={-1} id="order-payment-due" data-transfer={validCheckout ? "open" : undefined} aria-labelledby="order-payment-title" className={cn("scroll-mt-24",
     "min-w-0 scroll-mt-24 rounded-2xl border border-customer-border/40 bg-customer-surface p-4 sm:p-5",
     emphasized && "border-ring-accent/55 bg-ring-background-warm",
   )}>

@@ -129,22 +129,29 @@ export function RingPointerControls({ fit, dragging, viewCommand, wheelZoom = tr
     }
     function wheel(event: WheelEvent) {
       if (event.deltaY === 0 || (event.deltaX && Math.abs(event.deltaX) > Math.abs(event.deltaY))) return;
-      event.preventDefault();
       const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1);
       const scale = Math.exp(Math.max(-120, Math.min(120, pixels)) * 0.00125);
-      if (prefersReducedMotion()) {
-        target.current = null;
-        zoom(scale);
-        return;
-      }
       const fitted = fit.current.distance;
       const reference = fitted || 1;
       const current = camera.position.length() / reference;
       const previous = target.current ?? current;
       const continuing = (previous - current) * pixels >= 0;
       const desired = (continuing ? previous : current) * scale;
+      // Inline viewers start at their natural size. Hand the wheel back to
+      // the page at either limit and leave browser pinch/zoom untouched.
+      const next = pageScroll ? Math.min(1, Math.max(.8, desired)) : clampDistance(desired * reference, fitted) / reference;
+      if (pageScroll && (!fitted || event.ctrlKey || event.metaKey || event.shiftKey ||
+        Math.abs(next - previous) < .0001)) return;
+      event.preventDefault();
+      if (pageScroll) event.stopPropagation();
+      if (prefersReducedMotion()) {
+        target.current = null;
+        camera.position.setLength(next * reference);
+        invalidate();
+        return;
+      }
       if (target.current === null || !continuing) wheelStarted.current = false;
-      target.current = clampDistance(desired * reference, fitted) / reference;
+      target.current = next;
       invalidate();
     }
 

@@ -2,7 +2,7 @@ export const storefrontLinks = {
   home: { href: "/", label: "Home" },
   collection: { href: "/collection", label: "Collection" },
   studio: { href: "/design", label: "Studio" },
-  orders: { href: "/order-status", label: "Orders" },
+  orders: { href: "/orders", label: "Orders" },
   bag: { href: "/cart", label: "Shopping bag" },
   about: { href: "/about", label: "About" },
   account: { href: "/profile", label: "My Memora" },

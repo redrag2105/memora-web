@@ -1,0 +1,73 @@
+.field,.menu,.calendar {
+  --navy:#122a40;
+  --gold:#845b28;
+  color:var(--navy);
+  font:500 14px/1.35 var(--luminous-sans);
+}
+.field { display:grid; min-width:0; gap:7px; font-size:13px; font-weight:650; container-type:inline-size; }
+.control,.ring,.calendar button,.item {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  padding:0 15px; border-radius:24px; min-height:44px; font-size:14px; font-weight:520;
+}
+.control { width:100%; min-width:0; border:1px solid #122b3c42; background:#ffffff78; }
+.control:is(:hover,[data-state=open]) { background:#fffdf7; border-color:var(--navy); }
+.ring { color:var(--gold); padding:0 9px; font-weight:650; font-variant-numeric:tabular-nums; }
+.value { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.control svg,.ring svg,.menu svg,.calendar svg { display:block; flex:none; }
+.control[role=combobox][data-state=open] svg,.ring[data-state=open] svg { transform:rotate(180deg); }
+@container (width < 170px) {
+  .control { font-size:13px; gap:4px; padding:0 10px; }
+}
+.menu,.calendar {
+  position:relative; z-index:110; border:1px solid #173a5021; border-radius:18px;
+  background:#fffdf7; box-shadow:0 12px 38px #112c421f,0 2px 5px #112c420a;
+  overscroll-behavior:contain;
+}
+.menu {
+  width:max(185px,var(--radix-select-trigger-width));
+  max-width:var(--radix-select-content-available-width);
+  max-height:var(--radix-select-content-available-height);
+  overflow:hidden;
+}
+.menu[data-rings] { width:min(374px,calc(100vw - 24px)); }
+.options { padding:6px; max-height:min(320px,var(--radix-select-content-available-height)); overscroll-behavior:contain; }
+.item { cursor:pointer; border-radius:12px; padding:9px 12px; overflow-wrap:anywhere; outline:none; }
+.item[data-highlighted] { background:#e9eff1; }
+.item[data-state=checked] { color:white; background:var(--navy); }
+.item[data-state=checked] svg { color:#f5d69c; }
+.calendar {
+  width:min(320px,calc(100vw - 20px)); padding:12px;
+  max-height:var(--radix-popover-content-available-height); overflow:auto;
+}
+.month { position:relative; }
+.caption { display:grid; place-items:center; height:40px; font-size:16px; font-weight:680; letter-spacing:-.02em; }
+.calendar button { justify-content:center; padding:0; width:100%; min-height:0; height:38px; font-variant-numeric:tabular-nums; }
+.calendar :is(.prev,.next) { position:absolute; top:1px; width:38px; border:1px solid #122b3c33; }
+.prev { left:0; }
+.next { right:0; }
+.calendar table { width:100%; table-layout:fixed; margin:6px 0; }
+.calendar th { text-align:center; font-weight:600; color:#556872; height:32px; font-size:12px; }
+.calendar td { padding:1px; text-align:center; }
+.calendar [data-today] button { color:var(--gold); font-weight:740; box-shadow:inset 0 0 0 1px #bb915d; }
+.calendar button:enabled:hover { background:#e9eff1; }
+.calendar button:disabled { opacity:.32; cursor:default; }
+.calendar td[aria-selected=true] button { background:var(--navy); color:white; box-shadow:none; }
+.calendar button:focus-visible,.control:focus-visible,.ring:focus-visible { outline:2px solid #976627; outline-offset:1px; }
+.shortcuts { display:flex; justify-content:space-between; border-top:1px solid #122b3c22; padding-top:6px; }
+.shortcuts button { width:auto; padding:0 12px; font-weight:650; }
+@media (prefers-reduced-motion:no-preference) {
+  .control,.ring,.item,.calendar button { transition:background-color .2s,border-color .2s,color .2s,opacity .2s; }
+  .control svg,.ring svg { transition:transform .28s cubic-bezier(.2,.8,.22,1); }
+  .value { animation:fade .25s ease-out reverse; }
+  .menu,.calendar { transform-origin:var(--radix-popper-transform-origin); }
+  :is(.menu,.calendar)[data-state=open] { animation:unfold .25s cubic-bezier(.2,.8,.22,1); }
+  :is(.menu,.calendar)[data-state=closed] { animation:fold .16s ease-in forwards; pointer-events:none; }
+  .calendar :is(:global(.rdp-weeks_after_enter),:global(.rdp-caption_after_enter),
+    :global(.rdp-weeks_before_enter),:global(.rdp-caption_before_enter)) { animation:reveal .24s ease-out; }
+  .calendar :is(:global(.rdp-weeks_after_exit),:global(.rdp-caption_after_exit),
+    :global(.rdp-weeks_before_exit),:global(.rdp-caption_before_exit)) { animation:fade .18s forwards; }
+  @keyframes reveal { from { opacity:0; transform:translateY(5px); } }
+  @keyframes fade { to { opacity:0; } }
+  @keyframes unfold { from { opacity:0; transform:scale(.97) translateY(-4px); } }
+  @keyframes fold { to { opacity:0; transform:scale(.98) translateY(-3px); } }
+}

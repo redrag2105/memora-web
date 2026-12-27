@@ -96,7 +96,7 @@ export async function captureCurtain(page, viewport, base, output, version = "v5
     assert(travel >= height * (assembly ? .60 : .46) && travel <= height * (assembly ? .91 : .8));
     let plate;
     if (assembly) {
-      await page.evaluate(() => scrollTo(0, 32));
+      await page.evaluate(() => document.querySelector("#capabilities").scrollIntoView({ behavior: "instant" }));
       await trace.locator("canvas").waitFor({ state: "attached", timeout: 34000 });
       await page.locator("[data-assembly-live=true]").waitFor({ state: "attached" });
       assert.equal(await trace.locator("canvas").count(), 1);

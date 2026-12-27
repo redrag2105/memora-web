@@ -1,10 +1,11 @@
 "use client";
 
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { motionEasing, motionTiming, reducedMotionQuery, storefrontMotion } from "@/lib/motion";
 
-const fallbackSelector = "[data-route-loading], [data-catalog-loading], [data-loading-region]";
+const fallbackSelector = '[data-loading-region]:not([data-loading-region="true"])';
+const routeFallback = "[data-route-loading], [data-catalog-loading]";
 
 function captureFallback(element: HTMLElement) {
   const copy = element.cloneNode(true) as HTMLElement;
@@ -28,8 +29,9 @@ function fadeFallback(copy: HTMLElement, layer: HTMLElement, bounds: DOMRect) {
   fade.addEventListener("finish", () => visual.remove(), { once: true });
 }
 
-export function RouteReveal({ pathname, children, className, covered, passage = false }: {
+export function RouteReveal({ pathname, screenKey, children, className, covered, passage = false }: {
   pathname: string;
+  screenKey: string;
   children: ReactNode;
   className?: string;
   covered: boolean;
@@ -37,21 +39,36 @@ export function RouteReveal({ pathname, children, className, covered, passage = 
 }) {
   const target = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
-  const previousPath = useRef(pathname);
+  const previousScreen = useRef(screenKey);
+  const usesDedicatedReveal = useEffectEvent(() => covered || passage);
+
+  // A pending cover, the Collection curtain and a bare route arrival each own their reveal.
+  // Keep the arrival tied to the route identity, outside the streamed content boundary.
+  useLayoutEffect(() => {
+    const screenChanged = previousScreen.current !== screenKey;
+    previousScreen.current = screenKey;
+    const root = target.current;
+    const motion = window.matchMedia(reducedMotionQuery);
+    if (!root?.animate || !screenChanged || usesDedicatedReveal() || motion.matches || root.querySelector(routeFallback)) return;
+    const policy = storefrontMotion(pathname);
+    const enter = root.animate([{ opacity: policy === "discovery" || policy === "showcase" ? .88 : .68 }, { opacity: 1 }], {
+      duration: motionTiming.fast, easing: motionEasing.enter,
+    });
+    const reduce = () => { if (motion.matches) enter.cancel(); };
+    motion.addEventListener("change", reduce);
+    return () => { motion.removeEventListener("change", reduce); enter.cancel(); };
+  }, [pathname, screenKey]);
 
   useLayoutEffect(() => {
     const root = target.current;
     const leaving = layer.current;
     if (!root || !leaving) return;
-    const routeChanged = previousPath.current !== pathname;
-    previousPath.current = pathname;
     const motion = window.matchMedia(reducedMotionQuery);
-    if (passage || motion.matches || typeof root.animate !== "function") return;
-    const policy = storefrontMotion(pathname);
-    if (policy === "transaction") return;
+    if (passage || covered || motion.matches || typeof root.animate !== "function") return;
     const tracked = new Map<HTMLElement, { copy: HTMLElement; bounds: DOMRect }>();
     const currentFallbacks = () => Array.from(root.querySelectorAll<HTMLElement>(fallbackSelector))
-      .filter((element) => !leaving.contains(element) && !element.parentElement?.closest(fallbackSelector));
+      .filter((element) => !leaving.contains(element) && !element.closest(routeFallback) &&
+        !element.parentElement?.closest(fallbackSelector));
 
     function reconcile() {
       if (!root || !leaving || motion.matches) return;
@@ -74,15 +91,11 @@ export function RouteReveal({ pathname, children, className, covered, passage = 
             Math.abs(nextBounds.left - bounds.left) < 2 && Math.abs(nextBounds.width - bounds.width) < 2;
         });
         if (replacementFallback) continue;
-        fadeFallback(copy, leaving, bounds);
         const key = element.dataset.loadingRegion;
-        if (key) root.querySelector(`[data-loaded-region="${CSS.escape(key)}"]`)
-          ?.animate([{ opacity: .72 }, { opacity: 1 }], { duration: motionTiming.fast, easing: motionEasing.enter });
+        if (key && root.querySelector(`[data-loaded-region="${CSS.escape(key)}"]`)) fadeFallback(copy, leaving, bounds);
       }
     }
 
-    const enter = routeChanged && !covered && !currentFallbacks().length && policy === "discovery"
-      ? root.animate([{ opacity: .88 }, { opacity: 1 }], { duration: motionTiming.fast, easing: motionEasing.enter }) : undefined;
     reconcile();
     const observer = new MutationObserver((changes) => {
       if (changes.some(({ type, target: changed, addedNodes, removedNodes }) => !leaving.contains(changed) &&
@@ -95,7 +108,6 @@ export function RouteReveal({ pathname, children, className, covered, passage = 
     resize.observe(root);
     const clearMotion = () => {
       if (!motion.matches) return;
-      enter?.cancel();
       tracked.clear();
       leaving.replaceChildren();
     };
@@ -103,11 +115,10 @@ export function RouteReveal({ pathname, children, className, covered, passage = 
     return () => {
       observer.disconnect();
       resize.disconnect();
-      enter?.cancel();
       motion.removeEventListener("change", clearMotion);
       leaving.replaceChildren();
     };
-  }, [covered, passage, pathname]);
+  }, [covered, passage, pathname, screenKey]);
 
   return <div ref={target} data-route-content data-route-covered={covered || undefined} className={cn("relative", className)}>
     {children}

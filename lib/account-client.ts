@@ -34,17 +34,57 @@ type SessionLock = <T>(task: () => Promise<T>) => Promise<T>;
 let inTabQueue = Promise.resolve();
 let sessionChannel: BroadcastChannel | null = null;
 let pendingRecovery: Promise<SettledAccountSession> | undefined;
+let pendingSession: Promise<SettledAccountSession> | undefined;
+let sessionPreview: { value: SettledAccountSession; expiresAt: number } | undefined;
+let sessionRevision = 0;
 
 export const accountSessionChanged = "session-changed";
 
 export function getAccountSessionChannel() {
   if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") return null;
-  sessionChannel ??= new BroadcastChannel("memora-account-session");
+  if (!sessionChannel) {
+    sessionChannel = new BroadcastChannel("memora-account-session");
+    sessionChannel.addEventListener("message", ({ data }) => {
+      if (data === accountSessionChanged) invalidateSessionPreview();
+    });
+  }
   return sessionChannel;
+}
+
+function invalidateSessionPreview() {
+  sessionRevision++;
+  pendingSession = undefined;
+  sessionPreview = undefined;
+}
+
+function rememberSessionPreview(value: SettledAccountSession) {
+  if (typeof window !== "undefined") sessionPreview = { value, expiresAt: Date.now() + 30_000 };
+}
+
+export function readAccountSessionPreview() {
+  return sessionPreview && sessionPreview.expiresAt > Date.now() ? sessionPreview.value : undefined;
+}
+
+function readPresentationSession(): Promise<SettledAccountSession> {
+  getAccountSessionChannel();
+  const revision = sessionRevision;
+  pendingSession ??= resolveAccountSession(
+    () => requestAccount("session", sessionSchema),
+    () => requestAccount("refresh", settledSessionSchema, {}),
+    withAccountSessionLock,
+  ).then((session) => {
+    if (revision !== sessionRevision) return readPresentationSession();
+    rememberSessionPreview(session);
+    return session;
+  }).finally(() => { if (revision === sessionRevision) pendingSession = undefined; });
+  return pendingSession;
 }
 
 async function notifyAccountSessionChange<T>(request: Promise<T>): Promise<T> {
   const result = await request;
+  invalidateSessionPreview();
+  const session = settledSessionSchema.safeParse(result);
+  if (session.success) rememberSessionPreview(session.data);
   getAccountSessionChannel()?.postMessage(accountSessionChanged);
   if (typeof window !== "undefined") window.dispatchEvent(new Event(accountSessionChanged));
   return result;
@@ -146,13 +186,14 @@ async function submitSettings(
 }
 
 export const accountClient = {
-  session: () => resolveAccountSession(
-    () => requestAccount("session", sessionSchema),
-    () => requestAccount("refresh", settledSessionSchema, {}),
-    withAccountSessionLock,
-  ),
+  session: readPresentationSession,
   recoverSession: () => {
     pendingRecovery ??= withAccountSessionLock(() => requestAccount("refresh", settledSessionSchema, { recover: true }))
+      .then((session) => {
+        invalidateSessionPreview();
+        rememberSessionPreview(session);
+        return session;
+      })
       .finally(() => { pendingRecovery = undefined; });
     return pendingRecovery;
   },

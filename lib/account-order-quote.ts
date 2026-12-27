@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { orderSelectionLimit } from "./catalog/order-selection.ts";
 import { finalQuoteRejectionDetails } from "./final-quote-rejection.ts";
 
 const id = z.uuid().transform((value) => value.toLowerCase());
@@ -53,7 +52,7 @@ const listResponse = z.object({
 const detailResponse = z.object({ statusCode: z.literal(200), data: z.looseObject({ status: reference, orderId: id.optional() }) });
 export const accountQuoteDetailSchema = z.object({
   quote: accountQuoteSummarySchema,
-  lines: z.array(priceLineSchema.extend({ ringNumber: z.int().min(1).max(orderSelectionLimit).optional() })),
+  lines: z.array(priceLineSchema.extend({ ringNumber: z.int().min(1).optional() })),
   rejection: finalQuoteRejectionDetails.optional(),
 });
 

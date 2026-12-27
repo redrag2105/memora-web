@@ -3,9 +3,9 @@
 import { useState } from "react";
 import { AccountOrderQuote } from "@/components/account/account-order-quote";
 import type { AccountOrderView } from "@/lib/account-orders";
-import { OrderDocumentFrame } from "./order-document-frame";
+import { OrderQuoteReview } from "./order-quote-review";
 import { actionClass, primaryAction } from "./order-actions";
-import { closeOrderTask, useOrdersLocation } from "./order-gallery-navigation";
+import { useOrdersLocation } from "./order-gallery-navigation";
 
 export function useOrderTask() {
   const query = new URLSearchParams(useOrdersLocation());
@@ -25,11 +25,11 @@ export function AccountOrderTask({ result, task, refresh }: {
   const [writing, setWriting] = useState(false);
   const quote = result.quotes.state === "ready" ? result.quotes.value.find(({ id, versionNo }) =>
     id === task.id && versionNo === task.versionNo) : undefined;
-  return <OrderDocumentFrame key={`${task.id}/${task.versionNo}`} title="Quote review" orderNo={result.order.orderNo} back={closeOrderTask} backDisabled={writing}>
-    {quote ? <AccountOrderQuote key={`${quote.id}/${quote.versionNo}`} orderId={result.order.id}
-      quote={quote} buttonClass={primaryAction} onConfirmed={refresh} onWriting={setWriting} dedicated />
-      : <div role="status" className="text-sm">This quote could not be verified for this order.
-        <button type="button" className={actionClass} onClick={refresh}>Refresh order</button>
-      </div>}
-  </OrderDocumentFrame>;
+  return <OrderQuoteReview quote={task} closeDisabled={writing}>
+      {quote ? <AccountOrderQuote key={`${quote.id}/${quote.versionNo}`} orderId={result.order.id}
+        quote={quote} buttonClass={primaryAction} onConfirmed={refresh} onWriting={setWriting} dedicated />
+        : <div role="status" className="text-sm">This quote could not be verified for this order.
+          <button type="button" className={actionClass} onClick={refresh}>Refresh order</button>
+        </div>}
+  </OrderQuoteReview>;
 }

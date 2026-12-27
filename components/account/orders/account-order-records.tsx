@@ -1,13 +1,14 @@
 import type { ReactNode } from "react";
-import { CreditCard, FileCheck2, FileText, type LucideIcon } from "lucide-react";
-import { AccountDocumentDownload } from "@/components/account/account-document-download";
+import { ArrowUpRight, type LucideIcon } from "lucide-react";
 import { ConsentWithdrawal } from "@/components/account/consent-withdrawal";
 import { OrderPayOsPayment, type PaymentConfirmation } from "@/components/account/order-pay-os-payment";
 import type { AccountOrderView } from "@/lib/account-orders";
+import type { AccountQuoteSummary } from "@/lib/account-order-quote";
 import { orderCustomerStatus } from "@/lib/orders/order-customer-status";
 import { OrderDisclosure, orderMoney as money, orderTime } from "./order-detail-layout";
+import styles from "./order-detail.module.css";
 import { actionClass } from "./order-actions";
-import { openOrderTask } from "./order-gallery-navigation";
+import { QuoteReviewButton } from "./order-quote-review";
 export { actionClass, primaryAction, secondaryAction } from "./order-actions";
 
 export const orderDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Asia/Ho_Chi_Minh" });
@@ -39,48 +40,27 @@ export function Info({ caption, children }: { caption: string; children: ReactNo
   return <div className="min-w-0"><dt className="font-medium">{caption}</dt><dd className="mt-1 wrap-anywhere">{children}</dd></div>;
 }
 
-function LineItems({ items, currency }: {
-  items: { componentType: string; description?: string | null; quantity: number; unitAmount: number; lineAmount: number }[];
-  currency: string;
-}) {
-  return items.length > 0 && (
-    <ul className="mt-3 grid divide-y divide-ring-primary/12 border-y border-ring-primary/12">
-      {items.map((item, index) => (
-        <li key={index} className="flex flex-wrap items-start justify-between gap-x-5 gap-y-1 py-2 text-sm">
-          <div className="min-w-0 wrap-anywhere">
-            {item.description ?? label(item.componentType)}
-            <span className="block text-ring-primary/75">{item.quantity} × {money(item.unitAmount, currency)}</span>
-          </div>
-          <span className="shrink-0 font-medium">{money(item.lineAmount, currency)}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 export function OrderRecordGroup({ title, icon: Icon, children }: {
   title: string; icon: LucideIcon; children: ReactNode;
 }) {
-  return <div className="min-w-0 rounded-xl border border-customer-border/40 bg-customer-surface px-4 py-3 sm:px-5">
-    <h3 className="flex items-center gap-2.5 text-sm font-semibold text-customer-ink">
-      <Icon size={17} className="shrink-0 text-customer-secondary" aria-hidden />{title}
+  return <div className={styles.recordGroup}>
+    <h3 className={styles.recordTitle}>
+      <span className={styles.recordIcon}><Icon size={19} aria-hidden /></span>{title}
     </h3>
     {children}
   </div>;
 }
 
-function Records<T>({ title, record, children, icon, defaultOpen }: {
+function Records<T>({ title, record, children, defaultOpen }: {
   title: string;
   record: { state: "ready"; value: T } | { state: "absent" | "unavailable" };
   children: (value: T) => ReactNode;
-  icon?: LucideIcon;
   defaultOpen?: boolean;
 }) {
   if (record.state === "absent" || (record.state === "ready" && Array.isArray(record.value) && record.value.length === 0)) return null;
   const content = record.state === "unavailable" ? <p className="mt-2 text-sm">This section is temporarily unavailable.</p>
     : record.state === "ready" && children(record.value);
-  return icon ? <OrderRecordGroup title={title} icon={icon}>{content}</OrderRecordGroup>
-    : <OrderDisclosure title={title} defaultOpen={defaultOpen} borderless>{content}</OrderDisclosure>;
+  return <OrderDisclosure title={title} defaultOpen={defaultOpen} borderless>{content}</OrderDisclosure>;
 }
 
 export function NextPayment({ orderId, record, refresh, emphasized = true, onPaymentConfirmed }: {
@@ -114,12 +94,66 @@ export function NextPayment({ orderId, record, refresh, emphasized = true, onPay
   );
 }
 
-export function OrderRecords({ result, openReceipt, openPayment, refresh, group, excludedQuote }: {
-  result: AccountOrderView; openReceipt: (transactionId: string) => void; openPayment: (transactionId: string) => void;
-  refresh: () => void; group: "personalization" | "payments" | "documents"; excludedQuote?: string;
+export function PaymentActivityRows({ payments, openPayment }: {
+  payments: { id: string; paymentStage: string; transactionType?: string; status: string; amount: number; currency: string;
+    requestedAt: string; completedAt?: string | null }[];
+  openPayment: (id: string) => void;
 }) {
-  const quotes = result.quotes.state === "ready"
-    ? { ...result.quotes, value: result.quotes.value.filter(({ id }) => id !== excludedQuote) } : result.quotes;
+  return <ul className={styles.paymentRows}>{payments.map((payment) => {
+    const stage = label(payment.paymentStage);
+    const amount = money(payment.amount, payment.currency);
+    const status = payment.status === "SUCCEEDED" ? payment.transactionType === "REFUND" ? "Refunded" : "Paid" : label(payment.status);
+    const date = payment.completedAt ?? payment.requestedAt;
+    return <li key={payment.id}>
+      <button type="button" aria-haspopup="dialog" className={styles.paymentRow} aria-label={`View transaction for ${stage}, ${amount}, ${status}, ${orderTime.format(new Date(date))}`}
+        onClick={() => openPayment(payment.id)}>
+        <span className={styles.paymentLabel}>
+          <strong>{stage}{payment.transactionType && payment.transactionType !== "PAYMENT" && ` · ${label(payment.transactionType)}`}</strong>
+          <time dateTime={date}>{orderTime.format(new Date(date))}</time>
+        </span>
+        <span className={styles.paymentValue}>
+          <strong className="tabular-nums">{amount}</strong>
+          <span className={styles.paymentState} data-status={payment.status}>{status}</span>
+        </span>
+        <ArrowUpRight aria-hidden size={17} />
+      </button>
+    </li>;
+  })}</ul>;
+}
+
+export function OrderQuoteHistory({ quotes, unavailable, reviewedQuote, disabled }: {
+  quotes: AccountQuoteSummary[]; unavailable?: boolean; reviewedQuote?: { id: string; versionNo: number }; disabled?: boolean;
+}) {
+  if (!quotes.length && !unavailable) return null;
+  return <OrderDisclosure title="Quote history" flush defaultOpen={quotes.some(({ id }) => id === reviewedQuote?.id)}>
+    {unavailable ? <p className="text-sm">Quotes are temporarily unavailable.</p> :
+      <ul className={styles.quoteHistory}>
+        {quotes.map((quote) => <li key={quote.id}>
+          <div className="min-w-0 wrap-anywhere">
+            <p className="font-semibold">{quote.quoteNo} · Version {quote.versionNo}</p>
+            <p className="text-customer-muted">{label(quote.status)} · <span className="tabular-nums">{money(quote.totalAmount, quote.currency)}</span></p>
+          </div>
+          <QuoteReviewButton quote={quote} reviewedQuote={reviewedQuote} disabled={disabled} className={actionClass}
+            label={`View quote ${quote.quoteNo}, version ${quote.versionNo}`}>View quote</QuoteReviewButton>
+        </li>)}
+      </ul>}
+  </OrderDisclosure>;
+}
+
+export function OrderRecords({ result, openPayment, refresh, group, excludedQuote, reviewedQuote }: {
+  result: AccountOrderView; openPayment: (transactionId: string) => void;
+  reviewedQuote?: { id: string; versionNo: number };
+  refresh: () => void; group: "personalization" | "payments"; excludedQuote?: string;
+}) {
+  if (group === "payments") return <>
+    {(result.payments.state === "unavailable" || (result.payments.state === "ready" && result.payments.value.length > 0)) &&
+      <OrderDisclosure title="Transactions" flush>
+        {result.payments.state === "ready" ? <PaymentActivityRows payments={result.payments.value} openPayment={openPayment} /> :
+          <div className="text-sm">Payment activity is temporarily unavailable. <button type="button" className={actionClass} onClick={refresh}>Retry</button></div>}
+      </OrderDisclosure>}
+    <OrderQuoteHistory quotes={result.quotes.state === "ready" ? result.quotes.value.filter(({ id }) => id !== excludedQuote) : []}
+      unavailable={result.quotes.state === "unavailable"} reviewedQuote={reviewedQuote} />
+  </>;
   return (
     <div className="grid min-w-0 gap-2.5 empty:hidden">
       {group === "personalization" && <><Records title="Personalization consent" record={result.consents} defaultOpen>
@@ -148,70 +182,17 @@ export function OrderRecords({ result, openReceipt, openPayment, refresh, group,
           </ul>
         )}
       </Records></>}
-      {group === "payments" && !(excludedQuote && quotes.state === "ready" && !quotes.value.length) &&
-        <Records title="Quote history" record={quotes} icon={FileText}>
-        {(quotes) => (
-          <ul className="mt-2 grid divide-y divide-ring-primary/12">
-            {quotes.map((quote) => (
-              <li key={quote.id} className="py-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-sm wrap-anywhere">{quote.quoteNo} · Version {quote.versionNo} · {label(quote.status)}</p>
-                  <button type="button" className={actionClass} onClick={() => openOrderTask("quote", quote)}>View quote</button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Records>}
-      {group === "documents" && <Records title="Final confirmations" record={result.confirmations} icon={FileCheck2}>
-        {(confirmations) => (
-          <ul className="mt-2 grid divide-y divide-ring-primary/12">
-            {confirmations.map((confirmation) => (
-              <li key={confirmation.id} className="py-3 text-sm wrap-anywhere">
-                <p className="font-medium">{confirmation.quoteNo} · {label(confirmation.status)}</p>
-                <p className="mt-1 text-ring-primary/75">Confirmed {orderTime.format(new Date(confirmation.confirmedAt))}</p>
-                {confirmation.invalidatedAt && <p className="mt-1 text-ring-primary/75">Invalidated {orderTime.format(new Date(confirmation.invalidatedAt))}</p>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Records>}
-      {group === "payments" && <Records title="Payment activity" record={result.payments} icon={CreditCard}>
-        {(payments) => (
-          <ul className="mt-2 grid divide-y divide-ring-primary/12">
-            {payments.map((payment) => (
-              <li key={payment.id} className="flex flex-wrap items-start justify-between gap-3 py-3 text-sm">
-                <div className="min-w-0 wrap-anywhere">
-                  <p className="font-medium">{label(payment.paymentStage)} · {label(payment.transactionType)} · {label(payment.status)}</p>
-                  <p className="mt-1 text-ring-primary/75">{money(payment.amount, payment.currency)} · {orderTime.format(new Date(payment.completedAt ?? payment.requestedAt))}</p>
-                  {payment.paymentMethod && <p className="mt-1 text-ring-primary/75">{label(payment.paymentMethod)}</p>}
-                  {payment.receiptNo && <p className="mt-1 text-ring-primary/75">Receipt {payment.receiptNo}</p>}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" className={actionClass} onClick={() => openPayment(payment.id)}>View payment details</button>
-                  {payment.status === "SUCCEEDED" && payment.transactionType === "PAYMENT" && payment.amount > 0 && (
-                    <button type="button" className={actionClass} onClick={() => openReceipt(payment.id)}>View receipt</button>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Records>}
-      {group === "documents" && <Records title="Invoice summary" record={result.invoice} icon={FileText}>
-        {(invoice) => (
-          <>
-            <p className="mt-2 text-sm font-medium wrap-anywhere">{invoice.invoiceNo} · {orderDate.format(new Date(invoice.issuedAt))}</p>
-            <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-3">
-              <Info caption="Total">{money(invoice.totalAmount, invoice.currency)}</Info>
-              <Info caption="Paid">{money(invoice.totalPaidAmount, invoice.currency)}</Info>
-              <Info caption="Remaining">{money(invoice.remainingAmount, invoice.currency)}</Info>
-            </dl>
-            <LineItems items={invoice.items} currency={invoice.currency} />
-            <AccountDocumentDownload orderId={result.order.id} className={actionClass} />
-          </>
-        )}
-      </Records>}
     </div>
   );
+}
+
+export function OrderConfirmations({ record }: { record: AccountOrderView["confirmations"] }) {
+  if (record.state !== "ready") return <p>Confirmation history is temporarily unavailable.</p>;
+  return <ul className="grid gap-3">
+    {record.value.map((confirmation) => <li key={confirmation.id} className="text-sm wrap-anywhere">
+      <p className="font-semibold">{confirmation.quoteNo} · {label(confirmation.status)}</p>
+      <p>Confirmed {orderTime.format(new Date(confirmation.confirmedAt))}</p>
+      {confirmation.invalidatedAt && <p>Invalidated {orderTime.format(new Date(confirmation.invalidatedAt))}</p>}
+    </li>)}
+  </ul>;
 }

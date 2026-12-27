@@ -27,7 +27,7 @@ export function CheckoutDeposit({ orderId, scope }: { orderId: string; scope: "g
   const [invoiceBalance, setInvoiceBalance] = useState<number>();
   const [issuedReceipt, setIssuedReceipt] = useState<{ attemptId: string; reference: string; amount: number; issuedAt: string }>();
   const [reload, setReload] = useState(0);
-  const orderHref = `/order-status?${new URLSearchParams({ order: orderId, ...(scope === "guest" && { view: "guest" }) })}`;
+  const orderHref = `/orders?${new URLSearchParams({ order: orderId, ...(scope === "guest" && { view: "guest" }) })}`;
   const recovered = useDepositReturn(scope, orderId, Boolean(result && !paid));
   const accepted = paid?.stage === "DEPOSIT_P1" ? paid : recovered;
 

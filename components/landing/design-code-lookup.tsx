@@ -10,7 +10,7 @@ type DesignCodeLookupProps = {
 export function DesignCodeLookup({ className }: DesignCodeLookupProps) {
   return (
     <Link
-      href="/order-status"
+      href="/orders"
       data-hero-cta
       className={buttonVariants({ variant: "customer-inverse-secondary", size: "customer-lg",
         className: `min-w-[220px] max-sm:min-w-full ${className ?? ""}` })}

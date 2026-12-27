@@ -242,7 +242,7 @@ test("a failed Save and leave cannot send a later manual save to the abandoned d
   await title.fill("Giữ lại ngày mai");
   await back.click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Save and leave" }).click();
-  await expect(page).toHaveURL(new RegExp(`/order-status\\?order=${orderId}`), { timeout: 30_000 });
+  await expect(page).toHaveURL(new RegExp(`/orders\\?order=${orderId}`), { timeout: 30_000 });
   expect(saves).toHaveLength(2);
 });
 

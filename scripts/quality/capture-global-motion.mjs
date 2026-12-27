@@ -134,7 +134,7 @@ async function profiles() {
       await visit(page, "/");
       await page.waitForFunction(() => typeof window.memoraResetScroll === "function");
       await page.locator("[data-curtain-active]").waitFor({ state: "attached" });
-      await page.evaluate(() => scrollTo(0, 340));
+      await page.evaluate(() => document.querySelector("#capabilities").scrollIntoView({ behavior: "instant" }));
       await page.locator("[data-assembly-live=true]").waitFor({ state: "attached", timeout: 25000 });
       await page.waitForTimeout(350);
       result.patterns = {
@@ -160,10 +160,10 @@ const paths = ["/", "/collection", "/collection/aurelia", piece, "/collection/ca
   "/profile", "/profile/guest-orders", "/account", "/account/orders", "/account/reset-password",
   "/forgot-password", "/auth/error", "/auth/callback", "/reset-password",
   "/consultation", "/consultation/guest", "/account/consultation", "/privacy/biometrics", "/privacy/requests",
-  "/order-status", "/orders/" + missing, "/orders/" + missing + "/delivery", "/orders/" + missing + "/personalize",
+  "/orders", "/orders/" + missing, "/orders/" + missing + "/delivery", "/orders/" + missing + "/personalize",
   "/account/claims", "/account/memory", "/memory/invitation", "/memory/redeem", "/demo", "/demo/webar",
   "/renaissance-missing-page"];
-const capturePaths = new Set(["/", "/collection", "/collection/aurelia", piece, studio, "/cart", "/checkout", "/order-status", "/profile"]);
+const capturePaths = new Set(["/", "/collection", "/collection/aurelia", piece, studio, "/cart", "/checkout", "/orders", "/profile"]);
 
 async function routeInventory() {
   for (const [label, settings] of [
@@ -229,7 +229,7 @@ async function journey() {
     result.vitals = await page.evaluate(() => window.motionVitals);
     result.cycles = [];
     for (let cycle = 0; cycle < 3; cycle++) {
-      await page.evaluate(() => scrollTo(0, 340));
+      await page.evaluate(() => document.querySelector("#capabilities").scrollIntoView({ behavior: "instant" }));
       await page.locator("[data-assembly-live=true]").waitFor({ state: "attached", timeout: 25000 });
       const before = await page.evaluate(() => ({
         triggers: window.memoraReadScroll(true).triggers,
@@ -362,7 +362,7 @@ async function journey() {
 
   await scenario("cart-checkout-order-guards", { record: true }, async (page, result) => {
     result.routes = [];
-    for (const path of ["/cart", "/checkout", "/profile", "/order-status", "/orders/" + missing, "/orders/" + missing + "/delivery"]) {
+    for (const path of ["/cart", "/checkout", "/profile", "/orders", "/orders/" + missing, "/orders/" + missing + "/delivery"]) {
       const route = await visit(page, path);
       assert(await page.evaluate(() => !document.documentElement.classList.contains("lenis")));
       const state = await page.locator("main").first().innerText({ timeout: 8000 }).catch(() => "");

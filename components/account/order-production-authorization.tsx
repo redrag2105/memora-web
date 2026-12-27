@@ -14,9 +14,9 @@ const vietnamTime = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
 });
 
-export function OrderProductionAuthorization({ orderId, scope, panelClass, buttonClass, onGuestAccessExpired }: {
+export function OrderProductionAuthorization({ orderId, scope, panelClass, buttonClass, onGuestAccessExpired, showTitle = true }: {
   orderId: string; scope: "account" | "guest"; panelClass: string; buttonClass: string;
-  onGuestAccessExpired?: () => void;
+  onGuestAccessExpired?: () => void; showTitle?: boolean;
 }) {
   const [view, setView] = useState<View>({ state: "idle" });
   const active = useRef<AbortController | null>(null);
@@ -69,7 +69,7 @@ export function OrderProductionAuthorization({ orderId, scope, panelClass, butto
 
   return (
     <section className={`${panelClass} min-w-0`}>
-      <h3 className="text-lg font-semibold">Production authorization</h3>
+      {showTitle && <h3 className="text-lg font-semibold">Production authorization</h3>}
       <div className="text-sm" aria-busy={view.state === "loading"}>
         {view.state === "loading" && <p role="status" className="mt-2">Checking production authorization…</p>}
         {view.state === "error" && <p role="alert" className="mt-2 wrap-anywhere">{view.message}</p>}

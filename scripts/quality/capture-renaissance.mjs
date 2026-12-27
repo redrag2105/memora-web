@@ -23,7 +23,7 @@ const sizes = profile === "baseline" ? [[1440, 900], [390, 844]] :
     ...(profile === "flagship-v6" || profile === "flagship-v7" ? [[375, 667]] : []),
     ...(profile === "flagship-v7" ? [[844, 390], [1366, 768]] : [])];
 const routes = [["home", "/"], ["collection", "/collection"], ["cart", "/cart"], ["checkout", "/checkout"],
-  ["sign-in", "/profile"], ["orders", "/order-status"], ["claims", "/account/claims"], ["memory", "/account/memory"],
+  ["sign-in", "/profile"], ["orders", "/orders"], ["claims", "/account/claims"], ["memory", "/account/memory"],
   ["shared-design", "/design/shared"], ["consultation", "/consultation"], ["about", "/about"],
   ["sizing", "/sizing"], ["not-found", "/renaissance-missing-page"]];
 

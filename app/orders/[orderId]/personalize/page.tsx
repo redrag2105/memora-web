@@ -42,5 +42,5 @@ export default async function PersonalizationPage({
   }
   if (editor !== undefined || initialReview) notFound();
   const id = z.uuid().safeParse(orderId).data;
-  redirect(id ? "/order-status?order=" + id.toLowerCase() : "/order-status");
+  redirect(id ? "/orders?order=" + id.toLowerCase() : "/orders");
 }

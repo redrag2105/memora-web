@@ -15,7 +15,7 @@ export function FirstEncounter() {
           <div className={styles.entrance} data-hero-entrance><FlagshipHeroImage /></div>
         </div>
       </div>
-      <div className={styles.frame}>
+      <div className={styles.frame} data-curtain-frame>
         <div className={styles.content} data-curtain-outgoing-copy>
           <h1 id="luminous-title" className={styles.title}>
             <span className={styles.titleLine}><span data-hero-line>Your story.</span></span>{" "}

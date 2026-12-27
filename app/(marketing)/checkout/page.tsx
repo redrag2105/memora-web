@@ -14,7 +14,7 @@ export default async function Page({ searchParams }: {
   const query = await searchParams;
   if (query.deposit !== undefined) {
     const orderId = publicRingTemplateIdSchema.safeParse(query.deposit).data;
-    if (!orderId || query.ring || query.purchase) redirect("/order-status?view=guest");
+    if (!orderId || query.ring || query.purchase) redirect("/orders?view=guest");
     const scope = query.scope === "account" ? "account" : "guest";
     return <CheckoutDeposit key={`${scope}:${orderId}`} orderId={orderId} scope={scope} />;
   }

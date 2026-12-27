@@ -102,7 +102,7 @@ export async function redeliveryPaymentRoute(request: Request, scope: "account" 
     if (state === "paid") return respond({ state, ...fee });
     if (!input) return respond({ state, ...fee, snapshot: current.snapshot });
 
-    const returnUrl = new URL("/order-status", origin);
+    const returnUrl = new URL("/orders", origin);
     returnUrl.searchParams.set("order", orderId);
     if (scope === "guest") returnUrl.searchParams.set("view", "guest");
     sent = true;

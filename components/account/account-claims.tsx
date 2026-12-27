@@ -171,7 +171,7 @@ export function AccountClaims({ audience = "account", initialSelection = { page:
       {view.state === "signed-out" && (
         audience === "guest" ? <CustomerState titleRef={heading} title="View your guest claims"
           description="Verify the email you used at checkout to access claims for that order.">
-          <Link href={`/order-status?${new URLSearchParams({ view: "guest", return: guestClaimsHref(selection) })}`}
+          <Link href={`/orders?${new URLSearchParams({ view: "guest", return: guestClaimsHref(selection) })}`}
             className={listAction}>Verify email in Guest Orders</Link>
         </CustomerState> : <CustomerAccess titleRef={heading} title={selection.claimId ? "Open your claim" : "Track your claims"}
           description="Sign in to see claim updates or respond to a request from Memora."
@@ -210,7 +210,7 @@ export function AccountClaims({ audience = "account", initialSelection = { page:
           ) : view.result.page === 1 && !selection.status && audience === "account" ?
             <CustomerState titleRef={heading} appearance="compact" title="You have no claims yet."
               description="Open an order to see the service options available for your ring.">
-              <Button asChild variant="customer-secondary" size="customer"><Link href="/order-status">View my orders</Link></Button>
+              <Button asChild variant="customer-secondary" size="customer"><Link href="/orders">View my orders</Link></Button>
             </CustomerState> :
             <CustomerState titleRef={heading} title={view.result.page > 1 ? "There are no claims on this page."
               : selection.status ? "No claims match the selected status." : "You have no claims yet."} />}

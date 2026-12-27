@@ -25,12 +25,16 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   overflow: clip;
-  visibility: hidden;
   perspective: 1250px;
   pointer-events: none;
 }
 
-.entrance[data-collection-entrance="opening"] { visibility: visible; }
+.entrance[data-collection-entrance="settled"],
+:global(html[data-skip-collection-entrance]) .entrance[data-collection-document-entry] { visibility: hidden; }
+
+@media (prefers-reduced-motion: reduce), (scripting: none) {
+  .entrance { display: none; }
+}
 
 .entranceDoor {
   position: relative;

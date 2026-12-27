@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Search, SlidersHorizontal, X } from "lucide-react";
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { ArrowUpRight, ChevronLeft, ChevronRight, Search, SlidersHorizontal, X } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CustomerPageHeading } from "@/components/ui/customer-page";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { StorefrontLink } from "@/components/ui/storefront-link";
 import {
   defaultGalleryQuery, galleryDates, gallerySorts, normalizeOrderSearch, orderPageWindow, validGalleryRange, validOrderSearch,
   type GalleryQuery,
@@ -13,18 +14,32 @@ import {
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { currentGalleryQuery } from "./order-gallery-navigation";
-import { accountListHeader, accountListTitle } from "../account-page-shell";
+import { OrderDate, OrderSelect } from "./order-fields";
+import styles from "./order-gallery.module.css";
 
-export function OrdersHeading({ search, guest = false }: { search?: React.ReactNode; guest?: boolean }) {
+export function OrdersHeading({ guest = false, describe = false, trackGuest = false }: { guest?: boolean; describe?: boolean; trackGuest?: boolean }) {
   return (
-    <header className={accountListHeader}>
-      <CustomerPageHeading className={accountListTitle} description={search && "Follow your rings from design to delivery."}>
+    <header className={styles.heading}>
+      <CustomerPageHeading description={describe && (guest ? "Orders placed with your verified email address." : "Follow your rings from design to delivery.")}>
         {guest ? "Guest orders" : "My orders"}
       </CustomerPageHeading>
-      {search}
+      {trackGuest && <Button variant="customer-tertiary" size="customer" asChild className="px-0">
+        <StorefrontLink href="/orders?view=guest" prefetch={false}>
+          Track a guest order <ArrowUpRight size={15} aria-hidden />
+        </StorefrontLink>
+      </Button>}
     </header>
   );
 }
+
+export function OrderSearchField({ children }: { children: ReactNode }) {
+  return <div className={styles.search}>
+    <Search aria-hidden size={17} className="pointer-events-none absolute top-3.5 left-3.5 text-customer-muted" />
+    {children}
+  </div>;
+}
+
+export const orderSearchInputClass = "rounded-lg border-customer-border/45 bg-customer-surface pr-2 pl-10 text-sm";
 
 export function OrderSearch({ value, reset, onSearch }: { value: string; reset: number; onSearch: (q: string) => void }) {
   const [draft, setDraft] = useState({ value, committed: value, reset });
@@ -57,20 +72,30 @@ export function OrderSearch({ value, reset, onSearch }: { value: string; reset: 
   }
 
   return (
-    <form role="search" className="relative w-full sm:w-78" onSubmit={(event) => { event.preventDefault(); update(draft.value, true); }}>
-      <Search aria-hidden size={17} className="pointer-events-none absolute top-3.5 left-4 text-customer-muted" />
-      <Input ref={input} type="text" name="q" aria-label="Search by order number" aria-invalid={!valid} aria-describedby={!valid ? errorId : undefined}
-        autoComplete="off" maxLength={120} appearance="customer" placeholder="Search by order number" value={draft.value}
-        onChange={(event) => update(event.target.value)} className="rounded-full border-customer-border/45 bg-customer-surface pr-12 pl-11 text-sm" />
-      {draft.value && (
-        <button type="button" aria-label="Clear search" onClick={() => { update("", true); input.current?.focus(); }}
-          className={buttonVariants({ variant: "customer-icon", size: "customer-icon", className: "absolute top-0 right-0 text-customer-muted" })}>
-          <X size={16} aria-hidden />
-        </button>
-      )}
+    <form role="search" className="min-w-0" onSubmit={(event) => { event.preventDefault(); update(draft.value, true); }}>
+      <OrderSearchField>
+        <Input ref={input} type="text" name="q" aria-label="Search by order number" aria-invalid={!valid} aria-describedby={!valid ? errorId : undefined}
+          autoComplete="off" maxLength={120} appearance="customer" placeholder="Order number" value={draft.value}
+          onChange={(event) => update(event.target.value)} className={cn(orderSearchInputClass, draft.value && "pr-11")} />
+        {draft.value && (
+          <button type="button" aria-label="Clear search" onClick={() => { update("", true); input.current?.focus(); }}
+            className={buttonVariants({ variant: "customer-icon", size: "customer-icon", className: "absolute top-0 right-0 text-customer-muted" })}>
+            <X size={16} aria-hidden />
+          </button>
+        )}
+      </OrderSearchField>
       {!valid && <p id={errorId} className="pt-1 text-xs text-customer-error">Enter an order number.</p>}
     </form>
   );
+}
+
+export function OrderFilterButton({ active = 0, className, ...props }: ComponentProps<"button"> & { active?: number }) {
+  return <button {...props} type="button"
+    aria-label={active ? `Filter & sort, ${active} active` : "Filter & sort"}
+    className={buttonVariants({ variant: "customer-secondary", size: "customer", className: cn("gap-2 whitespace-nowrap rounded-lg px-3 text-sm", className) })}>
+    <SlidersHorizontal size={16} aria-hidden /> Filter &amp; sort
+    {active > 0 && <span aria-hidden className="size-1.5 rounded-full bg-customer-accent" />}
+  </button>;
 }
 
 type FilterValues = Pick<GalleryQuery, "dates" | "from" | "to" | "sort">;
@@ -81,18 +106,13 @@ export function OrderFilterPopover({ query, apply }: { query: GalleryQuery; appl
   const [invalid, setInvalid] = useState(false);
   const id = useId();
   const active = Number(query.dates !== "all") + Number(query.sort !== "newest");
-  const field = cn(customerUi.control, "border-customer-border/55 text-sm");
   return (
     <Popover open={open} onOpenChange={(next) => {
       if (next) { setDraft(query); setInvalid(false); }
       setOpen(next);
     }}>
       <PopoverTrigger asChild>
-        <button type="button" aria-label={active ? `Filter & sort, ${active} active` : undefined}
-          className={buttonVariants({ variant: "customer-tertiary", size: "customer", className: "justify-self-end px-2 no-underline" })}>
-          <SlidersHorizontal size={16} aria-hidden /> Filter &amp; sort
-          {active > 0 && <span aria-hidden className="size-1.5 rounded-full bg-customer-accent" />}
-        </button>
+        <OrderFilterButton active={active} />
       </PopoverTrigger>
       <PopoverContent align="end" motion="slide" sideOffset={8} collisionPadding={12}
         aria-labelledby={id} className="z-[70] max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-xl border border-customer-border/30 bg-customer-surface p-4 text-customer-ink shadow-sm ring-0">
@@ -104,31 +124,19 @@ export function OrderFilterPopover({ query, apply }: { query: GalleryQuery; appl
           setOpen(false);
         }}>
           <h2 id={id} className="font-sans text-base font-semibold tracking-normal">Filter &amp; sort</h2>
-          <label className={customerUi.label}>Order date
-            <select className={field} value={draft.dates} onChange={(event) => {
-              setDraft({ ...draft, dates: event.target.value as FilterValues["dates"] }); setInvalid(false);
-            }}>
-              {galleryDates.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </label>
+          <OrderSelect label="Order date" options={galleryDates} value={draft.dates} onChange={dates => {
+            setDraft({ ...draft, dates }); setInvalid(false);
+          }} />
           {draft.dates === "custom" && (
             <div className="grid grid-cols-2 gap-2">
-              <label className={customerUi.label}>Start date
-                <Input type="date" appearance="customer" max={draft.to || undefined} value={draft.from ?? ""} required
-                  onChange={(event) => { setDraft({ ...draft, from: event.target.value }); setInvalid(false); }} className="px-2 text-sm" />
-              </label>
-              <label className={customerUi.label}>End date
-                <Input type="date" appearance="customer" min={draft.from || undefined} value={draft.to ?? ""} required
-                  onChange={(event) => { setDraft({ ...draft, to: event.target.value }); setInvalid(false); }} className="px-2 text-sm" />
-              </label>
+              <OrderDate label="Start date" max={draft.to} value={draft.from}
+                onChange={from => { setDraft({ ...draft, from }); setInvalid(false); }} />
+              <OrderDate label="End date" min={draft.from} value={draft.to}
+                onChange={to => { setDraft({ ...draft, to }); setInvalid(false); }} />
               {invalid && <p role="alert" className="col-span-2 text-customer-error">Enter a valid start and end date.</p>}
             </div>
           )}
-          <label className={customerUi.label}>Sort by
-            <select className={field} value={draft.sort} onChange={(event) => setDraft({ ...draft, sort: event.target.value as FilterValues["sort"] })}>
-              {gallerySorts.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </label>
+          <OrderSelect label="Sort by" options={gallerySorts} value={draft.sort} onChange={sort => setDraft({ ...draft, sort })} />
           <div className="flex justify-between gap-2">
             <Button type="button" variant="customer-tertiary" size="customer" onClick={() => {
               apply({ dates: defaultGalleryQuery.dates, from: undefined, to: undefined, sort: defaultGalleryQuery.sort });
@@ -144,7 +152,7 @@ export function OrderFilterPopover({ query, apply }: { query: GalleryQuery; appl
 
 export function OrderPagination({ page, total, select }: { page: number; total: number; select: (page: number) => void }) {
   if (total <= 1) return null;
-  const item = cn(customerUi.focus, "grid size-11 shrink-0 place-items-center rounded-md text-sm tabular-nums hover:bg-customer-disabled/60 disabled:opacity-35 disabled:hover:bg-transparent");
+  const item = cn(customerUi.focus, "inline-flex size-11 shrink-0 items-center justify-center p-0 rounded-md text-sm tabular-nums hover:bg-customer-disabled/60 disabled:opacity-35 disabled:hover:bg-transparent");
   return (
     <nav aria-label="Order history pages" className="flex items-center">
       <button type="button" aria-label="Previous page" className={item} disabled={page <= 1} onClick={() => select(page - 1)}>

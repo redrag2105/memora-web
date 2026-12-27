@@ -25,7 +25,7 @@ if (group === "scrollbars" || group === "all") {
     "/collection/aurelia/" + templateId, "/product/" + templateId, "/design/" + templateId,
     "/design/shared", "/design/edit/00000000-0000-4000-8000-000000000001", "/cart", "/checkout", "/profile",
     "/forgot-password", "/auth/error", "/reset-password", "/account/reset-password", "/account", "/account/orders",
-    "/account/memory", "/account/claims", "/account/consultation", "/profile/guest-orders", "/order-status", order,
+    "/account/memory", "/account/claims", "/account/consultation", "/profile/guest-orders", "/orders", order,
     order + "/delivery", order + "/personalize", "/memory/invitation", "/about", "/blog", "/sizing", "/experts",
     "/privacy/requests", "/privacy/biometrics", "/consultation", "/consultation/guest"];
   const routes = process.argv.length > 5 ? process.argv.slice(5) : customerRoutes;

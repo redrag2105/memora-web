@@ -1,5 +1,95 @@
 # Memora web handoff
 
+## Orders selection and motion · 2026-12-28
+
+Replacement words fade on their final baseline. Only shared words travel between measured positions. Keep the full font height inside clamped titles and compensate the outer spacing with margins. Extending the clip edge on a multiline title can reveal accents from the hidden line.
+
+Account and verified Guest orders share the same stage. Opening Find locates the selected ID after sorting and keeps its ring index. The results scroll independently of the controls. A pointer crossing the opening panel cannot switch orders. Keep the model positions keyed by slot so the canvas survives a change of order. Only a ready scene for the requested design is interactive. The two neighbouring orders can warm their first public model after 350 ms when data saving is off. A missing or failed model uses the thumbnail immediately. Slow loads show the thumbnail after 550 ms.
+
+The stage transition moves the shared elements. Scoped GSAP tweens handle changes within each view, including ring arrangements, text and sorted rows. Shared words travel between measured positions, prices change as whole amounts and clamped lines use a crossfade. The live heading remains the accessible label. Reduced motion keeps the same selection, focus and controls.
+
+Across orders, the outgoing WebGL pose is copied once on change. A soft wipe hands off to the incoming view once ready. Extra slots retire independently. Keep the live renderer on demand and avoid restarting an opacity or scale animation when readiness changes.
+
+## Orders access · 2026-12-28
+
+Use `/orders` for account orders and `/orders?view=guest` for Guest tracking. The proxy redirects old `/order-status` links with their query intact. Keep sign-in returns, Guest verification and delivery notices tied to the selected order. Same-path links need the post-navigation query check in `useOrdersLocation` because a router push can change the URL after render without a popstate event.
+
+Signed-out account, checkout email and verification code screens share `OrderAccessScene`. The two rings are decorative artwork. The existing account session and separate Guest verification still control access to order data. Use the customer QA gallery for desktop and narrow-screen references.
+
+## Order details · 2026-12-28
+
+Keep the centering offset and search movement of the order preview in a single CSS transform. In Order Details the inline camera supports wheel zoom from its fitted distance down to 80% of that distance. A downward scroll at the original size continues to the order information. The order list and search preview remain rotation-only.
+
+The order detail scene uses the concept's ocean-swell-soft.webp satin behind the model and a fine gold and blue guide above it. Finished and active steps retain their own gold glyph, navy face, gold edge and ivory rim. The active step adds an open perimeter and visible progress text. Upcoming steps use a pale background. Reduced motion leaves these cues intact. Keep the detail screenshot for a rotated ring full-page, with the same order sections visible as for the first ring.
+
+Reuse the running development server at localhost:5176 for the external gallery. Starting a second Next development server on another port in this worktree still competes for .next/dev/lock. Preview-Orders.cmd in the customer gallery opens an isolated sample in Edge while the app is running.
+
+Order document dialogs share the Orders typography, pale blue and ivory surface, and a ribbon motif at larger widths. Consent and quote feedback use the same heading and button treatment. Approval, payment, download and guest access rules are unchanged.
+
+The account and verified guest views share the light Orders background, curved progress indicator, ring viewer and summary. Opening a detail from Orders preserves the selected ring by item number in browser history. A direct visit starts with the first available ring. The viewer supports rotation for matching 3D assets and keeps a still portrait when a matching model is unavailable.
+
+The journey skips engraving for preset orders. Only a standalone payment can appear in the opening scene. Confirmation, quote and other required tasks keep their own actions. Ring specifications, price breakdown, transactions and documents remain in the order. Access to version history stays with the account holder.
+
+Review the Order Details and Guest sections in the single customer QA gallery at 1920 px first. Captures use isolated fixtures. The current backend is still legacy.
+
+## Source of truth · 2026-12-28
+
+For new UI without a matching API, use isolated synthetic data based on LATEST and confirmed decisions. Identify it in QA evidence and keep live customer data separate.
+
+The user confirmed that all available backend code and API behavior are legacy. Follow [LATEST](../../mainflows/LATEST/README.md) and the [Customer Web rules](../AGENTS.md#product-and-data) until the user explicitly announces the new backend. Existing integration and QA notes below document implementation history. They cannot establish guest eligibility, payment requirements or the new API contract. Guest orders are non-engraved Catalog Presets with verified checkout email. Text alone requires sign-in. Additional stones are Custom and require sign-in.
+
+## Orders, Guest Tracking and Order Details rebrand
+
+Verified guests and account owners share the Orders stage, carousel, multi-ring preview and search. The status next to the price uses a label, icon and tone. The carousel hides arrows whenever all orders fit and there are no other pages. It keeps the selected order visible when the viewport narrows. The regression suite is `tests/orders-reel.spec.ts`.
+
+Guest navigation retains `view=guest` through filtering and opening an order. The preview reads batches of up to 12 via the verified guest endpoint. It includes the size when supplied on the guest order. Missing totals stay hidden. Design review state and quote identifiers remain account-specific. Guest verification, account linking, guest claims and ending access remain separate controls.
+
+The light stage fades to solid ivory above the carousel. Find an order uses a navy button and guest tracking uses an ivory button. Order search and guest tracking share the select menus and calendar in `components/account/orders/order-fields.tsx`. The calendar uses the Vietnam date for Today and keeps selected days as date-only values. Ring selection works across the full order, including the rings outside the visible group.
+
+The Orders stage defaults to ivory and Glacier blue. The existing `.dark` ancestor restores Midnight. The desktop carousel shares its full width evenly among three, four or five orders. The gallery starts with those three sizes and has a matching dark comparison.
+
+For Account Orders, review 1920 × 1080 first. A group shows up to four independently rotatable rings with different camera angles. Selecting a ring updates its caption in place. The same canvases move into search. The extra-count control advances to the next set and the last set links back to the first. The carousel shows up to three stills and counts the remaining rings separately. These are display limits only.
+
+Account Orders opens on the selected ring in 3D. A finite thumbnail carousel selects an order. A separate selector reaches every returned ring. Find an order moves the existing canvas and caption beside a searchable list with status, date and amount filters. The list matches the order reference or any available ring name. The row returns to the stage and the arrow opens Order Details. A missing or incompatible Catalog model falls back to a still preview. The history endpoint covers up to 120 orders. Larger histories support page-by-page browsing and search within each page. [Orders captures](../../.workspace-artifacts/customer/galleries/Memora-Customer-QA/index.html#orders)
+
+Guest Tracking pairs the campaign artwork with email verification on Glacier. Verified guests see Catalog ring previews in their list and order details from the order's recorded template and variant. The Guest BFF reads artwork for the visible page in bounded batches through the existing guest session and returns only display fields. A neutral drawing covers missing Catalog references. [Guest Tracking captures](../../.workspace-artifacts/customer/galleries/Memora-Customer-QA/index.html#guest-tracking)
+
+Order Details opens with a full-bleed Midnight spread. A silk strand joins the milestones. The champagne section reaches the ring that marks the current stage, with a contrasting cooler section ahead. Each milestone has its text label below the strand. The next action and consolidated Order Summary precede the full-width ring display. Documents & activity gives the invoice a prominent download and switches between available records in place. The create-order contract and downstream personalized flows retain their own limits. [Order Details captures](../../.workspace-artifacts/customer/galleries/Memora-Customer-QA/index.html#order-details)
+
+The presentation-led direction and per-screen sequence are recorded in [Art Direction](redesign/ART_DIRECTION.md#customer-web--rebrand-direction) and the [Customer rebrand plan](redesign/CUSTOMER_REBRAND_PLAN.md). Verification is recorded in [Milestone QA](redesign/QA_REPORT.md#customer-rebrand--orders-and-guest-tracking).
+
+View specifications opens the selected ring in both Order Details views. The verified guest dialog uses the order's available Catalog image, template name, material and size, and opens without a separate read. The owning account's dialog also shows current configuration and a history tab when the ring has earlier versions or certificate records. History pins the backend-designated current version. The Gateway requires account access for the separate ring details and version reads. Existing ring URLs and the current post-deposit Studio return destinations still resolve through Your Design. [Ring specifications captures](../../.workspace-artifacts/customer/galleries/Memora-Customer-QA/index.html#your-design)
+
+The specifications dialog shows an Engraving Studio shortcut for an eligible ring with remaining engraving work. The shortcut currently reveals its availability message. Once the revised Studio is ready, connect it with the verified order, ring and current version, and return to the same ring in the order. Check draft recovery, status and replacement sources in the new Studio before retiring the compatibility view. [Customer rebrand plan](redesign/CUSTOMER_REBRAND_PLAN.md#studio-handoff-from-order-details)
+
+Order Summary presents the current total, balance and price breakdown. Review of an actionable quote or an earlier version opens inline. Each payment row opens one dialog with its status, amount and an issued receipt PDF when available. Older receipt links open the same dialog. The verified guest invoice remains available from Order Details. [Payment and document captures](../../.workspace-artifacts/customer/galleries/Memora-Customer-QA/index.html#order-documents)
+
+## Collection curtain, route handoff and Digital Memory spread
+
+The storefront mounts the Collection curtain on the pending route and reuses the same panels after the Cabinet commits. A direct entry renders the panels closed. Two animation frames separate readiness from the start of the existing door motion. History, chapter anchors, reduced motion and the dedicated Studio passage retain their separate entry behavior.
+
+The shared destination with a pending skeleton uses that cover's exit as its reveal. Ready routes without a cover can use the shared opacity motion. The reveal owner persists across Suspense updates, and only matching local skeleton regions crossfade. This removes the second whole-page fade after a route already painted.
+
+Digital Memory gives the poster spread more scroll travel and eases input to its current pose. The inner pair moves first and the outer pair follows. Gallery CSS transitions begin after both pairs land. Four neighbouring images decode on approach, and the gallery animates transforms and opacity while cruising through the spread. Touch still opens by button. [Motion ownership and scope](redesign/MOTION_SYSTEM.md#route-arrivals)
+
+Local Edge checked the same closed panel through a held Collection request at 1440 and 390 px and Back/Forward restoration without a replay. A held Profile request used only the pending cover at 1440 px and with reduced motion at 320 px. The Memory spread reached both final poses after desktop scroll and a 390 px tap. Browser samples confirmed that the gallery transitions were disabled during the spread. Scoped ESLint and all ten navigation tests passed. Repo TypeScript still reported the four existing errors outside these files.
+
+## First-use Landing motion and route arrivals
+
+The Landing menu reserves its artwork geometry and requests the desktop WebP at low priority before the menu opens. The gold avatar keeps its own surface without a second hover or current-page disc. The curtain translates the photo and content directly, shares the silk outline between its two fills and publishes its state only when it changes. Chapter II keeps its existing scroll-driven poster visible during the curtain. Its 3D preparation and initial mount wait until the chapter is nearby, the curtain has cleared and scrolling has paused. The existing readback, retry and live-pose handoff remain.
+
+The first-use pass verified Landing → Profile on desktop and touch layouts. The current route handoff and Collection curtain ownership are described above.
+
+Local Edge verified Landing → Profile, menu opening and Escape, the avatar treatment at 1440, 390 and 320 px, and live Chapter II after the curtain. The desktop dev-server comparison used software WebGL. In that sample, first-menu scripting time fell from 192 to 100 ms and first-scroll scripting time fell from 3550 to 230 ms. The browser still dropped frames under software rendering. These are local cold-start samples without field performance data.
+
+## Profile session and storefront route motion
+
+Profile and the navbar reuse a short-lived, per-tab account presentation snapshot and share concurrent session reads. The Account BFF still validates its HttpOnly session and fetches missing account details. Cross-tab changes and completed writes invalidate the snapshot. A warm Profile draws the workspace immediately and rechecks in the background. A cold Profile uses the existing skeleton. A contextual sign-in resumes its destination after the session check settles.
+
+The navbar interpolates icon widths, group spacing and the shell tint on the existing compact progress. The scroll thresholds and menu timeline remain. Shared route covers and local loading states fade across transaction screens as well as discovery. Shared arrivals use a 190 ms opacity reveal where there is no dedicated handoff. [Prior and shared route motion](redesign/MOTION_SYSTEM.md#route-arrivals)
+
+Edge on the local dev server checked expand and compact at 1440, 390 and 320 px. A synthetic signed-in profile rendered before a delayed session response. The browser exercised Cart and Orders arrivals, Back to Profile, cold guest sign-in and reduced-motion navigation. Scoped ESLint and the eight account-client tests passed. The full suite passed 728 of 730 tests, with failures in the order-ring Memory expectation and the guest session response expectation. Repo TypeScript reported four errors in the unchanged consultation, public estimate, published designer and guest-session client files.
+
 ## Preset Studio · Shared atelier settings
 
 Preset Studio uses the same ruler and desktop grid widths as Design New, the same metal cards and size ruler, and the shared gemstone cards and Signature Atelier editors. The shared primitives retain their original defaults for Design New. Preset filters materials, sizes and gemstones to its published catalog and keeps its fixed gemstone settings. The only prompt entry is Shape, with the catalog block and references preserved.

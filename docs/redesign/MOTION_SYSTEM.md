@@ -2,6 +2,10 @@
 
 Movement gives a piece of jewelry weight, shows a change of state or confirms an action. Home allocates time to material and craft. Discovery ties motion to the item the visitor is browsing. Studio, account and checkout prioritize immediate feedback, stable geometry and understandable state.
 
+## Account Orders
+
+Use a single interactive ring canvas for the stage and search. Translate and scale its parent while the search surface enters from the right on desktop or below on phones. Measure the code, individual title lines, configuration and controls before and after the change. Animate their transforms from the painted position over the same 800 ms curve. Closing during the move uses the current pose. Reduced motion goes straight to the target layout. Scope dragging to the canvas and carousel and allow native vertical scrolling.
+
 ## Scroll ownership
 
 | Policy | Routes and surfaces | Behavior |
@@ -18,6 +22,21 @@ New route and semantic screen entries reset the document and ScrollTrigger's mea
 Home uses lerp `.085` and wheel multiplier `.90`. It softens wheel deltas above 110 px before Lenis applies the multiplier. Discovery keeps lerp `.10` and multiplier `.90`. Home's silk follows document position directly, with local tension and hem follow preserving the fabric response. Assembly uses a .28 s scrub. Lenis wheel input stays lerp-only in production.
 
 User-initiated anchor and exhibit navigation use the scroll bridge with an explicit easing and a bounded duration. Wheel, pointer and navigation input can cancel the programmatic movement. Immediate restoration and initial geometry correction remain separate. Reference-counted dialog locks tolerate repeated release and lock the document root to preserve sticky stage geometry. The route provider and showcase geometry changes coalesce explicit global refresh requests onto one animation frame.
+
+## Route arrivals
+
+| Surface | Motion already in place |
+| --- | --- |
+| Landing | First-visit opening and scroll-led chapters. Returning to Home has no loading cover. |
+| Collection Cabinet and Salon | Cabinet entrance, chapter artwork and Salon hero/media reveals. The Intro and Studio gateways can own their complete handoff to the destination. |
+| Product Detail, About, Blog and Sizing | Discovery route reveal and data-matched loading where present. Product Detail retains its local image and estimate handoff. |
+| Cart, Checkout, Profile and Studio | Local Cart reveal, Checkout steps, Profile workspace sections, and Studio chapters and settings already have their own motion. |
+
+Client-side arrivals use one reveal. A pending navigation shows its opaque destination skeleton immediately and fades that cover out over the fully opaque page after commit. A ready route without a cover can use the shared 190 ms opacity reveal. The reveal lives outside the streamed content boundary, so a later Suspense commit cannot restart it. Local placeholder crossfades require a named matching content region. Orders, Claims and Memory use their semantic screen keys. Profile uses its own section motion. Reduced motion presents the ready screen immediately.
+
+Collection uses one pair of closed doors from the navigation request through the Cabinet commit. The first rendered frame with the Cabinet keeps the doors closed. The existing opening score then reveals the Cabinet. The Studio passage can supply its own cover, and history and direct chapter links keep their scroll placement.
+
+Digital Memory gives the spread a longer section of scroll travel. The nearer prints open first. The outer pair follows on the same scroll score. Scroll changes settle over a short easing window, and CSS gallery transitions begin once the spread has landed. The four neighbouring images decode on approach. Touch uses the envelope button and the drawer retains its own score.
 
 ## The Moving Anthology
 

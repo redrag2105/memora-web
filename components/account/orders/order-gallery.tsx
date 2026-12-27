@@ -11,13 +11,16 @@ import type { CollectionIssue } from "@/lib/customer-collection";
 import { defaultGalleryQuery, galleryHref, needsOrderHistory, readGalleryQuery, type GalleryQuery } from "@/lib/orders/order-gallery-query";
 import { orderHistoryPageLimit, orderPageTotal } from "@/lib/orders/order-history";
 import { OrderJournalRow, OrderJournalSkeleton } from "./order-journal-row";
-import { OrderFilterPopover, OrderPagination, OrdersHeading, OrderSearch } from "./order-gallery-controls";
+import { OrderFilterPopover, OrderPagination, OrderSearch } from "./order-gallery-controls";
+import { OrderFolio } from "./order-exhibition";
 import { OrderStatusTabs } from "./order-status-tabs";
-import { useOrderGalleryData, useOrderJournalDesigns } from "./order-gallery-client";
-import { currentGalleryQuery, openGalleryOrder, useOrdersLocation, writeGalleryQuery } from "./order-gallery-navigation";
+import { useGuestOrderArtwork, useOrderGalleryData } from "./order-gallery-client";
+import { clearOrderGalleryReturn, currentGalleryQuery, openGalleryOrder, readOrderGalleryReturn, useOrdersLocation, writeGalleryQuery } from "./order-gallery-navigation";
+import styles from "./order-gallery.module.css";
+import { OrdersTheatre } from "./orders-theatre";
 
-function EmptyOrders({ query, clear, firstTime, guest, guestOrdersEnabled }: {
-  query: GalleryQuery; clear: () => void; firstTime: boolean; guest: boolean; guestOrdersEnabled: boolean;
+function EmptyOrders({ query, clear, firstTime, guest }: {
+  query: GalleryQuery; clear: () => void; firstTime: boolean; guest: boolean;
 }) {
   if (!firstTime) {
     return <CustomerState appearance="compact" title="No matching orders." description="Try another order number or adjust your filters.">
@@ -32,9 +35,6 @@ function EmptyOrders({ query, clear, firstTime, guest, guestOrdersEnabled }: {
     <Button asChild variant="editorial-midnight" size="customer">
       <Link href="/collection">Explore collection</Link>
     </Button>
-    {!guest && guestOrdersEnabled && <Button asChild variant="customer-tertiary" size="customer">
-      <Link href="/order-status?view=guest" prefetch={false}>Track a guest order</Link>
-    </Button>}
   </CustomerState>;
 }
 
@@ -42,6 +42,12 @@ export function OrderGallery({ guest = false, guestOrdersEnabled = false, initia
   guest?: boolean; guestOrdersEnabled?: boolean; initial: AccountOrdersPage; initialStatus?: OrderListStatus;
   onAccessLost: (issue: CollectionIssue) => void;
 }) {
+  if (initial.orders.length) return <OrdersTheatre guest={guest} initial={initial} trackGuest={guestOrdersEnabled} onAccessLost={onAccessLost} />;
+  const ledger = <OrderLedger {...{guest, initial, initialStatus, onAccessLost, guestOrdersEnabled}} />;
+  return guest ? ledger : <div className="mx-auto max-w-[1180px] px-4 sm:px-8">{ledger}</div>;
+}
+
+function OrderLedger({guest = false, initial, initialStatus, onAccessLost, guestOrdersEnabled}: Parameters<typeof OrderGallery>[0]) {
   const query = readGalleryQuery(new URLSearchParams(useOrdersLocation()));
   const { page, state, issue, knownPages, pendingCount, retry, retrying, stale } =
     useOrderGalleryData(guest, initial, initialStatus, query, onAccessLost);
@@ -53,16 +59,16 @@ export function OrderGallery({ guest = false, guestOrdersEnabled = false, initia
   const maximumPage = page ? Math.min(page.page, Math.max(1, page.totalPages)) : undefined;
   const count = page?.orders.length ?? 0;
   const offset = (query.page - 1) * orderListLimit;
+  const visibleRange = count === 1 ? String(offset + 1) : `${offset + 1}–${offset + count}`;
   const countText = !count ? "" : needsOrderHistory(query) && total !== undefined
     ? `${total} matching ${total === 1 ? "order" : "orders"}`
-    : total !== undefined ? `Showing ${offset + 1}–${offset + count} of ${total} ${total === 1 ? "order" : "orders"}`
+    : total !== undefined ? `Showing ${visibleRange} of ${total} ${total === 1 ? "order" : "orders"}`
     : `Showing ${count} ${count === 1 ? "order" : "orders"}`;
   const key = galleryHref(query, guest);
   const ready = Boolean(page && maximumPage === query.page);
   const busy = state === "loading" || Boolean(page && !ready);
-  const { orders: designs, loading: loadingDesigns } = useOrderJournalDesigns(!guest && ready ? page : undefined);
+  const { artwork, loading: loadingArtwork } = useGuestOrderArtwork(guest && ready ? page : undefined);
   const firstTime = ready && !count && query.page === 1 && query.tab === "all" && !needsOrderHistory(query);
-
   useEffect(() => {
     if (maximumPage !== undefined && maximumPage !== query.page && galleryHref(currentGalleryQuery(), guest) === key) {
       writeGalleryQuery({ ...currentGalleryQuery(), page: maximumPage }, guest, true);
@@ -72,7 +78,8 @@ export function OrderGallery({ guest = false, guestOrdersEnabled = false, initia
   useLayoutEffect(() => {
     if (!ready || restored.current) return;
     restored.current = true;
-    const { ordersScroll, ordersFocus } = window.history.state ?? {};
+    const { ordersScroll, ordersFocus } = readOrderGalleryReturn() ?? {};
+    clearOrderGalleryReturn();
     if (typeof ordersScroll === "number") {
       animated.current = key;
       window.scrollTo({ top: ordersScroll, behavior: "instant" });
@@ -109,12 +116,12 @@ export function OrderGallery({ guest = false, guestOrdersEnabled = false, initia
   }
 
   return (
-    <>
-      <OrdersHeading guest={guest} search={!firstTime && <OrderSearch value={query.q} reset={searchReset} onSearch={(q) => change({ q }, true)} />} />
-      {!firstTime && <div className="grid min-w-0 border-y border-customer-border/25 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-4">
-        <OrderStatusTabs value={query.tab} onChange={(tab) => change({ tab })} />
+    <OrderFolio guest={guest} trackGuest={!guest && guestOrdersEnabled}
+      tools={!firstTime && <div className={styles.toolbar}>
+        <OrderSearch value={query.q} reset={searchReset} onSearch={(q) => change({ q }, true)} />
         <OrderFilterPopover query={query} apply={(filters) => change(filters)} />
       </div>}
+      filters={!firstTime && <div className={styles.tabs}><OrderStatusTabs value={query.tab} onChange={(tab) => change({ tab })} /></div>}>
       <span role="status" className="sr-only">{busy ? "Loading orders…" : ""}</span>
       <div aria-busy={busy || retrying} className="scroll-mt-24">
         {stale && <CustomerState title="Could not refresh orders" description="Showing the last orders we could verify." error>
@@ -122,7 +129,7 @@ export function OrderGallery({ guest = false, guestOrdersEnabled = false, initia
             pendingLabel="Checking…" onClick={retry}>Try again</Button>
         </CustomerState>}
         <div ref={results} data-empty-account-orders={firstTime && !guest ? "" : undefined}>
-          {busy && <div data-loading-region><OrderJournalSkeleton count={pendingCount || 6} /></div>}
+          {busy && <div data-loading-region><OrderJournalSkeleton count={pendingCount || 3} /></div>}
           {state === "limited" && <CustomerState title="Could not search the full order history"
             description={`We can search up to ${orderHistoryPageLimit * orderListLimit} orders when the history is available. Retry or clear filters to browse by page.`}>
             <Button type="button" variant="customer-secondary" size="customer" pending={retrying}
@@ -136,11 +143,13 @@ export function OrderGallery({ guest = false, guestOrdersEnabled = false, initia
               pendingLabel="Checking…" onClick={retry}>Try again</Button>
           </CustomerState>}
           {ready && page && (count ? (
-            <ul aria-label={guest ? "Guest orders" : "Account orders"}>
-              {page.orders.map((order) => <OrderJournalRow key={order.id} order={order} design={designs?.get(order.id.toLowerCase())} pending={loadingDesigns} href={galleryHref(query, guest, order.id)}
+            <ul aria-label={guest ? "Guest orders" : "Account orders"} className={styles.ledger}>
+              {page.orders.map((order) => <OrderJournalRow key={order.id} order={order}
+                guestArtwork={artwork?.get(order.id.toLowerCase())?.rings} pending={loadingArtwork}
+                href={galleryHref(query, guest, order.id)}
                 open={() => openGalleryOrder(query, guest, order.id)} />)}
             </ul>
-          ) : <EmptyOrders query={query} clear={clear} firstTime={firstTime} guest={guest} guestOrdersEnabled={guestOrdersEnabled} />)}
+          ) : <EmptyOrders query={query} clear={clear} firstTime={firstTime} guest={guest} />)}
         </div>
         {(Boolean(countText) || (knownPages ?? 0) > 1 || (busy && pendingCount > 0)) && (
           <div className="mt-4 flex min-h-11 flex-wrap items-center justify-between gap-x-2 gap-y-1">
@@ -148,11 +157,7 @@ export function OrderGallery({ guest = false, guestOrdersEnabled = false, initia
             <OrderPagination page={query.page} total={knownPages ?? 0} select={paginate} />
           </div>
         )}
-        {ready && !guest && guestOrdersEnabled && !firstTime &&
-          <Button variant="customer-tertiary" size="customer" asChild className="mt-2 px-1">
-            <Link href="/order-status?view=guest" prefetch={false}>Track a guest order</Link>
-          </Button>}
       </div>
-    </>
+    </OrderFolio>
   );
 }

@@ -15,7 +15,7 @@ const sortOrder = z.enum(gallerySorts.map(([value]) => value));
 const orderTab = z.enum(["all", "progress", "ready", "completed", "cancelled"]);
 const isoDate = z.iso.date();
 const listPage = z.string().regex(/^[1-9]\d{0,5}$/).transform(Number);
-const search = z.string().trim().max(120).regex(/^[\p{L}\p{N}_.\/-]*$/u);
+const search = z.string().trim().max(120).regex(/^[\p{L}\p{M}\p{N} _.\/·&'’–—-]*$/u);
 
 export type GalleryQuery = {
   q: string; tab: OrderTab; dates: z.infer<typeof datePreset>; from?: string; to?: string;
@@ -65,7 +65,7 @@ export function galleryHref(query: GalleryQuery, guest: boolean, orderId?: strin
     params.set("to", query.to);
   }
   if (query.sort !== "newest") params.set("sort", query.sort);
-  return params.size ? `/order-status?${params}` : "/order-status";
+  return params.size ? `/orders?${params}` : "/orders";
 }
 
 export function needsOrderHistory(query: GalleryQuery) {
@@ -93,12 +93,24 @@ function compareOrderAmount(a: AccountOrdersPage["orders"][number], b: AccountOr
   return a.currency.localeCompare(b.currency) || (high ? b.totalAmount - a.totalAmount : a.totalAmount - b.totalAmount);
 }
 
-export function filterOrderHistory(orders: AccountOrdersPage["orders"], query: GalleryQuery, now = new Date()) {
+export function ringSearchKey(text: string) {
+  return normalizeOrderSearch(text).normalize("NFD").replace(/\p{M}/gu, "").replaceAll("đ", "d")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+export function matchingRing(rings: readonly { templateName?: string }[], q: string) {
+  const key = ringSearchKey(q);
+  return key ? rings.findIndex(ring => ringSearchKey(ring.templateName ?? "").includes(key)) : -1;
+}
+
+export function filterOrderHistory(orders: AccountOrdersPage["orders"], query: GalleryQuery & { focusId?: string }, now = new Date(),
+  designs?: ReadonlyMap<string, { rings: readonly { templateName?: string }[] }>) {
   const dates = galleryDateBounds(query, now);
   const term = normalizeOrderSearch(query.q);
   const matches = orders.filter((order) => {
     if (query.tab !== "all" && orderCustomerStatus(order.status).tab !== query.tab) return false;
-    if (term && !normalizeOrderSearch(order.orderNo).includes(term)) return false;
+    if (term && !normalizeOrderSearch(order.orderNo).includes(term) &&
+      matchingRing(designs?.get(order.id.toLowerCase())?.rings ?? [], term) < 0) return false;
     if (!dates) return true;
     const date = calendar.format(new Date(order.createdAt));
     return date >= dates.from && date <= dates.to;
@@ -108,7 +120,9 @@ export function filterOrderHistory(orders: AccountOrdersPage["orders"], query: G
     return amount || (query.sort === "oldest" ? time : -time) || a.id.localeCompare(b.id);
   });
   const totalPages = Math.ceil(matches.length / orderListLimit);
-  const page = Math.min(query.page, Math.max(1, totalPages));
+  // The carousel's source order can differ from the sorted index (especially tied dates).
+  const focus = query.focusId ? matches.findIndex(order => order.id === query.focusId) : -1;
+  const page = focus >= 0 ? Math.floor(focus / orderListLimit) + 1 : Math.min(query.page, Math.max(1, totalPages));
   const offset = (page - 1) * orderListLimit;
   return { page, totalPages, total: matches.length, limit: orderListLimit, orders: matches.slice(offset, offset + orderListLimit) };
 }

@@ -95,7 +95,7 @@ export function ClaimsLoading({ detail = false, showFilter = false, back }: { de
 export function ClaimsRouteLoading({ guest = false, detail = false }: { guest?: boolean; detail?: boolean }) {
   const listHref = guest ? "/account/claims?view=guest" : "/account/claims";
   return <AccountPageShell detail={detail} loading="Claims">
-    <AccountListHeader title="Claims" parent={guest ? { href: "/order-status?view=guest", title: "Guest orders" } : undefined} />
+    <AccountListHeader title="Claims" parent={guest ? { href: "/orders?view=guest", title: "Guest orders" } : undefined} />
     <div className="mt-4"><ClaimsLoading detail={detail} showFilter back={<LoadingBackLink href={listHref}>Back to claims</LoadingBackLink>} /></div>
   </AccountPageShell>;
 }

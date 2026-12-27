@@ -8,8 +8,8 @@ export function consultationActionHref(code: ConsultationActionCode, audience: "
   const routes: Record<Exclude<ConsultationActionCode, "CONTACT_STORE">, string> = {
     BROWSE_CATALOG: "/collection",
     CONFIGURE_RING: "/collection",
-    VIEW_ORDERS: `/order-status${guest}`,
-    CREATE_AFTER_SALES_CLAIM: `/order-status${guest}`,
+    VIEW_ORDERS: `/orders${guest}`,
+    CREATE_AFTER_SALES_CLAIM: `/orders${guest}`,
     VIEW_CLAIMS: `/account/claims${guest}`,
     SIGN_IN: accountSignInHref("/consultation?view=account"),
   };
