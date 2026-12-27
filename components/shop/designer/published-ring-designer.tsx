@@ -982,7 +982,9 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
       title={customRequest?.noteId ? "Edit custom request" : "Add a custom request"}
       description="Describe the change you want the jeweler to assess. Your catalog choices remain as the reference."
       cancelLabel="Cancel" confirmLabel={customRequest?.noteId ? "Save request" : "Add to custom brief"}
-      failureMessage="This request couldn’t be saved. Check that the draft is current and try again."
+      failureMessage={customRequest && !customRequest.noteId && (creativeByRing[customRequest.ringId]?.messages.length ?? 0) >= atelierMessageLimit
+        ? "This design has reached its request history limit. You can still edit active requests or start a separate design."
+        : "This request couldn’t be saved. Check that the draft is current and try again."}
       disabled={!customRequest?.text.trim() || (!customRequest.noteId && !customRequest.field)}
       onConfirm={() => {
         if (!customRequest) return false;

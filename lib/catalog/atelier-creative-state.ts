@@ -140,7 +140,8 @@ export function revisePresetRequest(state: AtelierCreativeState, id: string, tex
   if (!note || !wording || wording.length > 1200 || wording === note.text) return state;
   return { ...state, confirmedRevision: undefined,
     messages: state.messages.map((message) => message.id === id
-      ? { ...message, text: wording, ...(message.topic === "size" && { size: undefined }) } : message) };
+      ? { ...message, text: wording, ...(message.topic === "size" && { size: undefined }),
+        ...(message.topic === "engraving" && { placement: undefined }) } : message) };
 }
 
 export function retainPresetRequests(state: AtelierCreativeState, ids: readonly string[]): AtelierCreativeState {

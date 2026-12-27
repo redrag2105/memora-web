@@ -2,6 +2,8 @@
 
 ## MF01 · Studio pending edits and My Designs
 
+My Designs now uses an adaptive Private Collection layout with full-width browsing, a desktop preview pane and a dedicated narrow-screen detail view. The same account-scoped selection and scroll are available on return from Studio or browser history. See the [workspace verification](mf01/CUSTOMER_JOURNEY_COMPLETION.md#my-designs-adaptive-workspace).
+
 Original and Preset share pending-edit resolution and owner-scoped draft recovery. Studio can replace an expired SoundWave layout with a validated sample or remove only that layout and defer audio intake. Custom From Preset Review manages active requests per ring and keeps catalog references separate. My Designs shows the selected Original shape through the protected asset endpoint when available and identifies Preset reference images. Eligible Presets prioritize Add to bag and Custom Review prioritizes Save design while the quotation service is unavailable. Legacy Checkout places the order before the customer reviews the server-confirmed deposit and confirms payment. See the [customer journey handoff](mf01/CUSTOMER_JOURNEY_COMPLETION.md) for verification and integration requirements.
 
 ## Studio · B + A architectural reference
