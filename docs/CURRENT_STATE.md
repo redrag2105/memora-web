@@ -1,5 +1,11 @@
 # Memora web handoff
 
+## Customer recovery states · 2026-12-28
+
+Orders uses the same light stage for account and verified Guest access, empty lists and blocking failures. Keep the selected order in view when search returns no matches. Refresh and document failures stay near the affected content when a verified overview is available. An empty filtered page must be checked against the first unfiltered page before showing a first-purchase message. An empty verified Guest list offers a change of email and skips the invitation to link orders.
+
+Use the story layout of CustomerState for blocking states in a contained workspace, and inline or compact feedback where content remains usable. Claims, Memories, Consultation, Privacy Requests, the shopping bag and design entry points use the shared treatment. The local customer gallery has separate order-states and customer-states groups.
+
 ## Orders selection and motion · 2026-12-28
 
 Replacement words fade on their final baseline. Only shared words travel between measured positions. Keep the full font height inside clamped titles and compensate the outer spacing with margins. Extending the clip edge on a multiline title can reveal accents from the hidden line.

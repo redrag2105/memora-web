@@ -61,6 +61,59 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/account/cart**", route => route.fulfill({ json: { items: [] } }));
 });
 
+const noOrders = { page: 1, totalPages: 0, total: 0, limit: 12, orders: [] };
+
+test("an account list error can recover to a first purchase without the legacy list", async ({ page }) => {
+  let failed = true;
+  await page.route("**/api/account/orders*", route => route.fulfill(failed
+    ? { status: 503, json: {} } : { json: noOrders }));
+  await page.goto(origin + "/orders");
+  const scene = page.locator("main [data-order-scene]");
+  await expect(scene).toHaveAttribute("data-order-scene", "interrupted", { timeout: 15000 });
+  await expect(scene.getByRole("alert")).toBeVisible();
+  failed = false;
+  await scene.getByRole("button", { name: "Try again" }).click();
+  await expect(scene).toHaveAttribute("data-order-scene", "empty");
+  await expect(scene.getByRole("link", { name: "Explore collection" })).toHaveAttribute("href", "/collection");
+  await expect(page.getByRole("button", { name: "Refine" })).toHaveCount(0);
+});
+
+test("guest with no purchases can end verification and enter another email", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.route("**/api/guest/orders*", route => route.fulfill({
+    json: route.request().method() === "DELETE" ? { ok: true } : noOrders,
+  }));
+  await page.goto(origin + "/orders?view=guest");
+  await expect(page.locator("[data-order-scene=empty]")).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText("Review account link")).toHaveCount(0);
+  await page.getByRole("button", { name: "Use another email" }).click();
+  await expect(page.getByLabel("Email address")).toBeVisible();
+});
+
+test("invalid guest link keeps guest context and never requests an account order", async ({ page }) => {
+  const requests: string[] = [];
+  await page.route("**/api/account/orders*", route => {
+    requests.push(route.request().url());
+    return route.abort();
+  });
+  await page.goto(origin + "/orders?view=guest&order=invalid");
+  const scene = page.locator("[data-order-scene=access]");
+  await expect(scene.getByRole("heading", { name: "Invalid order link" })).toBeVisible();
+  await expect(scene.getByRole("link", { name: "Back to orders" })).toHaveAttribute("href", "/orders?view=guest");
+  expect(requests).toEqual([]);
+});
+
+test("empty search returns to the current 3D order list and restores input focus", async ({ page }) => {
+  await openOrders(page, 3);
+  await page.getByRole("button", { name: "Find an order" }).click();
+  const input = page.getByRole("textbox", { name: "Ring or order number" });
+  await input.fill("No such design");
+  await page.getByRole("button", { name: "Show all orders" }).click();
+  await expect(input).toHaveValue("");
+  await expect(input).toBeFocused();
+  await expect(page.getByRole("button", { name: "Show all orders" })).toHaveCount(0);
+});
+
 test("Find keeps the selected order while the first row slides under the pointer", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   const reel = await openOrders(page, 10);

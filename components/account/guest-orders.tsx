@@ -11,7 +11,7 @@ import { deliveryNoticeOrderHref } from "@/lib/delivery-appointment";
 import { GuestOrderSubviews } from "./orders/guest-order-subviews";
 import { OrderDocumentDialog, OrderDocumentLoading } from "./orders/order-document-frame";
 import { OrderQuoteReview } from "./orders/order-quote-review";
-import { GuestOrdersNavigation, GuestOrderVerification, GuestOrderVerificationLoading } from "./orders/guest-order-verification";
+import { GuestOrderVerification, GuestOrderVerificationLoading } from "./orders/guest-order-verification";
 import { guestAccessSuccess, guestConfirmationResponse, guestOrderFeedback, guestOrderMessages, orderSelection,
   type AccessAction, type Selection, type QuoteConfirmation, type View } from "./orders/guest-order-view";
 import { OrderDetailSkeleton } from "./orders/order-detail-layout";
@@ -22,7 +22,8 @@ import { CustomerState } from "@/components/ui/customer-feedback";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { OrderGallery } from "@/components/account/orders/order-gallery";
 import { fetchOrderView } from "@/components/account/orders/order-gallery-client";
-import { OrdersHeading } from "@/components/account/orders/order-gallery-controls";
+import { OrderMessage, OrderRetry } from "./orders/order-access";
+import access from "./orders/order-access.module.css";
 import { backToOrderGallery, closeOrderTask } from "@/components/account/orders/order-gallery-navigation";
 import { accountFinalQuoteDetailSchema, finalQuoteConfirmationInput } from "@/lib/account-final-confirmation";
 import { guestInvoiceViewSchema, guestOrderAccessChanged, guestOrdersPageSchema, guestOrderViewSchema, openGuestOrderChannel } from "@/lib/guest-orders";
@@ -385,13 +386,10 @@ export function GuestOrders({ initialOrderId, deliveryNoticeId, returnTo }: {
     view.selection.quote || isManualSubview(view.selection) ? { label: "Back to order", selection: orderSelection(view.selection) }
         : { label: "Back to orders", selection: { page: view.selection.page, status: view.selection.status } }
   );
-  if (linked) return (
-    <section className={`${panelClass} mt-6`}>
-      <h2 ref={linkHeading} tabIndex={-1} className="text-lg font-semibold">Guest orders linked</h2>
-      <p className="mt-2 text-sm">Open Account Orders to view these orders while signed in.</p>
-      <Link href={initialOrderId ? `/orders?order=${initialOrderId}` : "/orders"} prefetch={false} className={`${buttonClass} mt-3`}>View account orders</Link>
-    </section>
-  );
+  if (linked) return <OrderMessage scene="linked" guest heading={linkHeading} title={<>Orders <em>linked</em></>}
+    description="Sign in to your account to see your guest purchases alongside your other orders.">
+    <Link href={initialOrderId ? `/orders?order=${initialOrderId}` : "/orders"} prefetch={false}>View account orders</Link>
+  </OrderMessage>;
   if (view.state === "loading" && !initialOrderId) return <GuestOrderVerificationLoading />;
   if (view.state === "email" || view.state === "otp") return <>
     <GuestOrderVerification step={view.state} heading={heading} pending={pending}
@@ -402,56 +400,55 @@ export function GuestOrders({ initialOrderId, deliveryNoticeId, returnTo }: {
     {view.state === "email" && <GuestOrderLink recoverOnly orderId={initialOrderId} done={onAccountLinked}
       panelClass={panelClass} buttonClass={buttonClass} />}
   </>;
-  if (view.state === "list") return (
-    <>
+  const emptyList = view.state === "list" && !view.result.orders.length && view.result.page === 1 && !view.status;
+  const endAccess = <button type="button" disabled={pending} className={access.utility} onClick={() => void updateAccess({ action: "clear" })}>
+    {accessPending === "clear" ? "Ending guest access…" : emptyList ? "Use another email" : "End guest access"}
+  </button>;
+  const guestClaims = <Link href="/account/claims?view=guest" prefetch={false} className={access.utility}>View guest claims</Link>;
+  if (view.state === "list") {
+    return <>
       {refreshFailed && <CustomerState title="Could not refresh orders" description={unavailable} error>
         <button type="button" className={buttonClass} onClick={() => load(lastSelection.current, false, true)}>Check orders again</button>
       </CustomerState>}
-      {!view.result.orders.length && <GuestOrdersNavigation />}
-      <OrderGallery guest initial={view.result} initialStatus={view.status} onAccessLost={() => load(initialSelection, false)} />
-      <div className="mx-auto max-w-[1180px] space-y-4 px-4 py-8 sm:px-8">
-        {accessPending === "clear" && <p role="status">Ending guest access…</p>}
-        {accessError && <CustomerState title="Could not update guest access" description={accessError} error>
-          <button type="button" className={buttonClass} disabled={pending} onClick={() => load(initialSelection)}>Check verification status</button>
-        </CustomerState>}
+      <OrderGallery guest initial={view.result} initialStatus={view.status} onAccessLost={() => load(initialSelection, false)}
+        emptyFooter={emptyList && <>{guestClaims}{endAccess}</>} />
+      {accessError && <CustomerState title="Could not update guest access" description={accessError} error>
+        <button type="button" disabled={pending} onClick={() => load(initialSelection)}>Check verification status</button>
+      </CustomerState>}
+      {!emptyList && <div className={access.guestTools}>
         <OrderWriteBoundary stale={pending || refreshFailed}><GuestOrderLink recoverOnly={false} done={onAccountLinked}
-          panelClass={panelClass} buttonClass={buttonClass} /></OrderWriteBoundary>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Link href="/account/claims?view=guest" prefetch={false} className={buttonClass}>View guest claims</Link>
-          <button type="button" disabled={pending} className={buttonClass} onClick={() => void updateAccess({ action: "clear" })}>End guest access</button>
-        </div>
-      </div>
-    </>
-  );
+          panelClass={access.guestLink} buttonClass={access.utility} /></OrderWriteBoundary>
+        {guestClaims}{endAccess}
+      </div>}
+    </>;
+  }
+  if (view.state === "error" && !overview) return <OrderMessage guest detail={Boolean(view.selection.orderId)}
+    scene="interrupted" heading={heading} title={view.selection.orderId ? <>Can’t open this <em>order</em></> : <>Orders <em>unavailable</em></>}
+    description={accessError || view.message}
+    footer={canEndAccess && endAccess}>
+    <OrderRetry pending={pending} onClick={() => load(accessError ? initialSelection : view.selection)}>
+      {accessError ? "Check verification status" : "Try again"}
+    </OrderRetry>
+    {errorBack ? <button type="button" disabled={pending} onClick={() => view.selection.quote ? closeOrderTask() :
+      errorBack.selection.orderId ? load(errorBack.selection) : backToOrderGallery(true)}>{errorBack.label}</button>
+      : <Link href="/orders">View account orders</Link>}
+  </OrderMessage>;
   return (
     <>
-    {!initialOrderId && <GuestOrdersNavigation />}
-    {!initialOrderId && <OrdersHeading guest />}
     <section className={"mt-2 space-y-4"} aria-busy={view.state === "loading" || pending}>
       {view.state === "loading" && !overview && <OrderDetailSkeleton back={<button type="button" onClick={() => backToOrderGallery(true)}><ArrowLeft size={16} aria-hidden /> Back to orders</button>} />}
       {accessPending && <p role="status">Ending guest access…</p>}
-      {accessError && (
-        <div className={panelClass}>
-          <p role="alert" className="text-sm wrap-anywhere">{accessError}</p>
-          <button type="button" className={`${buttonClass} mt-3`} disabled={pending} onClick={() => load(initialSelection)}>Check verification status</button>
-        </div>
-      )}
-      {view.state === "error" && (!documentSelection || !overview) && (
-        <div className={panelClass}>
-          <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">{view.selection.orderId ? "Could not load this page" : "Could not load your orders"}</h2>
-          <p role="alert" className="mt-2 text-sm wrap-anywhere">{view.message}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" className={buttonClass} disabled={pending} onClick={() => load(view.selection)}>Retry</button>
-            {errorBack && <button type="button" className={buttonClass} disabled={pending}
-              onClick={() => view.selection.quote ? closeOrderTask() :
-                errorBack.selection.orderId ? load(errorBack.selection) : backToOrderGallery(true)}>{errorBack.label}</button>}
-          </div>
-        </div>
-      )}
-      {refreshFailed && <div role="status" className="border-l-2 border-ring-accent pl-3 text-sm">
-        The latest order details could not be checked.
+      {accessError && <CustomerState title="Could not update guest access" description={accessError} error>
+        <button type="button" disabled={pending} onClick={() => load(initialSelection)}>Check verification status</button>
+      </CustomerState>}
+      {view.state === "error" && !documentSelection && <CustomerState titleRef={heading} title="Could not load this page" description={view.message} error>
+        <button type="button" disabled={pending} onClick={() => load(view.selection)}>Retry</button>
+        {errorBack && <button type="button" disabled={pending}
+          onClick={() => errorBack.selection.orderId ? load(errorBack.selection) : backToOrderGallery(true)}>{errorBack.label}</button>}
+      </CustomerState>}
+      {refreshFailed && <CustomerState title="Updates paused" description="Refresh this order before making changes.">
         <button type="button" className={buttonClass} onClick={() => load(lastSelection.current, false, true)}>Refresh order</button>
-      </div>}
+      </CustomerState>}
       <OrderWriteBoundary stale={refreshFailed}>
       {overview && (deliveryNoticeId ? <div className="space-y-4">
         <Link className={buttonClass} href={deliveryNoticeOrderHref(overview.result.order.id, undefined, true)}>Back to order</Link>
@@ -466,7 +463,7 @@ export function GuestOrders({ initialOrderId, deliveryNoticeId, returnTo }: {
         {documentContent}
       </OrderDocumentDialog>}
       </OrderWriteBoundary>
-      {(canEndAccess || overview) && <button type="button" disabled={pending} className={`${buttonClass} ${overview ? "rounded-full! ml-auto flex!" : ""}`} onClick={() => void updateAccess({ action: "clear" })}>End guest access</button>}
+      {(canEndAccess || overview) && <div className="flex justify-end">{endAccess}</div>}
     </section>
     </>
   );

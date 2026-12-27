@@ -1,6 +1,7 @@
 "use client";
 
 import { accountSignInHref } from "@/lib/account-destination";
+import { CustomerState } from "@/components/ui/customer-feedback";
 import { CustomerAccess } from "@/components/ui/customer-access";
 import { ChevronLeft, ChevronRight, Gem, Heart, History, Plus, RefreshCw, Ruler, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
@@ -357,6 +358,7 @@ export function AccountConsultation({ audience, canMoveGuest = false, templateId
   const moreThreads = threads?.nextCursor;
   const newerMessages = history?.nextCursor;
   const loading = pending && !threads && !current && !accessIssue && !outgoing;
+  const loadError = !accessIssue && !threads && !current && !outgoing && feedback;
   const displayingMessages = Boolean(outgoing || current && (reply || history?.items.length || newerMessages || current.status === "CLOSED"));
   const displayOutgoing = outgoing && !history?.items.some(({ id, role, content }) =>
     role === "USER" && content === outgoing.text && !outgoing.knownMessageIds.has(id));
@@ -381,7 +383,7 @@ export function AccountConsultation({ audience, canMoveGuest = false, templateId
 
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col text-ring-primary">
-      {!accessIssue && (threads || feedback) && (
+      {!accessIssue && !loadError && (threads || feedback) && (
         <div data-concierge-tools={concierge || undefined} className={cn("flex shrink-0 flex-wrap items-center justify-end gap-1.5 px-4 py-2 sm:px-5",
           concierge && showHistory && styles.historyToolbar)}>
           {threads && <button type="button" className={concierge && showHistory ? styles.historyBack : button} disabled={pending}
@@ -406,18 +408,21 @@ export function AccountConsultation({ audience, canMoveGuest = false, templateId
           followLatest.current = area.scrollHeight - area.clientHeight - area.scrollTop < 32;
           if (concierge) setAwayFromLatest(!followLatest.current);
         }}>
-        {loading ? <ConsultationLoading /> : accessIssue === "sign-in" ? (
+        {loading ? <ConsultationLoading /> : loadError ? (
+          <CustomerState appearance={concierge ? "compact" : "story"} title="Chat unavailable" description={loadError} error>
+            <button type="button" onClick={() => void list(undefined, true)}>Try again</button>
+          </CustomerState>
+        ) : accessIssue === "sign-in" ? (
           <div className="my-auto"><CustomerAccess title="Your consultations"
             description="Sign in to start a conversation or pick up one you’ve already saved."
             href={accountSignInHref("/consultation?view=account")} onNavigate={onNavigate} /></div>
         ) : accessIssue === "ended" ? (
-          <div className={cn(panel, "my-auto")}>
-            <h2 className="font-serif text-2xl">This guest session has ended</h2>
-            <p className="mt-2 text-sm">A fresh guest session starts with an empty cart and conversation history.</p>
+          <CustomerState appearance="story" title="Guest session ended"
+            description="A fresh guest session starts with an empty cart and conversation history.">
             <button className={cn(button, "mt-4")} type="button" disabled={pending} onClick={() => void restartGuest()}>
               {pending ? "Starting…" : "Start a fresh guest session"}
             </button>
-          </div>
+          </CustomerState>
         ) : showHistory && threads ? (
           <div className={concierge ? "space-y-5" : "space-y-3"}>
             <div className="space-y-3">
@@ -470,7 +475,7 @@ export function AccountConsultation({ audience, canMoveGuest = false, templateId
             </div>
           </div>
         )}
-        {feedback && <p className={cn(panel, "text-sm wrap-anywhere")} role="alert">{feedback}</p>}
+        {feedback && !loadError && <p className={cn(panel, "text-sm wrap-anywhere")} role="alert">{feedback}</p>}
       </div>
       {concierge && awayFromLatest && displayingMessages && !showHistory && <button type="button"
         className="mx-auto min-h-9 shrink-0 px-3 text-xs font-semibold underline underline-offset-2"

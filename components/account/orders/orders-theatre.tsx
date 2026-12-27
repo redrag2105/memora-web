@@ -11,6 +11,7 @@ import { orderHistoryPageLimit } from "@/lib/orders/order-history";
 import { defaultGalleryQuery, filterOrderHistory, galleryDates, galleryHref, galleryOrderDate, gallerySorts,
   matchingRing, readGalleryQuery, validGalleryRange, validOrderSearch, type GalleryQuery } from "@/lib/orders/order-gallery-query";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
+import { OrderMessage, OrderRetry } from "./order-access";
 import { useGuestOrderArtwork, useOrderGalleryData, useOrderJournalDesigns } from "./order-gallery-client";
 import { clearOrderGalleryReturn, openGalleryOrder, readOrderGalleryReturn, useOrdersLocation, writeGalleryQuery } from "./order-gallery-navigation";
 import { describeOrderExhibit, OrderAmount } from "./order-journal-row";
@@ -197,12 +198,11 @@ export function OrdersTheatre({ initial, guest, trackGuest, onAccessLost }: {
     openGalleryOrder(stage ? defaultGalleryQuery : query, guest, order.id, stage, ringIndex, designFor(order)?.rings[ringIndex]?.itemNo);
   }
   const jump = (next: number) => { setPage(next); setSelection({ id: "", ring: 0 }); };
-  if (!orders.length) return <section className={s.world} aria-label={guest ? "Guest orders" : "My orders"}>
-    <div className={s.feedback} role="status">
-      There are no orders on this page.
-      <button onClick={() => page > 1 ? jump(1) : data.retry()}>{page > 1 ? "Back to first page" : "Refresh orders"}</button>
-    </div>
-  </section>;
+  if (!orders.length) return <OrderMessage scene="empty" guest={guest} title={<>No orders <em>here</em></>}
+    description={page > 1 ? "This page is empty. Return to your latest orders." : "Refresh to check for new orders."}>
+    {page > 1 ? <button onClick={() => jump(1)}>Back to first page</button> :
+      <OrderRetry pending={data.retrying} onClick={data.retry}>Refresh orders</OrderRetry>}
+  </OrderMessage>;
   const failure = data.state === "limited" || data.state === "error" || data.stale;
   return <section ref={host} className={s.world} data-search={searching} data-concierge-block={searching || undefined} aria-label={guest ? "Guest orders" : "My orders"}
     onKeyDown={event => {
@@ -275,7 +275,7 @@ export function OrdersTheatre({ initial, guest, trackGuest, onAccessLost }: {
       <div className={s.count} aria-live="polite">
         <span key={result.total}>{result.total} {result.total === 1 ? "order" : "orders"}</span>
         {lookup && loading && " · Checking ring names…"}
-        {(filters > 0 || query.q) && <button onClick={() => update(defaultGalleryQuery)}>Clear filters <X size={14} /></button>}
+        {(visible.length > 0 || loading) && (filters > 0 || query.q) && <button onClick={() => update(defaultGalleryQuery)}>Clear filters <X size={14} /></button>}
       </div>
       {missing && <p className={s.warning}>Some ring names are unavailable. Try the order number.</p>}
       {paged && <div className={s.warning}>Searching this page <OrderPagination page={page} total={initial.totalPages} select={jump} /></div>}
@@ -306,12 +306,16 @@ export function OrdersTheatre({ initial, guest, trackGuest, onAccessLost }: {
               prefetch={false} scroll={false} onNavigate={event => { event.preventDefault(); open(order, false, chosen); }}><ArrowUpRight size={19} /></StorefrontLink>
           </div>;
         })}
-        {!visible.length && !loading && <p className={s.empty}>No matching orders. Try another ring name or order number.</p>}
+        {!visible.length && !loading && <div className={s.empty} role="status">
+          <h2>No matching <em>orders</em></h2>
+          <p>Try another ring name or order number, or clear your filters.</p>
+          <button onClick={() => { update(defaultGalleryQuery); input.current?.focus(); }}>Show all orders</button>
+        </div>}
         <OrderPagination page={result.page} total={result.totalPages} select={next => { update({ page: next }); reveal(next * orderListLimit); }} />
       </div>
     </div>
     {(failure || data.state === "loading") && <div role="status" className={s.feedback}>
-      {failure ? <>Couldn’t load the full history. <button onClick={data.retry}>Retry</button>
+      {failure ? <>Couldn’t load the full history. <button disabled={data.retrying} onClick={data.retry}>{data.retrying ? "Checking…" : "Retry"}</button>
         {!paged && <button onClick={() => setPaged(true)}>Browse by page</button>}</> : "Loading orders…"}
     </div>}
   </section>;

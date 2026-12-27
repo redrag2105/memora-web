@@ -3,7 +3,6 @@
 import { useId, type ReactNode, type Ref } from "react";
 import { useSearchParams } from "next/navigation";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
-import { ShoppingBag } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CustomerPageHeading } from "@/components/ui/customer-page";
 import { CustomerState } from "@/components/ui/customer-feedback";
@@ -40,10 +39,10 @@ export function CartLayout({ count, notice, toolbar, items, busy, loading, summa
           <div className="min-w-0">
             <p className="mb-2 text-xs text-customer-muted"><Link href="/collection" className="hover:underline">Collection</Link> / Shopping bag</p>
             <CustomerPageHeading className={styles.title} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>Your shopping bag</CustomerPageHeading>
-            {count !== undefined && <p className="mt-2 text-sm text-customer-muted">{count} {count === 1 ? "ring" : "rings"} in your bag</p>}
+            {count !== undefined && count > 0 && <p className="mt-2 text-sm text-customer-muted">{count} {count === 1 ? "ring" : "rings"} in your bag</p>}
             {loading && <Skeleton className="mt-2 h-5 w-24" />}
           </div>
-          <Link href={studio ?? "/collection"} className={cartAction}>{studio ? "Continue designing" : "Continue shopping"}</Link>
+          {(studio || count !== 0) && <Link href={studio ?? "/collection"} className={cartAction}>{studio ? "Continue designing" : "Continue shopping"}</Link>}
         </header>
         <div className={styles.workspace}>
           <div className={styles.layout} data-summary={summary ? "" : undefined}>
@@ -93,22 +92,17 @@ export function CartSkeleton({ guest = false, studioReturn }: { guest?: boolean;
 }
 
 export function EmptyCart() {
-  return <div className="mx-auto max-w-lg px-4 py-10 text-center sm:py-14">
-    <ShoppingBag size={29} strokeWidth={1.3} aria-hidden className="mx-auto text-customer-warning" />
-    <h2 className="mt-4 font-serif text-4xl">Your bag is empty.</h2>
-    <p className="mt-2 text-sm text-customer-muted">Find a design that feels like you, and make it your own.</p>
-    <Button asChild variant="customer-primary" size="customer" className="mt-5">
-      <Link href="/collection">Explore collection</Link>
-    </Button>
-  </div>;
+  return <CustomerState appearance="story" title="Your bag is empty"
+    description="Explore the collection and choose a ring to make your own.">
+    <Link href="/collection">Explore collection</Link>
+  </CustomerState>;
 }
 
 export function CartError({ message, children }: { message?: string; children: ReactNode }) {
-  return <div className="mx-auto max-w-lg py-5 text-center [&_div]:justify-center">
-    <CustomerState title="We couldn't load your cart." description={message ?? "Please try again to retrieve your saved rings."} error>
-      {children}
-    </CustomerState>
-  </div>;
+  return <CustomerState appearance="story" title="Bag unavailable"
+    description={message ?? "We couldn’t load your saved rings. Please try again."} error>
+    {children}
+  </CustomerState>;
 }
 
 export function CartSummary({ selected, items, total, preview, disabled, checking, savedEstimate, blocker, bagCount }: {

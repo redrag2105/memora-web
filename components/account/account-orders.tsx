@@ -20,7 +20,7 @@ import { actionClass } from "./orders/account-order-records";
 import { OrderGallery } from "@/components/account/orders/order-gallery";
 import { OrderGalleryLoading, RingFolioLoading } from "@/components/account/orders/order-gallery-loading";
 import { fetchOrderView, readOrderSnapshots } from "@/components/account/orders/order-gallery-client";
-import { OrdersHeading } from "@/components/account/orders/order-gallery-controls";
+import { OrderMessage, OrderRetry } from "./orders/order-access";
 import { backToOrderGallery, navigateAccountOrderSubview, writeGalleryQuery } from "@/components/account/orders/order-gallery-navigation";
 import { accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import { guestOrderSyncHref, guestOrderSyncRequired } from "@/lib/guest-order-sync";
@@ -36,7 +36,7 @@ import { defaultGalleryQuery } from "@/lib/orders/order-gallery-query";
 import { validateAccountOrderPage } from "@/lib/orders/account-order-list-page";
 import { OrderWriteBoundary } from "./orders/order-write-scope";
 import { isCollectionAccessIssue, readCollectionIssue, type CollectionIssue } from "@/lib/customer-collection";
-import { AccountCollectionState } from "./account-collection-state";
+
 import { Button } from "@/components/ui/button";
 import { orderProgressChanged, watchesOrderReview } from "@/lib/orders/order-status-invalidation";
 import { useVisibleStatusCheck } from "./use-visible-status-check";
@@ -320,6 +320,39 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
       signInHref={accountSignInHref(id && deliveryNoticeId ? deliveryNoticeOrderHref(id, deliveryNoticeId) : returnToOrder)}
       guestHref={guestOrdersEnabled ? (id ? deliveryNoticeOrderHref(id, deliveryNoticeId, true) : "/orders?view=guest") : undefined} />;
   }
+  const guestLink = guestOrdersEnabled && <Link href="/orders?view=guest">Track a guest order</Link>;
+  if (view.state === "list-issue") {
+    if (view.issue === "guest-sync") return <OrderMessage scene="linked" heading={heading}
+      title={<>Bring your orders <em>together</em></>}
+      description="Review your guest purchases and choose whether to link them to this account.">
+      <Link href={guestOrderSyncHref("/orders")}>Review guest orders</Link>{guestLink}
+    </OrderMessage>;
+    if (view.issue === "identity") return <OrderMessage scene="access" heading={heading}
+      title={<>Check your <em>account</em></>}
+      description="We couldn’t find your customer record. Sign out and back in, then check again.">
+      <Link href="/profile">Open my account</Link>
+      <button type="button" disabled={retrying} onClick={retryList}>Check access again</button>
+    </OrderMessage>;
+    if (view.issue === "forbidden") return <OrderMessage scene="access" heading={heading}
+      title={<>Orders are <em>private</em></>}
+      description="This account can’t view these orders. Check which account you used at checkout.">
+      <Link href="/profile">Open my account</Link>{guestLink}
+    </OrderMessage>;
+    const offline = view.issue === "network";
+    return <OrderMessage scene="interrupted" heading={heading}
+      title={offline ? <>Connection <em>lost</em></> : <>Orders <em>unavailable</em></>}
+      description={offline ? "Check your internet connection, then try again." : "We couldn’t load your orders. Give it a moment and try again."}>
+      <OrderRetry pending={retrying} onClick={retryList} />{guestLink}
+    </OrderMessage>;
+  }
+  if (view.state === "error") return <OrderMessage scene="interrupted" heading={heading} detail={Boolean(selection.orderId)}
+    title={selection.orderId ? <>Can’t open this <em>order</em></> : <>Orders <em>unavailable</em></>} description={view.message}>
+    {view.code === guestOrderSyncRequired ? <Link href={guestOrderSyncHref(accountOrderStatusHref(selection))}>Sync guest orders</Link>
+      : <OrderRetry onClick={() => select({ ...selection })} />}
+    {guestOrdersEnabled && deliveryNoticeId && selection.orderId && [401, 403, 404].includes(view.status ?? 0) &&
+      <Link href={deliveryNoticeOrderHref(selection.orderId, deliveryNoticeId, true)}>Verify a guest order</Link>}
+    {selection.orderId ? backButton() : guestLink}
+  </OrderMessage>;
   if (view.state === "list") return <>
     <GuestOrderSyncLink returnTo="/orders" />
     {refreshFailed && <CustomerState title="Could not refresh orders" description={unavailable} error>
@@ -338,28 +371,13 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
 
   return (
     <>
-    {!initialSelection.orderId && <OrdersHeading />}
     <section className="mt-2" aria-busy={view.state === "loading"}>
       {view.state === "loading" && (selection.ringId && !selection.claim
         ? <RingFolioLoading back={backButton()} />
         : <OrderDetailSkeleton back={backButton()} />)}
-      {view.state === "list-issue" && <>
-        <AccountCollectionState key={view.issue} titleRef={heading} collection="orders" issue={view.issue}
-          returnTo="/orders" retrying={retrying} onRetry={retryList} />
-      </>}
-      {view.state === "error" && (
-        <CustomerState titleRef={heading} title={selection.orderId ? "Could not load this page" : "Could not load your orders"} description={view.message} error>
-            {view.code === guestOrderSyncRequired ? <Link className={actionClass} href={guestOrderSyncHref(accountOrderStatusHref(selection))}>Sync guest orders</Link>
-              : <button type="button" className={actionClass} onClick={() => select({ ...selection })}>Retry</button>}
-            {guestOrdersEnabled && deliveryNoticeId && selection.orderId && [401, 403, 404].includes(view.status ?? 0) &&
-              <Link className={actionClass} href={deliveryNoticeOrderHref(selection.orderId, deliveryNoticeId, true)}>Verify a guest order</Link>}
-            {selection.orderId && backButton()}
-        </CustomerState>
-      )}
-      {refreshFailed && <div role="status" className="mb-3 border-l-2 border-ring-accent pl-3 text-sm">
-        The latest order details could not be checked. Refresh before making changes.
+      {refreshFailed && <CustomerState title="Updates paused" description="Refresh this order before making changes.">
         <button type="button" className={actionClass} onClick={() => load(selection, true)}>Refresh order</button>
-      </div>}
+      </CustomerState>}
       <OrderWriteBoundary stale={refreshFailed}>
       {orderView && (deliveryNoticeId ? <div className="space-y-4">
         <Link className={actionClass} href={deliveryNoticeOrderHref(orderView.order.id)}>Back to order</Link>

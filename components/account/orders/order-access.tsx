@@ -1,20 +1,44 @@
 import Image from "next/image";
-import { ArrowUpRight, PackageSearch } from "lucide-react";
+import { ArrowUpRight, PackageSearch, RefreshCw } from "lucide-react";
 import type { ReactNode, Ref } from "react";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { OrderTide } from "./order-tide";
 import s from "./order-access.module.css";
 
-export function OrderAccessScene({ children }: { children: ReactNode }) {
-  return <section className={s.scene}>
+type Scene = "empty" | "access" | "interrupted" | "linked";
+
+export function OrderAccessScene({ children, scene }: { children: ReactNode; scene?: Scene }) {
+  const metal = scene === "interrupted" ? "white" : scene === "linked" ? "rose" : "yellow";
+  return <section className={s.scene} data-order-scene={scene}>
     <OrderTide orderId="access" className={s.tide} />
     <div className={s.art} aria-hidden="true">
-      <Image className={s.signet} src="/showcase/atelier/yellow-signet.webp" width={549} height={585} alt="" unoptimized loading="eager" />
+      <Image className={s.signet} src={`/showcase/atelier/${metal}-signet.webp`} width={549} height={585} alt="" unoptimized loading="eager" />
       <span className={s.silk} />
-      <Image className={s.bypass} src="/showcase/atelier/rose-bypass.webp" width={551} height={585} alt="" unoptimized />
+      {scene !== "interrupted" && <Image className={s.bypass} src={scene === "linked" ? "/showcase/atelier/yellow-bypass.webp" : "/showcase/atelier/rose-bypass.webp"} width={551} height={585} alt="" unoptimized />}
     </div>
     <div className={s.content}>{children}</div>
   </section>;
+}
+
+export function OrderMessage({ scene, guest, detail, heading, title, description, children, footer }: {
+  scene: Scene; guest?: boolean; detail?: boolean; heading?: Ref<HTMLHeadingElement>;
+  title: ReactNode; description: string; children: ReactNode; footer?: ReactNode;
+}) {
+  return <OrderAccessScene scene={scene}>
+    <p className={s.context}>{guest ? "Guest orders" : detail ? "Order details" : "My orders"}</p>
+    <h1 ref={heading} tabIndex={-1} className={s.title}>{title}</h1>
+    <p className={s.intro} role={scene === "interrupted" ? "alert" : "status"}>{description}</p>
+    <div className={s.choices}>{children}</div>
+    {footer && <div className={s.footer}>{footer}</div>}
+  </OrderAccessScene>;
+}
+
+export function OrderRetry({ onClick, pending, children = "Try again" }: {
+  onClick: () => void; pending?: boolean; children?: ReactNode;
+}) {
+  return <button type="button" onClick={onClick} disabled={pending} aria-busy={pending}>
+    {pending ? "Checking…" : children}<span><RefreshCw size={18} aria-hidden /></span>
+  </button>;
 }
 
 export function OrderAccessHeading({ heading, children, description }: {

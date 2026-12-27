@@ -45,9 +45,9 @@ export function RingFolioWorkspaceLoading({ personalized = true }: { personalize
   </div>;
 }
 
-export function OrderGalleryLoading({ trackGuest = false }: { trackGuest?: boolean } = {}) {
+export function OrderGalleryLoading({ guest = false, trackGuest = false }: { guest?: boolean; trackGuest?: boolean } = {}) {
   return <section className={stage.world} aria-busy="true" data-loading-region>
-    <div className={stage.top}><h1>My orders</h1>{trackGuest && <StorefrontLink className={stage.guest} href="/orders?view=guest">Track a guest order</StorefrontLink>}</div>
+    <div className={stage.top}><h1>{guest ? 'Guest orders' : 'My orders'}</h1>{trackGuest && <StorefrontLink className={stage.guest} href="/orders?view=guest">Track a guest order</StorefrontLink>}</div>
     <div className={stage.copy}><Skeleton tone="inverse" className="h-5 w-1/2" /><Skeleton tone="inverse" className="mt-6 h-28 w-full" /></div>
     <div className={stage.deck}><Skeleton tone="inverse" className="h-20 w-full" /></div>
     <span role="status" className="sr-only">Loading orders…</span>

@@ -9,6 +9,8 @@ import { guestClaimsReturn } from "@/lib/orders/order-return";
 import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { useOrdersLocation } from "./order-gallery-navigation";
+import { OrderMessage } from "./order-access";
+import { StorefrontLink } from "@/components/ui/storefront-link";
 import { AccountPageShell } from "../account-page-shell";
 
 export function OrdersWorkspace({ guestEnabled, soundwaveEnabled }: { guestEnabled: boolean; soundwaveEnabled: boolean }) {
@@ -57,6 +59,13 @@ export function OrdersWorkspace({ guestEnabled, soundwaveEnabled }: { guestEnabl
     const timeout = window.setTimeout(() => observer.disconnect(), 8000);
     return () => { window.clearTimeout(timeout); window.cancelAnimationFrame(frame); observer.disconnect(); };
   }, [orderId, paymentRequested]);
+
+  if (params.has("order") && !orderId) return <AccountPageShell>
+    <OrderMessage scene="access" guest={guest} detail title={<>Invalid order <em>link</em></>}
+      description="This link is incomplete. Find the order by its number or ring name.">
+      <StorefrontLink href={guest ? "/orders?view=guest" : "/orders"}>Back to orders</StorefrontLink>
+    </OrderMessage>
+  </AccountPageShell>;
 
   return (
     <AccountPageShell className={orderId ? "max-w-[1160px]" : guest ? "group/orders pt-0! has-[[data-search]]:max-w-none! has-[[data-search]]:px-0!" : "group/orders pt-0! max-w-none! px-0!"}>

@@ -1,5 +1,11 @@
 # Renaissance milestone QA
 
+## Customer recovery states · 2026-12-28
+
+Edge with isolated fixtures covered 12 Orders scenarios at 1920, 390 and 320 px. The gallery includes list and detail errors for both audiences, network failure, account access and sync issues, empty lists, malformed links and a search with no matches. The customer-states group covers 17 additional scenarios at 1920 and 390 px across Claims, Memories, Consultation, Cart and Edit Design.
+
+All 17 orders-reel browser cases and 74 focused domain tests passed. The added browser checks cover a failed load followed by retry, changing the verified Guest email, recovery from a malformed link and clearing an empty search. TypeScript and targeted ESLint passed. Privacy Requests and Studio Design Review fallback changes were checked statically. These fixtures do not exercise a live backend or prove recovery of a real payment.
+
 ## Orders selection and motion · 2026-12-28
 
 The 13 Orders browser cases passed with local fixtures. The new case measures the edition line on the main stage and in Find at 1920, 390 and 320 px. At 1920 px the “Fingerprint & Gemstone” text range extended 10 px below the old clip edge and now clears it by 2.6 px. Screenshots also cover a long Vietnamese title at the three-line limit. Landing and Studio font styles were inspected in an isolated type sample. The project type check still reports errors in account-consultation, public-ring-estimate, published-ring-designer and guest-session-client.
