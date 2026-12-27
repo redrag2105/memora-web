@@ -10,6 +10,7 @@ import type { PublicRingStudioStep, StudioRingProgress } from "@/components/coll
 import { cn } from "@/lib/utils";
 import type { PriceLine } from "@/lib/catalog/studio-pricing";
 import type { AtelierMessage } from "@/lib/catalog/atelier-creative-state";
+import { customRequestReceiptSchema, sameCustomHead, type CustomRequestInput, type CustomRequestReceipt } from "@/lib/catalog/custom-dossier";
 import { StudioSummaryChoice } from "./studio-controls";
 import { SpecLedger } from "../studio/studio-shell";
 
@@ -161,24 +162,28 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
             disabled={busy || navigationDisabled} onClick={onRepair}>{repairLabel ?? "Continue editing"}</StudioActionButton>}
           {onSaveBrief && <StudioActionButton intent={onRepair ? "secondary" : "primary"} disabled={busy || saveBriefDisabled || navigationDisabled} onClick={onSaveBrief}>Save draft</StudioActionButton>}
         </> : <>
-          {review && onAdd && (canPurchase || addingToBag) && <StudioActionButton intent="secondary" disabled={busy} pending={addingToBag} pendingLabel="Adding to bag…" onClick={onAdd}>Add to bag</StudioActionButton>}
-          <StudioActionButton intent={secondaryReview && !review ? "secondary" : "primary"}
+          <StudioActionButton intent={review && onAdd || secondaryReview && !review ? "secondary" : "primary"}
             disabled={busy || (review ? !canPurchase : navigationDisabled)} pending={busy && review && !addingToBag}
             pendingLabel={edit ? "Saving changes…" : "Checking availability…"}
             aria-describedby={error && error !== customQuote && !checkCart ? "studio-action-reason" : undefined}
             onClick={review ? onPrimary : onContinue}>
             {review ? actionLabel : continueLabel ?? (customQuote ? "Review custom brief" : pendingNotes ? "Review catalog configuration" : "Review design")}
           </StudioActionButton>
+          {review && onAdd && (canPurchase || addingToBag) && <StudioActionButton disabled={busy} pending={addingToBag} pendingLabel="Adding to bag…" onClick={onAdd}>Add to bag</StudioActionButton>}
         </>}
     </StudioActionRow>
   </section>;
 }
 
-type QuoteOutcome = { status: "submitted" | "validation" | "recoverable" | "unknown"; message: string };
+type QuoteOutcome =
+  | { status: "submitted"; receipt: CustomRequestReceipt; message: string }
+  | { status: "validation" | "recoverable" | "unknown"; message: string };
 type StudioQuoteRequest =
   | { available: false; reason: string }
   | { available: true; ready: false; reason: string }
-  | { available: true; ready: true; resolveEdits: (continueRequest: () => void) => void; submit: () => Promise<QuoteOutcome> };
+  | { available: true; ready: true; head: CustomRequestInput["head"];
+      resolveEdits: (continueRequest: () => void) => void; submit: () => Promise<QuoteOutcome>;
+      onSubmitted: (receipt: CustomRequestReceipt) => void };
 
 const unavailableQuote = { available: false, reason: "Online quotations are temporarily unavailable. Save your design to continue later." } as const;
 
@@ -191,6 +196,7 @@ export function StudioQuoteActions({ onSave, onEdit, disabled, request = unavail
   const state = useRef({ request, disabled });
   const submitting = useRef(false);
   useLayoutEffect(() => { state.current = { request, disabled }; }, [request, disabled]);
+  useLayoutEffect(() => () => { state.current = { request: unavailableQuote, disabled: true }; }, []);
   const locked = outcome?.status === "submitted" || outcome?.status === "unknown";
   async function submit() {
     const current = state.current;
@@ -199,7 +205,17 @@ export function StudioQuoteActions({ onSave, onEdit, disabled, request = unavail
     setPending(true);
     setOutcome(undefined);
     try {
-      setOutcome(await current.request.submit());
+      const result = await current.request.submit();
+      const latest = state.current.request;
+      if (!latest.available || !latest.ready || !sameCustomHead(latest.head, current.request.head)) return;
+      if (result.status !== "submitted") { setOutcome(result); return; }
+      const receipt = customRequestReceiptSchema.safeParse(result.receipt).data;
+      if (!receipt || !sameCustomHead(receipt.binding, current.request.head)) {
+        setOutcome({ status: "unknown", message: "We couldn’t verify the submitted revision. Check the request before trying again." });
+        return;
+      }
+      setOutcome({ ...result, receipt });
+      latest.onSubmitted(receipt);
     } catch {
       setOutcome({ status: "unknown", message: "We couldn’t confirm whether your request was received. Check its status before submitting again." });
     } finally {

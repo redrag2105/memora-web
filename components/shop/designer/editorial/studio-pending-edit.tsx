@@ -25,6 +25,7 @@ export function useStudioPendingEdit() {
   const [status, setStatus] = useState<{ kind: PendingSurfaceEdit["kind"]; canApply: boolean; reason?: string; applyLabel?: string }>();
   const [destination, setDestination] = useState<string>();
   const [rejected, setRejected] = useState(false);
+  const [exitView, setExitView] = useState<{ status: typeof status; destination: string; rejected: boolean }>();
   const trigger = useRef<HTMLElement>(null);
   const restoreEditor = useRef<HTMLElement>(null);
   const keepEditing = useRef<HTMLButtonElement>(null);
@@ -68,6 +69,12 @@ export function useStudioPendingEdit() {
     setDestination(next);
   }
 
+  function close() {
+    if (!destination) return;
+    setExitView({ status, destination, rejected });
+    setDestination(undefined);
+  }
+
   function resolve(apply: boolean) {
     if (!intent.current || resolving.current || accepted.current) return;
     resolving.current = true;
@@ -86,7 +93,7 @@ export function useStudioPendingEdit() {
       setRejected(false);
       if (edits.current.size) return;
       accepted.current = true;
-      setDestination(undefined);
+      close();
     } catch {
       setRejected(true);
     } finally {
@@ -94,19 +101,21 @@ export function useStudioPendingEdit() {
     }
   }
 
-  const name = status ? editNames[status.kind] : "edit";
+  const view = destination ? { status, destination, rejected } : exitView;
+  const edit = view?.status;
+  const name = edit ? editNames[edit.kind] : "edit";
   const dialog = <OperationalDialog atelierMotion open={Boolean(destination)}
-    title={status?.canApply ? status.applyLabel ? `${status.applyLabel}?` : "Keep your changes?" : `Finish your ${name}?`}
-    description={status?.canApply ? `Confirm your ${name} changes before ${destination ?? "continuing"}.`
-      : status?.reason ?? `Finish the current edit before ${destination ?? "continuing"}.`}
-    onOpenChange={(open) => { if (!open) setDestination(undefined); }}
+    title={edit?.canApply ? edit.applyLabel ? `${edit.applyLabel}?` : "Keep your changes?" : `Finish your ${name}?`}
+    description={edit?.canApply ? `Resolve this ${name} edit before ${view?.destination ?? "continuing"}.`
+      : edit?.reason ?? `Finish the current edit before ${view?.destination ?? "continuing"}.`}
+    onOpenChange={(open) => { if (!open) close(); }}
     onOpenAutoFocus={(event) => { event.preventDefault(); keepEditing.current?.focus({ preventScroll: true }); }}
     onCloseAutoFocus={(event) => {
       event.preventDefault();
       const proceed = accepted.current ? intent.current : undefined;
       intent.current = undefined;
       accepted.current = false;
-      if (proceed) request(proceed, destination);
+      if (proceed) request(proceed, view?.destination);
       else {
         const source = edits.current.keys().next().value;
         const field = source ? editorFocus.current.get(source) ?? restoreEditor.current : restoreEditor.current;
@@ -115,19 +124,19 @@ export function useStudioPendingEdit() {
       }
     }}
     actions={<>
-      <Button type="button" variant="customer-primary" size="customer" disabled={!status?.canApply} onClick={() => resolve(true)}>
-        {status?.applyLabel ?? "Apply changes"}
-      </Button>
+      {edit?.canApply && <Button type="button" variant="customer-primary" size="customer" onClick={() => resolve(true)}>
+        {edit.applyLabel ?? "Apply changes"}
+      </Button>}
       <div className="flex flex-wrap justify-center gap-x-2">
-        <Button ref={keepEditing} type="button" variant={status?.canApply ? "customer-secondary" : "customer-primary"}
-          size="customer" onClick={() => setDestination(undefined)}>Keep editing</Button>
+        <Button ref={keepEditing} type="button" variant={edit?.canApply ? "customer-secondary" : "customer-primary"}
+          size="customer" onClick={close}>Keep editing</Button>
         <Button type="button" variant="customer-danger-link" size="customer" onClick={() => resolve(false)}>
-          Discard changes
+          {edit?.canApply ? "Discard changes" : "Discard changes and continue"}
         </Button>
       </div>
     </>}>
-    {rejected && <p role="alert" className="text-customer-error">
-      {status?.reason ?? "This change couldn’t be applied. Your edit is still open."}
+    {view?.rejected && <p role="alert" className="text-customer-error">
+      {edit?.reason ?? "This change couldn’t be applied. Your edit is still open."}
     </p>}
   </OperationalDialog>;
   return { register, request, pending: Boolean(status), editRef, dialog };

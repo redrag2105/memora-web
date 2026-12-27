@@ -45,6 +45,7 @@ export function originalDraftSnapshotKey(draft?: OriginalDesignDraft) {
 }
 type OriginalDesignRecord = z.infer<typeof originalRecord>;
 const prefix = (owner: string) => `memora:studio-draft:${owner}:original:`;
+export const originalDesignStorageKey = (owner: string, id: string) => prefix(owner) + id;
 
 export function hasOriginalDesignWork(draft: OriginalDesignDraft) {
   const { brief, creative, exploratory, previews, refinement, shapeSession, ...preferences } = draft;
@@ -63,15 +64,17 @@ export function originalDesignWorkKey(draft: OriginalDesignDraft) {
 }
 
 export function readOriginalDesign(storage: Storage, owner: string, id: string, now = Date.now()) {
-  const key = prefix(owner) + id;
+  const key = originalDesignStorageKey(owner, id);
   const raw = storage.getItem(key);
   if (!raw) return;
   let data: unknown;
   try { data = JSON.parse(raw); } catch { return; }
   const result = originalRecord.safeParse(data).data;
-  if (result?.owner !== owner || result.id !== id || result.updatedAt > now ||
-      (result.savedAt === undefined && now - result.updatedAt >= studioDraftLifetime)) return;
-  return { ...result, draft: recoverPrivateContent(result.draft) };
+  if (result?.owner !== owner || result.id !== id || result.updatedAt > now) return;
+  // Earlier versions recorded a deliberate Save Brief only in the shape session.
+  const savedAt = result.savedAt ?? (result.draft.shapeSession?.localBriefSaved ? result.updatedAt : undefined);
+  if (savedAt === undefined && now - result.updatedAt >= studioDraftLifetime) return;
+  return { ...result, savedAt, draft: recoverPrivateContent(result.draft) };
 }
 
 export function saveOriginalDesign(storage: Storage, owner: string, id: string, draft: OriginalDesignDraft, now = Date.now(), explicitlySaved = false) {
@@ -79,7 +82,7 @@ export function saveOriginalDesign(storage: Storage, owner: string, id: string, 
   const record = originalRecord.parse({ version: 1, origin: "CREATE_FROM_SCRATCH", id, owner, updatedAt: now,
     createdAt: previous?.createdAt ?? previous?.updatedAt ?? now, savedAt: explicitlySaved ? now : previous?.savedAt,
     draft: recoverPrivateContent(draft) });
-  const key = prefix(owner) + id;
+  const key = originalDesignStorageKey(owner, id);
   if (record.savedAt || hasOriginalDesignWork(draft)) storage.setItem(key, JSON.stringify(record));
   else storage.removeItem(key);
 }

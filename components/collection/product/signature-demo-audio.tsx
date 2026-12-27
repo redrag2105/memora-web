@@ -23,13 +23,20 @@ export function SignatureDemoAudio({ recording, onRecording, onBusy, studio = fa
 }) {
   const consentId = useId();
   const [consented, setConsented] = useState(Boolean(recording));
-  const canUseAudio = !studio || consented;
+  const canUseAudio = consented;
   const generation = useRef(0);
+  const processingContext = useRef<AudioContext>(null);
   const draftFile = useRef<Blob>(undefined);
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState("");
   const [playbackUrl, setPlaybackUrl] = useState("");
-  useEffect(() => () => { generation.current++; draftFile.current = undefined; }, []);
+  useEffect(() => () => {
+    generation.current++;
+    draftFile.current = undefined;
+    const context = processingContext.current;
+    processingContext.current = null;
+    if (context) void context.close().catch(() => undefined);
+  }, []);
   useEffect(() => {
     if (!recording) return;
     const url = URL.createObjectURL(recording.blob);
@@ -48,7 +55,10 @@ export function SignatureDemoAudio({ recording, onRecording, onBusy, studio = fa
     try {
       if (!blob.size || blob.size > maxSoundwaveBytes) throw new Error("Choose an audio file up to 10 MB.");
       context = new AudioContext();
-      const buffer = await context.decodeAudioData(await blob.arrayBuffer());
+      processingContext.current = context;
+      const bytes = await blob.arrayBuffer();
+      if (request !== generation.current) return;
+      const buffer = await context.decodeAudioData(bytes);
       if (request !== generation.current) return;
       if (!soundwaveDuration.safeParse(Math.round(buffer.duration * 1000)).success) throw new Error("Choose a recording between 3 and 30 seconds.");
       onRecording({ blob, envelope: recordingEnvelope(buffer) });
@@ -59,7 +69,10 @@ export function SignatureDemoAudio({ recording, onRecording, onBusy, studio = fa
           ? "This recording could not be decoded. Try again or use a WAV or MP3 file." : cause.message);
       }
     } finally {
-      if (context) void context.close().catch(() => undefined);
+      if (context && processingContext.current === context) {
+        processingContext.current = null;
+        void context.close().catch(() => undefined);
+      }
       if (request === generation.current) { setProcessing(false); onBusy(false); }
     }
   }
@@ -75,7 +88,7 @@ export function SignatureDemoAudio({ recording, onRecording, onBusy, studio = fa
     <p className="text-sm text-shop-muted">{studio
       ? "3–30 seconds · Up to 10 MB. The first 3 seconds are used for this local preview. Provide your official recording after the first deposit."
       : "3–30 seconds, up to 10 MB. Audio stays in this tab. The preview uses the first three seconds."}</p>
-    {studio && <div className="flex min-h-11 items-center gap-3">
+    <div className="flex min-h-11 items-center gap-3">
       <Checkbox id={consentId} appearance="atelier" checked={consented} disabled={busy} onCheckedChange={(checked) => {
         setConsented(checked === true);
         if (checked !== true) {
@@ -86,7 +99,7 @@ export function SignatureDemoAudio({ recording, onRecording, onBusy, studio = fa
         }
       }} />
       <label htmlFor={consentId} className="cursor-pointer text-sm">I agree to use my audio for a waveform preview in this tab.</label>
-    </div>}
+    </div>
     <div data-studio-audio-controls={studio || undefined} className={studio ? "flex flex-wrap items-center gap-2" : "grid gap-2"}>
       <label data-studio-audio-upload={studio || undefined} className="grid gap-1 text-sm font-medium">
         {recording ? "Replace audio" : studio ? "Choose audio file" : "Upload audio"}

@@ -132,11 +132,12 @@ export function AtelierContext({ name, collection, source, status, tools, rings 
   </div>;
 }
 
-export function AtelierNewDesignDialog({ open, onClose, onContinue }: { open: boolean; onClose: () => void; onContinue: () => boolean }) {
+export function AtelierNewDesignDialog({ open, onClose, onContinue, preset }: { open: boolean; onClose: () => void; onContinue: () => boolean; preset?: boolean }) {
   return <StandardConfirmation atelierMotion open={open} onOpenChange={(next) => { if (!next) onClose(); }}
-    title="Start an original design?"
-    description="Keep this design on this device and return to it from its current page. Your new design starts with a fresh brief."
-    cancelLabel="Stay here" confirmLabel="Keep draft and start new" onConfirm={onContinue}
+    title={preset ? "Start a separate preset design?" : "Start an original design?"}
+    description={preset ? "Save this draft on this device before opening a separate design from the same preset."
+      : "Save this draft on this device before starting a new brief."}
+    cancelLabel="Stay here" confirmLabel="Save draft and start new" onConfirm={onContinue}
     failureMessage="This device could not save your current draft. You can keep working here."
     onCloseAutoFocus={(event) => {
       event.preventDefault(); document.querySelector<HTMLElement>("[data-atelier-design-actions]")?.focus();

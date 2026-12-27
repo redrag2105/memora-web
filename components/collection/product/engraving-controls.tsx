@@ -163,12 +163,16 @@ export function TextEngravingFields({ value, font, count, issue, valid, multilin
   </>;
 }
 
-export function SoundwaveEngravingFields({ method, recording, style, onMethod, onRecording, onBusy, studio = false }: {
+export function SoundwaveEngravingFields({ method, recording, style, onMethod, onRecording, onBusy, studio = false, allowLocalAudioPreview = false }: {
   method: "now" | "later"; recording?: PreviewRecording; style?: string;
   onMethod: (method: "now" | "later") => void; onRecording: (value?: PreviewRecording) => void; onBusy: (value: boolean) => void;
   studio?: boolean;
+  allowLocalAudioPreview?: boolean;
 }) {
   const name = useId();
+  if (!allowLocalAudioPreview) return <p className="text-sm text-customer-muted">
+    Studio uses a sample waveform. Record or upload your own audio from your order after the first deposit is confirmed.
+  </p>;
   return <>
     {studio ? <EngravingPlacementChoices label="Audio source" value={method} showCheck={false}
       options={[{ value: "now", label: "Prepare audio now" }, { value: "later", label: "Record after first deposit" }]}

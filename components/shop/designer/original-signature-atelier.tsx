@@ -20,7 +20,7 @@ import styles from "./ivory-creation.module.css";
 
 const samples = {
   FINGERPRINT: { image: "/showcase/atelier/mark-fingerprint.webp", note: "In-store capture after deposit" },
-  SOUNDWAVE: { image: "/showcase/atelier/mark-soundwave.webp", note: "Preview now or record later" },
+  SOUNDWAVE: { image: "/showcase/atelier/mark-soundwave.webp", note: "Sample waveform · Record after the first deposit" },
   TEXT: { image: "/showcase/atelier/mark-blank.webp", note: "A name, date or message" },
 } as const;
 

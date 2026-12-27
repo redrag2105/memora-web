@@ -186,6 +186,10 @@ export function Navbar({ pathname, presentation, blocked = false, concealed = fa
                 >
                   {link.label}
                 </Link>
+                {link.href === studio.href && <Link href="/account/designs" prefetch={false}
+                  aria-current={pathname === "/account/designs" ? "page" : undefined}
+                  className="inline-flex min-h-11 items-center font-medium text-txt-inverse/85 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring-accent"
+                  onNavigate={navigateFromMenu}>My Designs</Link>}
               </div>
             ))}
           </div>

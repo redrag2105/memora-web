@@ -130,7 +130,7 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
   const [creativeByRing, setCreativeByRing] = useState<Record<string, AtelierCreativeState>>({});
   const [catalogConfirmation, setCatalogConfirmation] = useState<{ proceed: () => void }>();
   const catalogConfirmationTrigger = useRef<HTMLElement>(null);
-  const [newWorkspace, setNewWorkspace] = useState(false);
+  const [newWorkspace, setNewWorkspace] = useState<"original" | "preset">();
   const [shapeDialogue, setShapeDialogue] = useState<string | undefined>(() =>
     owner?.accountId && presetHandoff?.openShapeDialogue ? initialId : undefined);
   const { pending: pendingEdit, request: guardEdit, register, editRef, dialog: pendingEditDialog } = useStudioPendingEdit();
@@ -353,10 +353,11 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
   const [customRequest, setCustomRequest] = useState<{ ringId: string; field: keyof typeof customChapters; text: string }>();
   const [revertCustom, setRevertCustom] = useState<string>();
   const latestDraftActions = useRef<{ save: typeof persistDraft; leave: typeof confirmWorkspaceDeparture; start: typeof newDesign;
-    startPreset: typeof newPresetDesign; add: typeof saveDesign; checkout: typeof continueToCheckout; purchase: typeof requestCatalogPurchase }>(undefined);
+    startPreset: typeof newPresetDesign; prepareNew: typeof prepareNewDesign; add: typeof saveDesign;
+    checkout: typeof continueToCheckout; purchase: typeof requestCatalogPurchase }>(undefined);
   useLayoutEffect(() => {
     latestDraftActions.current = { save: persistDraft, leave: confirmWorkspaceDeparture, start: newDesign, startPreset: newPresetDesign,
-      add: saveDesign, checkout: continueToCheckout, purchase: requestCatalogPurchase };
+      prepareNew: prepareNewDesign, add: saveDesign, checkout: continueToCheckout, purchase: requestCatalogPurchase };
     return () => { latestDraftActions.current = undefined; };
   });
 
@@ -519,11 +520,11 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
     const closeEditor = Boolean(editRef.current) || Boolean(target);
     guardEdit(() => {
       if (closeEditor && atelier.active) atelier.close(!target);
-      latestDraftActions.current?.save(target, "explicit");
+      latestDraftActions.current?.save(target);
     }, "saving your draft");
   }
 
-  function persistDraft(target: LeaveIntent | undefined, persistence: "explicit" | "recovery") {
+  function persistDraft(target?: LeaveIntent) {
     if (signatureDemo || savingRef.current) {
       setLeaveError("Wait for the current operation to finish before saving.");
       return false;
@@ -534,14 +535,14 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
       return false;
     }
     mutation.setStatus(undefined);
-    if (!recovery.persist(workspace, true, persistence === "explicit" && !edit)) {
+    if (!recovery.persist(workspace, true, !edit)) {
       const text = recovery.storageConflict ? "This draft changed in another Studio tab. Keep this workspace open to retain your current edits."
         : "This device could not store the draft. Keep Studio open to retain your work.";
       setLocalFeedback({ text, error: true });
       setLeaveError(text);
       return false;
     } else if (target) {
-      if (persistence === "explicit") acknowledgeStudioDraft("preset-studio-device-draft", edit ? undefined : () => openRoute("/account/designs"));
+      acknowledgeStudioDraft("preset-studio-device-draft", edit ? undefined : () => openRoute("/account/designs"));
       depart(target);
     }
     else {
@@ -686,22 +687,26 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
     ready: activeReview.locked ? "completed" : needsCustomQuote ? "assessment" : complete ? "completed" : validating && !activeProgress?.estimating &&
       (activeProgress?.issue || duplicateCertificate || handoffBlocker) ? "attention" : "pending",
   };
-  function startAnother() {
-    requestStudioAction(() => latestDraftActions.current?.start(), "starting a new design");
-    return true;
+  function startAnother(kind: "original" | "preset") {
+    requestStudioAction(() => latestDraftActions.current?.prepareNew(kind), "starting a separate design");
+  }
+  function prepareNewDesign(kind: "original" | "preset") {
+    if ((draftDirty || recovery.preserved) && canSaveLocalDraft) setNewWorkspace(kind);
+    else if (kind === "original") newDesign();
+    else newPresetDesign();
   }
   function newDesign() {
     if (waitingForDraft || savingRef.current) return false;
     const href = `/design/new/${crypto.randomUUID()}`;
     const target = { href, proceed: () => openRoute(href) };
-    if (draftDirty && canSaveLocalDraft) return persistDraft(target, "recovery");
+    if ((draftDirty || recovery.preserved) && canSaveLocalDraft) return persistDraft(target);
     if (unknownMutationOutcome || (draftDirty && !allSaved)) return false;
     depart(target);
     return true;
   }
 
   function newPresetDesign(fromInitialSelections = false) {
-    if (savingRef.current || unknownMutationOutcome || waitingForDraft && !fromInitialSelections) return;
+    if (savingRef.current || unknownMutationOutcome || waitingForDraft && !fromInitialSelections) return false;
     const params = new URLSearchParams(query);
     params.set("preset", "1");
     params.set("design", crypto.randomUUID());
@@ -709,8 +714,10 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
     params.delete("resume");
     const href = `${pathname}?${params}`;
     const target = { href, proceed: () => openRoute(href) };
-    if (!fromInitialSelections && draftDirty && !recovery.preserved) persistDraft(target, "recovery");
-    else depart(target);
+    if (!fromInitialSelections && (draftDirty || recovery.preserved) && canSaveLocalDraft) return persistDraft(target);
+    if (!fromInitialSelections && draftDirty && !recovery.preserved) return false;
+    depart(target);
+    return true;
   }
   const creative = creativeByRing[active.id] ?? emptyCreative;
   const activeRequests = presetDesignRequests(creative);
@@ -895,13 +902,11 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
           ? `Sample engraving · ${previewEngraving.artwork.name}` : "Sample engraving"} />
     </>}
     header={{ status: contextStatus, draftState, onSave: signatureDemo ? undefined : () => saveDraft(),
-      onNew: edit || signatureDemo ? undefined : () => requestStudioAction(() => {
-        if (draftDirty && canSaveLocalDraft) setNewWorkspace(true);
-        else latestDraftActions.current?.start();
-      }, "starting a new design"),
+      onNew: edit || signatureDemo ? undefined : () => startAnother("original"),
       onNewPreset: !edit && !signatureDemo && owner?.accountId
-        ? () => requestStudioAction(() => latestDraftActions.current?.startPreset(), "starting a separate preset design") : undefined,
-      busy: saving || waitingForDraft || unknownMutationOutcome || (draftDirty && !canSaveLocalDraft), saveDisabled: !canSaveLocalDraft || !(draftDirty || pendingEdit) }}
+        ? () => startAnother("preset") : undefined,
+      busy: saving || waitingForDraft || unknownMutationOutcome || (draftDirty && !canSaveLocalDraft),
+      saveDisabled: !canSaveLocalDraft || !(draftDirty || pendingEdit || recovery.preserved) }}
     context={<AtelierContext name={activeReview.name}
       collection={active.ring?.chapter ? getCollectionChapterById(active.ring.chapter)?.title : undefined}
       source={edit ? "Editing a bag item" : "Preset Design"}
@@ -952,7 +957,8 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
       {unresolvedCartSave && <p className="mt-3 text-sm text-shop-muted">Resume the saved design to check its last bag update.</p>}
       {resumeError && <p role="alert" className="mt-3 text-sm text-customer-error">{resumeError}</p>}
     </OperationalDialog>}
-    <AtelierNewDesignDialog open={newWorkspace} onClose={() => setNewWorkspace(false)} onContinue={startAnother} />
+    <AtelierNewDesignDialog open={Boolean(newWorkspace)} preset={newWorkspace === "preset"} onClose={() => setNewWorkspace(undefined)}
+      onContinue={() => (newWorkspace === "preset" ? latestDraftActions.current?.startPreset() : latestDraftActions.current?.start()) ?? false} />
     <StudioRemoveRing target={suspended ? undefined : removal} disabled={!canManage} onConfirm={removeRing} onClose={() => setRemoval(undefined)} restoreFocus={restoreHeaderFocus} />
     <StandardConfirmation atelierMotion open={Boolean(conversion)} onOpenChange={(open) => { if (!open) setConversion(undefined); }}
       title="Continue as a custom design?" description="Your preset stays linked to this design. A jeweler must assess the requested change before a quotation can be issued."
@@ -1062,7 +1068,7 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
           lockPresetSpecifications presetShape
           onCatalogMaterial={() => goTo("material", active.id, true)} onCatalogSize={() => goTo("size", active.id, true)}
           onCatalogStones={() => goTo("gemstone", active.id, true)} onCatalogEngraving={() => goTo("package", active.id, true)}
-          onNewDesign={() => draftDirty && canSaveLocalDraft ? setNewWorkspace(true) : startAnother()} />}
+          onNewDesign={() => startAnother("original")} />}
       {!showConfigure && handoffBlocker && <p role="status" className="rounded-lg border border-ring-primary/12 bg-white px-4 py-2 text-sm">
         {handoffBlocker.text} <button type="button" className="min-h-11 font-bold underline" onClick={() => goTo(handoffBlocker.tool, initialId, true)}>Review selection</button>
       </p>}

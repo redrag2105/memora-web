@@ -9,7 +9,7 @@ import { useDirtyNavigation, type LeaveIntent } from "@/components/ui/use-dirty-
 import { emptyAtelierBrief } from "@/lib/catalog/atelier-brief";
 import { recoverLegacyCreative, removeAtelierReference, setAtelierPreference, type AtelierCreativeState } from "@/lib/catalog/atelier-creative-state";
 import { deleteAtelierReference } from "@/lib/catalog/atelier-reference-storage";
-import { hasOriginalDesignWork, originalDesignWorkKey, originalDraftSnapshotKey, readOriginalDesign, saveOriginalDesign, type OriginalDesignDraft } from "@/lib/catalog/original-design-draft";
+import { hasOriginalDesignWork, originalDesignStorageKey, originalDesignWorkKey, originalDraftSnapshotKey, readOriginalDesign, saveOriginalDesign, type OriginalDesignDraft } from "@/lib/catalog/original-design-draft";
 import { confirmShapeReview, emptyShapeConfiguration, initialShapeSession, originalStudioSteps, queueShape, recoverShapeSession, selectOriginalShape, selectedOriginalEngravings, settleShape, shapeAttemptLimit, shapeGeometry, updateOriginalShapeConfiguration, type OriginalStudioStep, type ShapeAttempt, type ShapeConfiguration, type ShapeConfigurationEdit } from "@/lib/catalog/original-shape-session";
 import { supportsDigitalSignature } from "@/lib/catalog/mf01-configuration";
 import { isSafeShapeDirection } from "@/lib/catalog/shape-guide";
@@ -57,6 +57,7 @@ function OriginalDraft({ id, account, generationMode, fromDesigns }: { id: strin
   const [draft, renderDraft] = useState(initial);
   const currentDraft = useRef(initial);
   const lastSaved = useRef<OriginalDesignDraft>(undefined);
+  const storedRecord = useRef<string | null>(undefined);
   const [saved, setSaved] = useState<OriginalDesignDraft>();
   const [saveFailed, setSaveFailed] = useState(false);
   const setDraft = useCallback((update: OriginalDesignDraft | ((draft: OriginalDesignDraft) => OriginalDesignDraft)) => {
@@ -239,6 +240,7 @@ function OriginalDraft({ id, account, generationMode, fromDesigns }: { id: strin
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       try {
+        storedRecord.current = localStorage.getItem(originalDesignStorageKey(owner, id));
         const existing = readOriginalDesign(localStorage, owner, id);
         if (existing) {
           let snapshot = existing.draft;
@@ -264,17 +266,21 @@ function OriginalDraft({ id, account, generationMode, fromDesigns }: { id: strin
 
   function save(snapshot = currentDraft.current, explicitlySaved = false) {
     try {
+      const storageKey = originalDesignStorageKey(owner, id);
+      const raw = localStorage.getItem(storageKey);
       const persisted = readOriginalDesign(localStorage, owner, id);
       // Detect a stale full snapshot, including ordinary choices. Storage is not a distributed lock.
       const storedKey = originalDraftSnapshotKey(persisted?.draft);
-      if (storedKey !== originalDraftSnapshotKey(lastSaved.current)) {
+      if (raw !== (storedRecord.current ?? null) || storedKey !== originalDraftSnapshotKey(lastSaved.current)) {
         setSaveFailed(true);
-        setError("This design changed in another Studio view. Reload the draft before continuing.");
+        setError(raw === null ? "This design was deleted on this device. Open My Designs to start a separate design."
+          : "This design changed in another Studio view. Open the latest version from My Designs before editing it again.");
         return false;
       }
       const next = explicitlySaved || persisted?.savedAt || hasOriginalDesignWork(snapshot) ? snapshot : undefined;
       if (explicitlySaved || storedKey !== originalDraftSnapshotKey(next)) {
         saveOriginalDesign(localStorage, owner, id, snapshot, Date.now(), explicitlySaved);
+        storedRecord.current = localStorage.getItem(storageKey);
       }
       lastSaved.current = next;
       setSaved(next);
@@ -450,7 +456,11 @@ function OriginalDraft({ id, account, generationMode, fromDesigns }: { id: strin
   }
 
   function startAnother() {
-    if (dirty && !save()) return false;
+    const snapshot = currentDraft.current;
+    if (hasOriginalDesignWork(snapshot)) {
+      if (!save(snapshot, true)) return false;
+      acknowledgeStudioDraft(draftToastId, viewDesigns);
+    }
     allowNavigation(() => router.push(newDesign()));
     return true;
   }
@@ -844,7 +854,7 @@ function OriginalDraft({ id, account, generationMode, fromDesigns }: { id: strin
       draftState={saveFailed ? "failed" : dirty || surfacePending ? "unsaved" : saved ? "saved" : undefined}
       onSave={phase === "ENTRY" || pendingOnStage || manual || phase === "MANUAL_SAVED" ? undefined : () => requestSurfaceAction({ kind: "save" })}
       onNew={phase === "ENTRY" || pending || manual ? undefined : () => requestSurfaceAction({
-        kind: "continue", run: () => hasOriginalDesignWork(draft) ? setNewWorkspace(true) : startAnother(),
+        kind: "continue", run: () => hasOriginalDesignWork(currentDraft.current) ? setNewWorkspace(true) : startAnother(),
       })} />}
     progress={<StudioProgress architectural current={activeStep} steps={originalStudioSteps}
       variant="workbench"
