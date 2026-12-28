@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { StudioViewCommand } from "@/components/collection/public-ring-canvas";
 import { loadCatalogRead, useCatalogRequest } from "@/components/collection/use-catalog-request";
 import { RingCanvasErrorBoundary } from "@/components/showcase/ring-canvas-error-boundary";
@@ -40,9 +40,9 @@ export function useWarmOrderModels([previous, next]: (DesignPreviewDescriptor | 
   }, [previous, next]);
 }
 
-export function OrderTurntable({ ring, orbit, number, wheelZoom = false }: {
+export function OrderTurntable({ ring, orbit, number, wheelZoom = false, fallbackArtwork }: {
   ring: Pick<OrderDesignSnapshot["rings"][number], "templateName" | "materialName" | "preview">;
-  orbit?: readonly [number, number]; number: number; wheelZoom?: boolean;
+  orbit?: readonly [number, number]; number: number; wheelZoom?: boolean; fallbackArtwork?: (unavailable: boolean) => ReactNode;
 }) {
   const design = ring.preview;
   const request = useCatalogRequest(design && designCatalogUrl(design));
@@ -64,14 +64,14 @@ export function OrderTurntable({ ring, orbit, number, wheelZoom = false }: {
   const [slow, setSlow] = useState<DesignPreviewDescriptor>();
   if (slow && (active || slow !== design)) setSlow(undefined);
   const fallback = !request.loading && (!requested || failed === requested.key);
-  const poster = fallback || (!active && slow === design);
+  const poster = fallback || (!active && (Boolean(fallbackArtwork) || slow === design));
   const visual = poster ? (design ? designPreviewKey(design) : ring.templateName) : active ? key : undefined;
   const { live, still, frameRef } = useRingHandoff(visual, poster);
   useEffect(() => {
-    if (!design || active || fallback) return;
+    if (!design || active || fallback || fallbackArtwork) return;
     const timer = window.setTimeout(() => setSlow(design), 550);
     return () => window.clearTimeout(timer);
-  }, [design, active, fallback]);
+  }, [design, active, fallback, fallbackArtwork]);
 
   return <div className={styles.turntable} data-rotatable={active} role="group" tabIndex={active ? 0 : undefined}
     aria-label={`Ring ${number} · ${ring.templateName}${active ? ". Rotate with arrow keys or drag" : ""}${active && wheelZoom ? ". Scroll to zoom" : ""}`}
@@ -83,7 +83,7 @@ export function OrderTurntable({ ring, orbit, number, wheelZoom = false }: {
       setCommand({ action });
     }}>
     <div ref={live} className={styles.live}>
-      {poster && <OrderRingThumbnail key={visual} exhibition design={design} materialName={ring.materialName} className={styles.poster} />}
+      {poster && (fallbackArtwork ? fallbackArtwork(fallback) : <OrderRingThumbnail key={visual} exhibition design={design} materialName={ring.materialName} className={styles.poster} />)}
       {scene && failed !== key && <div className={styles.surface} inert={!active}>
         <RingCanvasErrorBoundary resetKey={key} fallback={null} onError={fail}>
           <Canvas frameRef={frameRef} modelUrl={scene.modelUrl} metalColor={scene.metalColor} gemstones={scene.gemstones}

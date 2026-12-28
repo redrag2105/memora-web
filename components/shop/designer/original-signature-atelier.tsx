@@ -42,6 +42,12 @@ function signatureTextResult(editor: SignatureEditor) {
   return inspectOriginalEngravingText(editor.text, editor.side === "inner" ? "inside" : "shoulder", editor.font);
 }
 
+export function signatureEditKey(editor?: SignatureEditor) {
+  if (!editor) return;
+  return JSON.stringify({ ...editor, layout: undefined, moving: undefined,
+    text: editor.text.normalize("NFC").replace(/\r\n?/g, "\n") });
+}
+
 export function signatureSpecification(editor: SignatureEditor, mmPerModelUnit: number | undefined, style: string | undefined,
   hasRecording: boolean): EngravingTool["engraving"] | undefined {
   const isText = editor.service === "TEXT";
@@ -135,7 +141,7 @@ export function OriginalSignatureAtelier({ presentation, editor, protectedMark, 
         ...presentation.services.map<EngravingOption>(({ service, layouts, selected: chosen, protectedSource, layout, source, needsReview }) => ({
             service, selected: chosen,
             description: !chosen ? samples[service].note : [
-              needsReview ? "Layout needs review" : layouts.length ? layout : "Selected · Layout open", source,
+              needsReview ? "Layout needs review" : layouts.length ? layout : "Setup needed", source,
             ].filter(Boolean).join(" · "),
             invalid: chosen && needsReview,
             action: chosen ? {
@@ -210,7 +216,7 @@ export function OriginalSignatureAtelier({ presentation, editor, protectedMark, 
           ? recording ? placing ? "Waveform preview · Awaiting layout confirmation" : "Waveform from your audio · Temporary preview"
             : "Add audio to preview your waveform"
           : catalog.code && !catalog.svg ? catalog.status === "unavailable" ? "Sample artwork unavailable" : "Loading sample artwork"
-            : "Sample artwork · Surface visualization"}</figcaption>
+            : "Sample artwork · Layout preview"}</figcaption>
       </figure>}
       {!placing && service !== "TEXT" && <>
         {catalog.options && catalog.code && <EngravingPlacementChoices label={service === "SOUNDWAVE" ? "Waveform style" : "Fingerprint style"}

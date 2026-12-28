@@ -5,7 +5,7 @@ import { Check, ChevronRight } from "lucide-react";
 import { MemoraBrandLogo } from "@/components/ui/memora-brand-logo";
 import type { AtelierCreativeState } from "@/lib/catalog/atelier-creative-state";
 import { originalShapeGuidance } from "@/lib/catalog/original-shape-guidance";
-import { studioDialogueMotion } from "@/lib/motion";
+import { motionEasing } from "@/lib/motion";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { AtelierAttachmentPreview, AtelierInspirationPreview } from "./atelier-attachments";
 import { StudioPanelHeading } from "./studio/studio-shell";
@@ -100,18 +100,15 @@ export function FloatingDialogue({ owner, messages, active, compact, introductio
   onEdit?: (message: Message) => void; children: ReactNode;
 }) {
   const reading = useRef<HTMLDivElement>(null);
-  const dock = useRef<HTMLDivElement>(null);
   const scene = useRef<HTMLDivElement>(null);
-  const animations = useRef<Animation[]>([]);
-  const previous = useRef<{ bounds: DOMRect; id?: string; follow: boolean; viewport: number }>(undefined);
+  const animation = useRef<Animation>(null);
+  const previous = useRef<{ id?: string; follow: boolean }>(undefined);
   const newest = messages.at(-1);
   const newestId = newest?.id;
 
   function beforeSend() {
-    const form = dock.current?.querySelector("form");
-    if (!form) return;
     const scroll = reading.current;
-    const snapshot = { bounds: form.getBoundingClientRect(), id: newestId, viewport: window.innerWidth,
+    const snapshot = { id: newestId,
       follow: !scroll || (!scroll.querySelector("details[open]") && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 56) };
     previous.current = snapshot;
     return () => { if (previous.current === snapshot) previous.current = undefined; };
@@ -121,32 +118,20 @@ export function FloatingDialogue({ owner, messages, active, compact, introductio
     const first = previous.current;
     if (!first || first.id === newestId) return;
     previous.current = undefined;
-    animations.current.forEach((animation) => animation.cancel());
-    animations.current = [];
+    animation.current?.cancel();
     const scroll = reading.current;
     const following = first.follow && !scroll?.querySelector("details[open]");
     if (following && scroll) scroll.scrollTop = scroll.scrollHeight;
-    if (prefersReducedMotion() || window.innerWidth !== first.viewport) return;
-    const form = dock.current?.querySelector("form");
+    if (!following || prefersReducedMotion()) return;
     const message = scene.current?.querySelector<HTMLElement>("[data-current-message]");
-    if (!form || !message) return;
-    const last = form.getBoundingClientRect();
-    const target = message.getBoundingClientRect();
-    const liftY = Math.max(-18, Math.min(18, first.bounds.y - target.y));
-    animations.current = [
-      form.animate([
-        { transform: `translateY(${Math.max(-16, Math.min(16, first.bounds.y - last.y))}px)` },
-        { transform: "none" },
-      ], { duration: studioDialogueMotion.composer, easing: studioDialogueMotion.easing }),
-      ...(following ? [message.animate([
-        { transform: `translateY(${liftY}px)`, opacity: .45 },
-        { transform: "none", opacity: 1 },
-      ], { duration: studioDialogueMotion.message, easing: studioDialogueMotion.easing })] : []),
-    ];
+    animation.current = message?.animate([
+      { transform: "translateY(5px)", opacity: .75 },
+      { transform: "none", opacity: 1 },
+    ], { duration: 160, easing: motionEasing.enter }) ?? null;
   }, [newestId]);
 
   useLayoutEffect(() => {
-    const cancel = () => { previous.current = undefined; animations.current.forEach((animation) => animation.cancel()); };
+    const cancel = () => { previous.current = undefined; animation.current?.cancel(); };
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     window.addEventListener("resize", cancel);
     motion.addEventListener("change", cancel);
@@ -154,7 +139,7 @@ export function FloatingDialogue({ owner, messages, active, compact, introductio
   }, []);
 
   return <div className={styles.scene} ref={scene} data-dialogue-active={active || undefined} data-dialogue-compact={compact || undefined}>
-    {!active && introduction}
+    {!active && introduction && <div className={styles.introduction}>{introduction}</div>}
     {active && !compact && <header className={styles.chapterHeader}>
       <StudioPanelHeading id="creation-title" as="h1" compact eyebrow="Shape design" accent="dialogue.">Shape</StudioPanelHeading>
     </header>}
@@ -175,9 +160,9 @@ export function FloatingDialogue({ owner, messages, active, compact, introductio
           onEdit={onEdit && (() => onEdit(message))} /></li>)}</ol>
       </details>}
       {newest && <DialogueMessage key={newest.id} message={newest} owner={owner} current onEdit={onEdit && (() => onEdit(newest))} />}
-      {guide}
+      {active && guide}
     </div>
-    <div ref={dock} className={styles.dock}>
+    <div className={styles.dock}>
       <DialogueSendContext.Provider value={beforeSend}>{children}</DialogueSendContext.Provider>
     </div>
   </div>;

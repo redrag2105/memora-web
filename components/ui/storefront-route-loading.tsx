@@ -19,6 +19,7 @@ import { ArrowLeft } from "lucide-react";
 import { BlogHeader } from "@/components/blog/blog-header";
 import { SoundwaveStudioLoading } from "@/components/orders/soundwave-studio-layout";
 import { personalizationReturn, ringFolioReturn } from "@/lib/orders/order-return";
+import { isMyJewelryRoute, myJewelryPath } from "@/lib/my-jewelry-location";
 
 type AccountLoadingLayout = "conversation" | "form";
 const accountPages = new Map<string, { title: string; layout: AccountLoadingLayout }>([
@@ -126,6 +127,7 @@ export function StorefrontRouteLoading({ pathname, search, accountConsultationEn
       : <AccountWorkspaceLoading consultationEnabled={accountConsultationEnabled} section={profileSection(search?.get("section") ?? undefined)} />;
   }
   if (pathname === "/account/designs") return <MyDesignsLoading />;
+  if (isMyJewelryRoute(pathname)) return <CustomerRouteLoading label={pathname === myJewelryPath ? "My jewelry" : "Ring details"} />;
   const authLoading = authLoadingMessages.get(pathname);
   if (authLoading) {
     return <AuthenticationLoading destination={accountDestination(search?.get("next"))} entry={accountEntry(search?.get("from"))} message={authLoading} />;

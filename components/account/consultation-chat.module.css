@@ -10,6 +10,39 @@
 
 .launcherGroup { --concierge-edge: max(1.5rem, env(safe-area-inset-right)); display: flex; align-items: center; gap: .625rem; }
 .launcherGroup[hidden] { display: none; }
+@media (min-width: 1000px) {
+  :global(body):has(main[data-studio-theme] > [data-studio-scene="workbench"]) .launcherGroup[data-context="studio"] {
+    inset-inline-end: calc(43% + var(--concierge-edge));
+  }
+}
+@media (690px <= width < 1000px) {
+  :global(body):has(main[data-studio-theme] > [data-studio-scene="workbench"]) .launcherGroup[data-context="studio"] {
+    position: absolute;
+    inset-block: 7.75rem auto;
+    inset-inline: max(1rem, env(safe-area-inset-left)) auto;
+  }
+  :global(body):has(main[data-studio-theme] > [data-studio-scene="workbench"]) .launcherGroup[data-context="studio"] .launcher {
+    order: -1;
+    inline-size: 3rem;
+  }
+}
+@media (max-width: 689px) {
+  :global(body):has([data-studio-theme] [data-design-titled]) .launcherGroup[data-context="studio"] {
+    position: absolute;
+    inset-block: 3.1rem auto;
+    inset-inline: max(1rem, env(safe-area-inset-left)) auto;
+  }
+  :global(body):has([data-studio-theme] [data-design-titled]) .launcherGroup[data-context="studio"] .launcher {
+    order: -1;
+    inline-size: 2.75rem;
+  }
+  :global(body):has([data-studio-theme] [data-design-titled]) .launcherGroup[data-context="studio"] .greeting {
+    position: absolute;
+    inset-block-start: calc(100% + .4rem);
+    inset-inline-start: 0;
+    width: max-content;
+  }
+}
 .launcher, .greeting, .concierge {
   border: 1px solid color-mix(in srgb, var(--color-ring-accent) 40%, transparent);
   background: var(--color-ring-background);

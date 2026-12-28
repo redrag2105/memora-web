@@ -14,7 +14,7 @@
   background: transparent;
   transition: none;
 }
-.layer[data-studio-fitting][data-shown="true"] { animation: fitting-reveal var(--motion-normal) var(--motion-enter) both; }
+.layer[data-studio-fitting][data-shown="true"] { animation: fitting-reveal 160ms var(--motion-enter) both; }
 .photoRoom { position: absolute; z-index: 0; inset: 0; container-type: size; overflow: hidden; }
 .photoScene { position: absolute; inset: 0; opacity: 0; transition: opacity 240ms var(--pdp-ease); }
 .photoScene[data-outgoing="true"] { z-index: 1; opacity: 1; }
@@ -157,10 +157,12 @@
 .layer[data-studio-fitting] .photoScene[data-photo-view="female"] {
   --subject-width: .977;
   --subject-center: 48.8%;
+  --fit-gutter: clamp(.75rem, 4cqh, 1.5rem);
 }
 .layer[data-studio-fitting] .photoScene[data-photo-view="male"] {
   --subject-width: .993;
   --subject-center: 49.6%;
+  --fit-gutter: clamp(.75rem, 4cqh, 1.5rem);
 }
 .layer[data-studio-fitting] .photoScene .plate {
   top: 50%;

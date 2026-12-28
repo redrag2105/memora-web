@@ -233,5 +233,7 @@ export function OnHandStage({ name, calibration, mode, source, fullscreen, onFul
     </div>, studioToolbar)}
     {mode && studioStatus && requestedPhase === "failed" && createPortal(
       <p className={styles.studioFitNote} role="status">{failure}<button type="button" onClick={retry}>Retry</button></p>, studioStatus)}
+    {shown && studioStatus && requestedPhase === "ready" && fitNote && createPortal(
+      <p className={styles.studioFitNote}>{fitNote}</p>, studioStatus)}
   </>;
 }

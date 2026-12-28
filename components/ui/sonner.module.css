@@ -84,8 +84,48 @@
   outline-offset: -2px;
 }
 
+:global(body:has(main[data-studio-theme])) .studio {
+  --studio-toast-surface: var(--memora-navy);
+  --studio-toast-text: var(--memora-ivory);
+  --studio-toast-accent: var(--luminous-solid-gold);
+}
+:global(body:has(main[data-studio-theme="dark"])) .studio {
+  --studio-toast-surface: var(--memora-ivory);
+  --studio-toast-text: var(--memora-navy);
+  --studio-toast-accent: var(--memora-navy);
+}
+:global(body:has(main[data-studio-theme])) .studio :global([data-sonner-toast][data-styled="true"]) {
+  background: var(--studio-toast-surface);
+  color: var(--studio-toast-text);
+  border-color: var(--studio-toast-accent);
+}
+:global(body:has(main[data-studio-theme])) .studio :global([data-icon]) { color: var(--studio-toast-accent); }
+:global(body:has(main[data-studio-theme])) .studio :global([data-title]) { font-size: 1rem; line-height: 1.35; }
+:global(body:has(main[data-studio-theme])) .studio :global([data-description]) {
+  color: var(--studio-toast-text);
+  line-height: 1.45;
+}
+:global(body:has(main[data-studio-theme])) .studio :global([data-sonner-toast][data-styled="true"] [data-close-button]) {
+  color: var(--studio-toast-text);
+}
+:global(body:has(main[data-studio-theme])) .studio :global([data-sonner-toast][data-styled="true"] [data-button]) {
+  color: var(--studio-toast-accent);
+  text-align: start;
+}
+:global(body:has(main[data-studio-theme])) .studio :global([data-sonner-toast][data-styled="true"] button:focus-visible) {
+  outline-color: var(--studio-toast-accent);
+}
+@media (min-width: 768px) {
+  :global(body:has(main[data-studio-theme] > [data-studio-progress])) .studio { --toast-header-offset: 7.4rem; }
+}
 @media (max-width: 767px) {
   .toaster[data-sonner-toaster][data-x-position="center"] { inset-inline: 0; margin-inline: auto; transform: none; }
+  :global(body:has(main[data-studio-theme] > [data-studio-scene="workbench"])) .studio[data-sonner-toaster][data-x-position="center"] {
+    --toast-header-offset: 9.3rem;
+    inset-inline: auto max(var(--toast-inset), env(safe-area-inset-right));
+    margin-inline: 0;
+    width: min(22rem, calc(100vw - max(var(--toast-inset), env(safe-area-inset-right)) - max(5.25rem, env(safe-area-inset-left))));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

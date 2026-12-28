@@ -27,6 +27,8 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
 }) {
   const rail = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
+  const guideTitle = useRef<HTMLHeadingElement>(null);
+  const guideTable = useRef<HTMLDivElement>(null);
   const errorId = useId();
   const [draft, setDraft] = useState<string>();
   const [invalid, setInvalid] = useState(false);
@@ -162,13 +164,27 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
     </div>
 
     <div className={styles.fitLinks}>
-      <OperationalDialog atelierMotion size="selection" title="MEMORA size guide"
-        description="Measure the inside diameter of a ring that fits. Use the closest size as a starting point for assessment."
+      <OperationalDialog atelierMotion size="selection" title="MEMORA size guide" contentClassName={styles.sizeGuideDialog}
+        description="Measure the inside diameter of a ring that fits, then find the closest size."
+        titleRef={guideTitle}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          guideTitle.current?.focus({ preventScroll: true });
+          const table = guideTable.current;
+          const row = table?.querySelector("[data-selected]");
+          if (!table || !row) return;
+          const bounds = table.getBoundingClientRect();
+          const selectedBounds = row.getBoundingClientRect();
+          if (selectedBounds.bottom > bounds.bottom) {
+            const headingHeight = table.querySelector("thead")?.getBoundingClientRect().height ?? 0;
+            table.scrollTop += selectedBounds.top - bounds.top - headingHeight;
+          }
+        }}
         trigger={<button type="button" className={styles.quietLink}>Size guide</button>}
         actions={<StorefrontLink href={storefrontLinks.sizing.href} target="_blank" rel="noopener noreferrer" className={styles.sizeGuideLink}>
           View the full instructions <ArrowRight size={16} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span>
         </StorefrontLink>}>
-          <div className={styles.sizeGuideTable} role="region" aria-label="Ring size chart" data-lenis-prevent tabIndex={0}>
+          <div ref={guideTable} className={styles.sizeGuideTable} role="region" aria-label="Ring size chart" data-lenis-prevent tabIndex={0}>
             <table>
               <caption className="sr-only">MEMORA ring sizes and inside measurements</caption>
               <thead><tr><th scope="col">Size</th><th scope="col">Diameter</th><th scope="col">Circumference</th></tr></thead>

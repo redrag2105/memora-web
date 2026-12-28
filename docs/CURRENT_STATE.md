@@ -1,5 +1,13 @@
 # Memora web handoff
 
+## My Jewelry · Phase 01
+
+My Jewelry has a protected account entry, collection route and physical-ring detail route. The current Gateway cannot confirm owned inventory, so signed-in customers see a recoverable unavailable state. See [the Phase 01 handoff](redesign/MY_JEWELRY_PHASE_01.md) for the required read contract and review gate.
+
+## My Designs Concept D
+
+My Designs now includes the actionable draft group and a Design Theatre for loaded previews on the current page. See the [Concept D handoff](mf01/MY_DESIGNS_CONCEPT_D_HANDOFF.md) for scope, evidence and unresolved data associations.
+
 ## Luminous Commerce Final
 
 The follow-up [My Designs interaction refinement](mf01/MY_DESIGNS_INTERACTION_HANDOFF.md) records the approved compact list, shared Orders filter, full-row hover and Studio return checks.
@@ -126,6 +134,8 @@ My Designs now uses an adaptive Private Collection layout with full-width browsi
 Original and Preset share pending-edit resolution and owner-scoped draft recovery. Studio can replace an expired SoundWave layout with a validated sample or remove only that layout and defer audio intake. Custom From Preset Review manages active requests per ring and keeps catalog references separate. My Designs shows the selected Original shape through the protected asset endpoint when available and identifies Preset reference images. Eligible Presets prioritize Add to bag and Custom Review prioritizes Save design while the quotation service is unavailable. Legacy Checkout places the order before the customer reviews the server-confirmed deposit and confirms payment. See the [customer journey handoff](mf01/CUSTOMER_JOURNEY_COMPLETION.md) for verification and integration requirements.
 
 ## Studio · B + A architectural reference
+
+The [Studio Surgical Refinement handoff](mf01/STUDIO_SURGICAL_REFINEMENT.md) records the Original and Preset changes, browser evidence and remaining integration limits.
 
 Original Design uses the original B artwork from `MEMORA_Studio_BA_Reference.html` for entry, guiding, direction ready, private notebook, prompt review, generation and recovery. Original and Preset share the A workbench artwork, horizontal progress, Studio appearance toggle, safe-zone proportions and panel styles. The ten photos are checked-in WebP files behind the shared scene map. The implementation uses the web project’s Tailwind v4 and scoped CSS modules. The reference inspector and scripted fixture controls were excluded.
 

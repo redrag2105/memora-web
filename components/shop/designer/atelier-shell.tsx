@@ -31,8 +31,8 @@ const draftLabels: Partial<Record<StudioDraftState, string>> = {
 export type AtelierHeaderActions = { status?: string; draftState?: StudioDraftState; onSave?: () => void; onNew?: () => void;
   onNewPreset?: () => void; busy?: boolean; saveDisabled?: boolean };
 
-export function AtelierHeader({ back, cart, cartRef, status, draftState, onSave, onNew, onNewPreset, busy, saveDisabled, designTitle }: {
-  back: { href: string; label: string }; cart?: string; cartRef?: Ref<HTMLAnchorElement>; designTitle?: ReactNode;
+export function AtelierHeader({ back, cart, cartRef, status, draftState, onSave, onNew, onNewPreset, busy, saveDisabled, designTitle, loading }: {
+  back: { href: string; label: string }; cart?: string; cartRef?: Ref<HTMLAnchorElement>; designTitle?: ReactNode; loading?: boolean;
 } & AtelierHeaderActions) {
   const statusId = useId();
   const studio = useContext(StudioTheme);
@@ -49,7 +49,7 @@ export function AtelierHeader({ back, cart, cartRef, status, draftState, onSave,
         {!studio && backLink}
         {designTitle}
       </div>
-      <div className={cn(styles.brand, "flex min-w-0 items-center justify-center gap-2 md:gap-4")}>
+      <div data-studio-brand className={cn(styles.brand, "flex min-w-0 items-center justify-center gap-2 md:gap-4")}>
         {studio && backLink}
         <span className="flex min-w-0 items-center gap-1 md:gap-2">
           <Image src="/brand/memora-symbol.webp" alt="" width={44} height={32} unoptimized
@@ -60,10 +60,10 @@ export function AtelierHeader({ back, cart, cartRef, status, draftState, onSave,
         <span className={cn(styles.brandLabel, "shrink-0 border-l border-white/30 pl-2.5 text-sm italic [font-family:var(--luminous-emphasis)] md:pl-4 md:text-lg")}>Studio</span>
       </div>
       <div className="flex min-w-0 items-center justify-end gap-1">
-      <span id={statusId} role="status" title={statusText} className={cn("sr-only text-right text-xs leading-4 text-(--luminous-glacier)",
+      {(onSave || statusText) && <span id={statusId} role="status" title={statusText} className={cn("sr-only text-right text-xs leading-4 text-(--luminous-glacier)",
         (onSave || statusText) && "xl:not-sr-only xl:grid xl:h-8 xl:w-32 xl:shrink-0 xl:items-center xl:overflow-hidden")}>
         <span className="line-clamp-2 wrap-anywhere">{statusText}</span>
-      </span>
+      </span>}
       {onSave && <Button type="button" variant="sculptural-inverse" size="customer" data-atelier-save-draft disabled={busy || saveDisabled}
         aria-label="Save draft" aria-describedby={statusText ? statusId : undefined} pending={draftState === "saving"} pendingLabel={<span className="hidden md:inline">Saving…</span>}
         onClick={onSave} className="min-w-11 border-white/35 px-2.5 disabled:opacity-55">
@@ -72,7 +72,7 @@ export function AtelierHeader({ back, cart, cartRef, status, draftState, onSave,
       {cart && <Link href={cart} ref={cartRef} className={cn(control, "relative justify-self-end")}>
         <ShoppingBagBadge />
       </Link>}
-      <DropdownMenu>
+      {!loading && <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button type="button" data-atelier-design-actions aria-label="Design actions" className={control}><Ellipsis size={19} aria-hidden /></button>
         </DropdownMenuTrigger>
@@ -87,7 +87,7 @@ export function AtelierHeader({ back, cart, cartRef, status, draftState, onSave,
             <Plus size={15} aria-hidden /> Start a separate preset design
           </DropdownMenuItem>}
         </DropdownMenuContent>
-      </DropdownMenu>
+      </DropdownMenu>}
       <StudioThemeToggle />
       </div>
     </div>

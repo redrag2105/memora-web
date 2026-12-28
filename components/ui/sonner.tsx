@@ -52,7 +52,7 @@ export function Toaster() {
   const position = besideStage ? "bottom-left" : desktop ? studio ? "top-center" : "top-right"
     : viewport === "keyboard" || studio || pathname === "/checkout" ? "top-center" : "bottom-center";
 
-  return <Sonner theme="light" className={cn(styles.toaster, besideStage && styles.studioLane)} position={position} closeButton
+  return <Sonner theme="light" className={cn(styles.toaster, designStudio && styles.studio, besideStage && styles.studioLane)} position={position} closeButton
     visibleToasts={2} gap={10} icons={icons} containerAriaLabel="Notifications"
     toastOptions={{ closeButtonAriaLabel: "Dismiss notification" }} />;
 }

@@ -2,6 +2,18 @@ export const designPageSize = 8;
 export const searchableDesignText = (value: string) =>
   value.toLowerCase().replaceAll("đ", "d").normalize("NFD").replace(/\p{M}/gu, "");
 
+export function partitionDesignResults<T extends { id: string }>(matches: readonly T[], needsAttention: (design: T) => boolean) {
+  const attention: T[] = [];
+  const normal: T[] = [];
+  const seen = new Set<string>();
+  for (const design of matches) {
+    if (seen.has(design.id)) continue;
+    seen.add(design.id);
+    (needsAttention(design) ? attention : normal).push(design);
+  }
+  return { attention, normal };
+}
+
 export function designResultsPage<T>(matches: readonly T[], requested = 1) {
   const pageCount = Math.max(1, Math.ceil(matches.length / designPageSize));
   const page = Math.min(Math.max(1, requested), pageCount);

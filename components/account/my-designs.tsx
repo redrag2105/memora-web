@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type Dispatch, type RefObject, type SetStateAction } from "react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, CircleDot, Ellipsis, Folder, Gem, Info, Maximize2, Search, SlidersHorizontal, X } from "lucide-react";
@@ -16,7 +16,7 @@ import { withCurrentAccountSession } from "@/lib/account-client";
 import { accountSignInHref } from "@/lib/account-destination";
 import { canDuplicateDeviceDesign, canManageDeviceDesign, deleteDeviceDesign, designInScope, designOrderHref, deviceDesignPresentation,
   duplicateDeviceDesign, readDeviceDesignLibrary, renameDeviceDesign } from "@/lib/catalog/design-library";
-import { designPageNumbers, designPageSize, designResultsPage, searchableDesignText } from "@/lib/catalog/design-library-results";
+import { designPageNumbers, designPageSize, designResultsPage, partitionDesignResults, searchableDesignText } from "@/lib/catalog/design-library-results";
 import { originalDesignDisplayTitle, originalDesignTitleLimit } from "@/lib/catalog/original-design-draft";
 import { originalMaterialLabel, selectedOriginalEngravings } from "@/lib/catalog/original-shape-session";
 import { originalShapeModelPath } from "@/lib/catalog/shape-generation";
@@ -25,7 +25,8 @@ import { publicRingPackageNames } from "@/lib/catalog/public-catalog";
 import { describeCartDesign, designCatalogUrl, designPreviewKey, type DesignPreviewDescriptor } from "@/lib/catalog/design-thumbnail";
 import { creativeTopics } from "@/lib/catalog/atelier-creative-state";
 import { initialRingId } from "@/lib/catalog/studio-draft";
-import { useCatalogRequest } from "@/components/collection/use-catalog-request";
+import { cachedCatalogRead, useCatalogRequest } from "@/components/collection/use-catalog-request";
+import { DesignTheatre, type TheatreEntry } from "./design-theatre";
 import { studioRingSchema } from "@/lib/catalog/studio-retail";
 import { useCollectionEntry } from "@/components/page-transition-layer";
 import { restorePageScroll } from "@/components/landing/lenis-scroll-bridge";
@@ -50,7 +51,7 @@ const singlePane = "(width < 1160px)";
 const sortOptions = { recent: "Recently updated", oldest: "Oldest updated", name: "Name A–Z" } as const;
 const nameOrder = new Intl.Collator(["vi", "en"], { sensitivity: "base", numeric: true });
 type LibraryView = { owner: string; filter: Filter; scroll: number; search?: string; sort?: keyof typeof sortOptions;
-  type?: "Preset" | "Custom"; status?: Draft["presentation"]["status"]; page?: number; id?: string; detail?: boolean; detailScroll?: number };
+  type?: "Preset" | "Custom"; status?: Draft["presentation"]["status"]; page?: number; id?: string; detail?: boolean; detailScroll?: number; attentionExpanded?: boolean };
 
 function readLibraryView(owner: string, restore: boolean, explicitReturn: boolean): LibraryView {
   const empty = { owner, filter: "All designs", scroll: 0 } as const;
@@ -69,6 +70,7 @@ function readLibraryView(owner: string, restore: boolean, explicitReturn: boolea
       page: Number.isSafeInteger(value?.page) && value.page > 0 ? value.page : 1,
       id: typeof value?.id === "string" ? value.id : undefined,
       detail: value?.detail === true,
+      attentionExpanded: value?.attentionExpanded === true,
       detailScroll: Number.isFinite(value?.detailScroll) ? Math.max(0, value.detailScroll) : undefined,
     };
   } catch {
@@ -114,6 +116,9 @@ const sortChoices = Object.keys(sortOptions).map((key) => [key as keyof typeof s
 const refineStyles = { field: styles.refineField, control: styles.refineControl, menu: styles.refineMenu, item: styles.refineOption };
 const statusTone = (status: Draft["presentation"]["status"]) =>
   status === "Recovered draft" ? "progress" : status === "Review options" ? "warning" : "neutral";
+const needsAttention = (draft: Draft) => draft.presentation.status === "Review options" &&
+  draft.source.lifecycle.currentWork && canManageDeviceDesign(draft.source);
+const attentionLimit = 2;
 const newestFirst = (a: Draft, b: Draft) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id);
 const designOrigin = (draft: Draft) => draft.designType === "Preset" ? "Preset configuration"
   : draft.origin === "From preset" ? "Custom from preset" : "Original design";
@@ -216,8 +221,11 @@ function OwnedDesignLibrary({ owner }: { owner: StudioOwner }) {
   const [filterOpen, setFilterOpen] = useState(false);
   const [composingSearch, setComposingSearch] = useState<string>();
   const [frames, setFrames] = useState<Record<string, DesignThumbnailFrame>>({});
-  const [outgoing, setOutgoing] = useState<{ owner: string; draft: Draft; frame?: DesignThumbnailFrame }>();
-  const list = useRef<HTMLUListElement>(null);
+  const [theatre, setTheatre] = useState<{ designs: readonly { id: string; key: string }[]; owner: string }>();
+  const expandButton = useRef<HTMLButtonElement>(null);
+  const leavingTheatre = useRef(false);
+  const [outgoing, setOutgoing] = useState<{ owner: string; draft: Draft }>();
+  const list = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const filtersRef = useRef<HTMLDivElement>(null);
@@ -243,24 +251,37 @@ function OwnedDesignLibrary({ owner }: { owner: StudioOwner }) {
   const refinementCount = Number(Boolean(statusFilter)) + Number(Boolean(typeFilter)) + Number(Boolean(sort && sort !== "recent"));
   const hasSearch = Boolean(search.trim());
   const constrained = hasSearch || Boolean(statusFilter || typeFilter);
-  const orderedUnavailable = filter === "Ordered designs" && !drafts?.some((draft) => draftInFilter(draft, filter));
+  // Device storage has no authoritative order-to-design association reader.
+  const orderedUnavailable = filter === "Ordered designs";
   const matches = useMemo(() => {
     const words = searchableDesignText(search).trim().split(/\s+/);
     return (drafts ?? []).filter((draft) => {
     const text = searchableDesignText([draft.title, draft.id, draft.origin, draft.designType, statusLabel(draft.presentation.status),
       ...draft.source.lifecycle.orders.map(({ orderId }) => orderId),
-      ...draft.details.filter(({ label }) => ["Material", "Gemstones", "Ring size", "Personalization"].includes(label))
+      ...(search.trim() ? (draft.references ?? []).flatMap(({ design }) =>
+        [catalogVariant(design, cachedCatalogRead(designCatalogUrl(design)))?.materialName ?? ""]) : []),
+      ...draft.details.filter(({ label }) => /^(?:Ring \d+ · )?(?:Reference )?(?:Material|Gemstones|Ring size|Personalization)$/i.test(label))
         .map(({ value }) => value)].join(" "));
       return draftInFilter(draft, filter) && (!typeFilter || draft.designType === typeFilter) &&
         (!statusFilter || draft.presentation.status === statusFilter) && words.every((word) => text.includes(word));
     }).sort((a, b) => sort === "name" ? nameOrder.compare(a.title, b.title) || a.id.localeCompare(b.id)
       : sort === "oldest" ? a.updatedAt - b.updatedAt || a.id.localeCompare(b.id) : newestFirst(a, b));
   }, [drafts, filter, search, sort, statusFilter, typeFilter]);
-  const selectedIndex = view?.detail ? matches.findIndex(({ id }) => id === view.id) : -1;
-  const { pageCount, page, offset, visibleDrafts } = designResultsPage(matches,
-    selectedIndex < 0 ? view?.page : Math.floor(selectedIndex / designPageSize) + 1);
-  const previewDraft = ready && view?.id ? visibleDrafts.find((draft) => draft.id === view.id) : undefined;
+  const grouped = !orderedUnavailable && !constrained;
+  const { attention, normal } = useMemo(() => partitionDesignResults(matches, grouped ? needsAttention : () => false), [matches, grouped]);
+  const selectedNormalIndex = view?.detail ? normal.findIndex(({ id }) => id === view.id) : -1;
+  const { pageCount, page, offset, visibleDrafts } = designResultsPage(normal,
+    selectedNormalIndex < 0 ? view?.page : Math.floor(selectedNormalIndex / designPageSize) + 1);
+  const shownAttention = view?.attentionExpanded ? attention : attention.slice(0, attentionLimit);
+  const visible = [...shownAttention, ...visibleDrafts];
+  const previewDraft = ready && view?.detail ? visible.find((draft) => draft.id === view.id) : undefined;
   const selected = view?.detail ? previewDraft : undefined;
+  const theatreEntries: TheatreEntry[] = (theatre?.owner === accountOwner ? theatre.designs : []).flatMap(({ id, key }) => {
+    const draft = visible.find((entry) => entry.id === id && thumbnailKey(entry) === key);
+    const url = draft && frames[key]?.url;
+    return draft && url ? [{ id, title: draft.title, url }] : [];
+  });
+  const theatreOpen = Boolean(selected && theatreEntries.some(({ id }) => id === selected.id));
   const repeatedTitles = useMemo(() => {
     const counts = new Map<string, number>();
     for (const { title } of drafts ?? []) counts.set(title, (counts.get(title) ?? 0) + 1);
@@ -268,13 +289,19 @@ function OwnedDesignLibrary({ owner }: { owner: StudioOwner }) {
   }, [drafts]);
 
   useEffect(() => {
-    if (!ready || !view?.detail || selectedIndex >= 0) return;
+    if (!ready || !view?.detail || selected) return;
     const frame = requestAnimationFrame(() => {
       setView((current) => current === view ? { ...current, id: undefined, detail: false, detailScroll: undefined } : current);
       setOutgoing(undefined);
     });
     return () => cancelAnimationFrame(frame);
-  }, [ready, selectedIndex, view]);
+  }, [ready, selected, view]);
+
+  useEffect(() => {
+    if (!theatre || theatreOpen) return;
+    const frame = requestAnimationFrame(() => setTheatre((current) => current === theatre ? undefined : current));
+    return () => cancelAnimationFrame(frame);
+  }, [theatre, theatreOpen]);
 
   useEffect(() => {
     if (!deepLink) { openedDeepLink.current = undefined; return; }
@@ -284,10 +311,12 @@ function OwnedDesignLibrary({ owner }: { owner: StudioOwner }) {
     const frame = requestAnimationFrame(() => {
       const sorted = drafts.filter((draft) => draftInFilter(draft, "All designs"))
         .sort(newestFirst);
-      const index = sorted.indexOf(target);
-      if (index < 0) return;
+      if (!sorted.includes(target)) return;
+      const { attention, normal } = partitionDesignResults(sorted, needsAttention);
+      const index = normal.indexOf(target);
       openedDeepLink.current = query;
-      setView({ owner: accountOwner, filter: "All designs", scroll: 0, page: Math.floor(index / designPageSize) + 1, id: target.id, detail: true });
+      setView({ owner: accountOwner, filter: "All designs", scroll: 0, page: index < 0 ? 1 : Math.floor(index / designPageSize) + 1,
+        id: target.id, detail: true, attentionExpanded: attention.indexOf(target) >= attentionLimit });
     });
     return () => cancelAnimationFrame(frame);
   }, [deepLink, drafts, view, query, accountOwner]);
@@ -422,7 +451,7 @@ function OwnedDesignLibrary({ owner }: { owner: StudioOwner }) {
   }
 
   const closeOnEscape = useEffectEvent((event: KeyboardEvent) => {
-    if (event.key !== "Escape" || event.defaultPrevented || deleting || rename ||
+    if (event.key !== "Escape" || event.defaultPrevented || theatreOpen || deleting || rename ||
         document.querySelector('[role="listbox"][data-state="open"], [data-slot="dropdown-menu-content"][data-state="open"]') ||
         (event.target instanceof HTMLElement && event.target.closest('[role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]'))) return;
     if (filterOpen && !(compact && selected)) {
@@ -449,7 +478,8 @@ function OwnedDesignLibrary({ owner }: { owner: StudioOwner }) {
   </div>;
 
   const previewExpanded = Boolean(selected);
-  const fading = outgoing?.owner === owner.key && selected ? outgoing : undefined;
+  const fading = outgoing?.owner === owner.key && selected &&
+    visible.some((draft) => thumbnailKey(draft) === thumbnailKey(outgoing.draft)) ? outgoing : undefined;
   const remember = () => checkpoint();
   const askToDelete = (draft: Draft) => setDeleting(draft);
   function askToRename(draft: Draft) {
@@ -493,21 +523,66 @@ function OwnedDesignLibrary({ owner }: { owner: StudioOwner }) {
     if (!view || selected?.id === id) return;
     if (!selected) listScroll.current = window.scrollY;
     setOutgoing(selected && !window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      ? { owner: view.owner, draft: selected, frame: frames[thumbnailKey(selected)] } : undefined);
+      ? { owner: view.owner, draft: selected } : undefined);
     queuedAction.current = { focus: compact || keyboard ? "detail" : undefined, scroll: "detail" };
     setView({ ...view, id, detail: true });
   }
   function changeResults(changes: Partial<LibraryView>, focus = false) {
     if (!view) return;
+    setTheatre(undefined);
     setOutgoing(undefined);
-    setView({ ...view, scroll: window.scrollY, page: 1, ...changes,
-      ...(changes.page !== undefined && { id: undefined, detail: false, detailScroll: undefined }) });
+    setView({ ...view, scroll: window.scrollY, page: 1, ...changes, id: undefined, detail: false, detailScroll: undefined });
     if (focus) requestAnimationFrame(() => resultsRef.current?.focus());
   }
   function clearSearch() {
     setComposingSearch(undefined);
     changeResults({ search: "" });
     searchInput.current?.focus({ preventScroll: true });
+  }
+  function openTheatre() {
+    if (!selected || !frames[thumbnailKey(selected)]?.url) return;
+    leavingTheatre.current = false;
+    setTheatre({ owner: accountOwner, designs: visible.map((draft) => ({ id: draft.id, key: thumbnailKey(draft) }))
+      .filter(({ key }) => frames[key]?.url) });
+  }
+  function theatreAction() {
+    checkpoint();
+    leavingTheatre.current = true;
+    setTheatre(undefined);
+  }
+  function renderRow(draft: Draft, attentionEntry = false) {
+    const active = selected?.id === draft.id;
+    const frameKey = thumbnailKey(draft);
+    const identifyingDetails = (repeatedTitles.get(draft.title) ?? 0) > 1 ? designConfiguration(draft).join(" · ") : "";
+    return <li key={draft.id} className={styles.row} data-attention={attentionEntry || undefined} data-selected={active || undefined}>
+      <button data-draft-select={draft.id} type="button" aria-expanded={active} aria-controls={active ? "design-preview" : undefined}
+        aria-label={`Preview ${draft.title}${identifyingDetails ? `, ${identifyingDetails}` : ""}`} className={cn(customerUi.focus, styles.rowOpen)}
+        onClick={(event) => openPreview(draft.id, event.detail === 0)}>
+        <LibraryThumbnail key={frameKey} draft={draft} priority={active} setFrames={setFrames} />
+        <span className={styles.rowCopy}>
+          {attentionEntry && <span className={styles.attentionStatus}>{statusLabel(draft.presentation.status)}</span>}
+          <span className={styles.rowIdentity}>
+            <span className={styles.rowTitle}>{draft.title}</span>
+            {!attentionEntry && <span className={styles.origin}>{designOrigin(draft)}
+              {(!draft.preview && !draft.privateShape || frames[frameKey]?.pending === false && !frames[frameKey]?.url)
+                ? " · Preview unavailable" : draft.referencePreview ? " · Catalog reference" : ""}
+              {identifyingDetails && ` · ${identifyingDetails}`}
+            </span>}
+            {draft.source.lifecycle.currentWork && draft.source.lifecycle.orders.length > 0 &&
+              <span className={styles.origin}>Earlier version ordered</span>}
+          </span>
+          <span className={styles.statusLine}>
+            {!attentionEntry && <span data-tone={statusTone(draft.presentation.status)}>{statusLabel(draft.presentation.status)}</span>}
+            <time dateTime={new Date(draft.updatedAt).toISOString()}>Updated {date.format(draft.updatedAt)}</time>
+          </span>
+        </span>
+        <ChevronRight className={styles.rowChevron} size={14} aria-hidden />
+      </button>
+      <Button asChild variant="customer-tertiary" size="customer-sm" className={cn(styles.resume, touchTarget, "w-fit")}>
+        <StorefrontLink href={draft.href} onNavigate={remember}>{draft.presentation.action} <span className={styles.actionArrow}><ArrowUpRight aria-hidden /></span></StorefrontLink>
+      </Button>
+      {draftMenu(draft, styles.rowMenu, active ? undefined : () => openPreview(draft.id))}
+    </li>;
   }
   return <>
     {feedback && <p role={feedback.error ? "alert" : "status"} className={cn("mb-3 text-sm", feedback.error && "text-customer-error")}>
@@ -556,7 +631,7 @@ function OwnedDesignLibrary({ owner }: { owner: StudioOwner }) {
       </div>
       {deepLink && !drafts.some(({ id }) => id === deepLink) && <p role="status" className="pb-3">This design is unavailable. You can still browse your designs below.</p>}
     </div>
-    {!visibleDrafts.length ? <div className={styles.empty}>
+    {!visible.length ? <div className={styles.empty}>
       {orderedUnavailable ? <Info aria-hidden /> : <Folder aria-hidden />}
       <h2>{orderedUnavailable ? "Ordered design links unavailable" : constrained ? "No matching designs"
         : filter === "In progress" ? "No designs in progress" : "Your collection starts here"}</h2>
@@ -578,51 +653,29 @@ function OwnedDesignLibrary({ owner }: { owner: StudioOwner }) {
         : <Button asChild variant="customer-primary" size="customer"><StorefrontLink href="/design">Start a design</StorefrontLink></Button>}
     </div> :
       <div className={styles.workspace} data-my-designs-workspace="" data-open={previewExpanded || undefined}>
-        <div className={styles.list} inert={compact && previewExpanded}>
-        <div className={styles.resultsHeading}>
-          <h2 ref={resultsRef} tabIndex={-1}>{filter === "All designs" ? "Your collection" : filter === "In progress" ? "Designs in progress" : filter}</h2>
-          <p role="status">{matches.length} {matches.length === 1 ? "design" : "designs"}</p>
-        </div>
-        <ul ref={list} aria-label="Design drafts">
-          {visibleDrafts.map((draft) => {
-            const active = selected?.id === draft.id;
-            const frameKey = thumbnailKey(draft);
-            const identifyingDetails = (repeatedTitles.get(draft.title) ?? 0) > 1 ? designConfiguration(draft).join(" · ") : "";
-            return <li key={draft.id} className={styles.row} data-selected={active || undefined}>
-              <button data-draft-select={draft.id} type="button" aria-expanded={active} aria-controls={active ? "design-preview" : undefined}
-                aria-label={`Preview ${draft.title}${identifyingDetails ? `, ${identifyingDetails}` : ""}`} className={cn(customerUi.focus, styles.rowOpen)}
-                onClick={(event) => openPreview(draft.id, event.detail === 0)}>
-                <ConfiguredDesignThumbnail key={frameKey} design={draft.preview} privateShape={draft.privateShape} priority={view.id === draft.id}
-                    className={cn(commerce.thumbnail, styles.thumbnail)} onFrame={(frame) => {
-                    setFrames((previous) => previous[frameKey]?.url === frame.url && previous[frameKey]?.pending === frame.pending
-                      ? previous : { ...previous, [frameKey]: frame });
-                  }} />
-                <span className={styles.rowCopy}>
-                  <span className={styles.rowIdentity}>
-                  <span className={styles.rowTitle}>{draft.title}</span>
-                  <span className={styles.origin}>{designOrigin(draft)}
-                    {(!draft.preview && !draft.privateShape || frames[frameKey]?.pending === false && !frames[frameKey]?.url)
-                      ? " · Preview unavailable" : draft.referencePreview ? " · Catalog reference" : ""}
-                    {identifyingDetails && ` · ${identifyingDetails}`}
-                  </span>
-                  {draft.source.lifecycle.currentWork && draft.source.lifecycle.orders.length > 0 &&
-                    <span className={styles.origin}>Earlier version ordered</span>}
-                  </span>
-                  <span className={styles.statusLine}>
-                    <span data-tone={statusTone(draft.presentation.status)}>{statusLabel(draft.presentation.status)}</span>
-                    <time dateTime={new Date(draft.updatedAt).toISOString()}>Updated {date.format(draft.updatedAt)}</time>
-                  </span>
-                </span>
-                <ChevronRight className={styles.rowChevron} size={14} aria-hidden />
-              </button>
-              <Button asChild variant="customer-tertiary" size="customer-sm" className={cn(styles.resume, touchTarget, "w-fit")}>
-                <StorefrontLink href={draft.href} onNavigate={remember}>{draft.presentation.action} <span className={styles.actionArrow}><ArrowUpRight aria-hidden /></span></StorefrontLink>
-              </Button>
-              {draftMenu(draft, styles.rowMenu, active ? undefined : () => openPreview(draft.id))}
-            </li>;
-          })}
+        <div ref={list} className={styles.list} inert={compact && previewExpanded}>
+        {attention.length > 0 && <section aria-labelledby="attention-heading" className={styles.attentionGroup}>
+          <div className={styles.resultsHeading}>
+            <h2 id="attention-heading" tabIndex={-1} ref={!normal.length ? resultsRef : undefined}>Needs your attention</h2>
+            {attention.length > attentionLimit && <Button type="button" variant="customer-tertiary" size="customer-sm"
+              aria-expanded={!!view.attentionExpanded} aria-controls="attention-list" onClick={() => {
+                if (view.attentionExpanded && selected && attention.indexOf(selected) >= attentionLimit) {
+                  setOutgoing(undefined);
+                  setView({ ...view, attentionExpanded: false, id: undefined, detail: false, detailScroll: undefined });
+                } else setView({ ...view, attentionExpanded: !view.attentionExpanded, scroll: window.scrollY });
+              }}>{view.attentionExpanded ? "Show less" : `View all (${attention.length})`}</Button>}
+          </div>
+          <ul id="attention-list" className={styles.attentionEntries}>{shownAttention.map((draft) => renderRow(draft, true))}</ul>
+        </section>}
+        {normal.length > 0 && <>
+          <div className={styles.resultsHeading}>
+            <h2 ref={resultsRef} tabIndex={-1}>{attention.length ? "Your designs" : filter === "All designs" ? "Your collection" : filter === "In progress" ? "Designs in progress" : filter}</h2>
+            <p role="status">{normal.length} {normal.length === 1 ? "design" : "designs"}</p>
+          </div>
+        <ul aria-label="Design drafts">
+          {visibleDrafts.map((draft) => renderRow(draft))}
           {pageCount > 1 && <li className={cn(styles.pages, "py-4")}>
-            <p>Showing {offset + 1}–{offset + visibleDrafts.length} of {matches.length} designs</p>
+            <p>Showing {offset + 1}–{offset + visibleDrafts.length} of {normal.length} designs</p>
             <Pagination aria-label="Design pages"><PaginationContent>
               <PaginationItem><Button type="button" variant="customer-secondary" size="customer-icon" aria-label="Previous page" disabled={page === 1}
                 onClick={() => changeResults({ page: page - 1 }, true)}><ArrowLeft aria-hidden /></Button></PaginationItem>
@@ -635,7 +688,7 @@ function OwnedDesignLibrary({ owner }: { owner: StudioOwner }) {
                 onClick={() => changeResults({ page: page + 1 }, true)}><ArrowRight aria-hidden /></Button></PaginationItem>
             </PaginationContent></Pagination>
           </li>}
-        </ul>
+        </ul></>}
         </div>
         <div className={styles.rail} inert={!previewExpanded}>
           {previewDraft && <aside ref={panel} className={styles.preview} id="design-preview" aria-labelledby="design-preview-title" data-lenis-prevent>
@@ -648,17 +701,29 @@ function OwnedDesignLibrary({ owner }: { owner: StudioOwner }) {
             <div className="relative">
               <Button type="button" variant="customer-icon" size="customer-icon" className={styles.closePreview}
                 aria-label="Close preview" onClick={closePreview}><X aria-hidden /></Button>
-              <DesignPreview key={previewDraft.id} draft={previewDraft} frame={frames[thumbnailKey(previewDraft)]} heading={heading} remember={remember} />
+              <DesignPreview key={previewDraft.id} draft={previewDraft} frame={frames[thumbnailKey(previewDraft)]} heading={heading}
+                remember={remember} onExpand={openTheatre} expandButton={expandButton} />
               {fading && <div key={fading.draft.id} className={styles.outgoing} aria-hidden="true" inert
                 onAnimationEnd={(event) => {
                   if (event.target === event.currentTarget) setOutgoing((current) => current === fading ? undefined : current);
                 }}>
-                <DesignPreview draft={fading.draft} frame={fading.frame} remember={remember} leaving />
+                <DesignPreview draft={fading.draft} frame={frames[thumbnailKey(fading.draft)]} remember={remember} leaving />
               </div>}
             </div>
           </aside>}
         </div>
       </div>}
+    <DesignTheatre open={theatreOpen} entries={theatreEntries} selectedId={selected?.id}
+      onSelect={(id) => {
+        setOutgoing(undefined);
+        setView({ ...view, page, id, detail: true, scroll: window.scrollY });
+      }} onClose={() => setTheatre(undefined)}
+      restoreFocus={() => {
+        if (leavingTheatre.current) return;
+        (expandButton.current ?? heading.current ?? resultsRef.current ?? filterTrigger.current)?.focus({ preventScroll: true });
+      }}>
+      {selected && <DesignPreview key={selected.id} draft={selected} frame={frames[thumbnailKey(selected)]} remember={theatreAction} theatre />}
+    </DesignTheatre>
     <StandardConfirmation open={Boolean(deleting)} onOpenChange={(open) => { if (!open) setDeleting(undefined); }}
       title="Delete this draft?" description="This removes the saved Studio draft from this device. Your shopping bag and orders stay as they are."
       cancelLabel="Keep draft" confirmLabel="Delete draft" destructive cancelVariant="customer-secondary" confirmVariant="customer-destructive"
@@ -712,14 +777,31 @@ function OwnedDesignLibrary({ owner }: { owner: StudioOwner }) {
 
 const touchTarget = "pointer-coarse:min-h-11 pointer-coarse:min-w-11";
 const thumbnailKey = (draft: Draft) => draft.privateShape?.key ??
-  JSON.stringify([draft.id, draft.preview ? designPreviewKey(draft.preview) : null]);
+  JSON.stringify([draft.source.identity.owner, draft.id, draft.preview ? designPreviewKey(draft.preview) : null]);
+
+function LibraryThumbnail({ draft, priority, setFrames }: {
+  draft: Draft; priority: boolean; setFrames: Dispatch<SetStateAction<Record<string, DesignThumbnailFrame>>>;
+}) {
+  const key = thumbnailKey(draft);
+  useLayoutEffect(() => () => {
+    setFrames((current) => {
+      if (!current[key]) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  }, [key, setFrames]);
+  return <ConfiguredDesignThumbnail design={draft.preview} privateShape={draft.privateShape} priority={priority}
+    className={cn(commerce.thumbnail, styles.thumbnail)} onFrame={(frame) => setFrames((current) =>
+      current[key]?.url === frame.url && current[key]?.pending === frame.pending ? current : { ...current, [key]: frame })} />;
+}
 
 function designConfiguration(draft: Draft) {
   const material = draft.details.find(({ label }) => label === "Material")?.value;
   const size = draft.details.find(({ label }) => label === "Ring size" || label === "Reference ring size")?.value;
   return [
     ...(material && material !== "Open decision" ? [material] : []),
-    ...(size && size !== "Open decision" ? [`Size ${size}`] : []),
+    ...(size && size !== "Open decision" ? [`${draft.referencePreview ? "Reference size" : "Size"} ${size}`] : []),
   ];
 }
 
@@ -743,34 +825,37 @@ function DraftMenu({ title, className, onView, onRename, onCopy, onDelete, disab
   </DropdownMenu>;
 }
 
-function DesignPreview({ draft, frame, heading, remember, leaving = false }: {
+function DesignPreview({ draft, frame, heading, remember, leaving = false, theatre = false, onExpand, expandButton }: {
   draft: Draft; frame?: DesignThumbnailFrame; heading?: RefObject<HTMLHeadingElement | null>; remember: () => void; leaving?: boolean;
+  theatre?: boolean; onExpand?: () => void; expandButton?: RefObject<HTMLButtonElement | null>;
 }) {
   const caption = draft.privateShape ? "Selected shape study" : draft.referencePreview ? "Preset reference" : "Selected configuration";
+  const [failedUrl, setFailedUrl] = useState<string>();
+  const url = frame?.url === failedUrl ? undefined : frame?.url;
   const pending = frame?.pending ?? Boolean(draft.privateShape || draft.preview);
-  const missing = !pending && !frame?.url;
+  const missing = !pending && !url;
   const reference = draft.references?.length === 1 ? draft.references[0] : undefined;
   const configuration = useReferenceConfiguration(reference?.design, !leaving);
   const summary = designConfiguration(draft);
   if (configuration.material && !draft.referencePreview) summary.unshift(configuration.material);
   const orders = draft.source.lifecycle.orders;
-  return <div className={leaving ? undefined : styles.previewContent} data-design-preview-content={leaving ? undefined : ""}>
+  return <div className={leaving ? undefined : styles.previewContent} data-design-preview-content={leaving || theatre ? undefined : ""}>
+    <div className={styles.exhibitStage}>
     <figure className={styles.previewPhoto} data-unavailable={missing || undefined}>
       {missing ? <Gem className={styles.missingIcon} strokeWidth={1.4} aria-hidden /> : <div className={styles.previewImage}>
-        {frame?.url ? <Image src={frame.url} alt={caption} fill unoptimized sizes="(max-width: 1159px) 75vw, 40vw" className="object-contain" />
+        {url ? <Image src={url} alt={caption} fill unoptimized sizes="(max-width: 1159px) 75vw, 40vw" className="object-contain"
+          onError={() => setFailedUrl(url)} />
           : <Skeleton className="size-3/4 rounded-(--radius-action)" />}
       </div>}
-      {(!frame?.url || draft.referencePreview) && <figcaption>{frame?.url
+      {(!url || draft.referencePreview) && <figcaption>{url
         ? "Catalog reference · not an approved custom render" : pending ? "Loading preview…" : "Preview unavailable"}</figcaption>}
-      {!leaving && frame?.url && <OperationalDialog title={draft.title} description={caption}
-        trigger={<Button type="button" variant="customer-icon" size="customer-icon" className={styles.expandPreview} aria-label="Expand ring preview"><Maximize2 aria-hidden /></Button>}>
-        <div className={styles.expandedImage}>
-          <Image src={frame.url} alt={caption} fill unoptimized sizes="480px" className="object-contain" />
-        </div>
-      </OperationalDialog>}
+      {onExpand && url && <Button ref={expandButton} type="button" variant="customer-secondary" size="customer"
+        className={styles.expandPreview} aria-haspopup="dialog" onClick={onExpand}>
+        Expand view <Maximize2 aria-hidden />
+      </Button>}
     </figure>
     <section className={styles.previewInfo}>
-      <h2 ref={heading} id={leaving ? undefined : "design-preview-title"} tabIndex={leaving ? undefined : -1} className={styles.previewTitle}
+      <h2 ref={heading} id={leaving || theatre ? undefined : "design-preview-title"} tabIndex={leaving ? undefined : -1} className={styles.previewTitle}
         data-length={draft.title.length > 34 ? "long" : draft.title.length > 22 ? "medium" : draft.title.length <= 3 ? "shortest" : undefined}>
         {draft.title}
       </h2>
@@ -787,6 +872,7 @@ function DesignPreview({ draft, frame, heading, remember, leaving = false }: {
         </Button>}
       </div>
     </section>
+    </div>
     {!leaving && <details className={styles.previewDetails}>
       <summary className={cn(customerUi.disclosure, customerUi.focus)}>Design details <ChevronDown aria-hidden className="size-4" /></summary>
       <dl className={styles.detailsValues}>
@@ -817,8 +903,19 @@ function useReferenceConfiguration(design?: DesignPreviewDescriptor, enabled = t
   const request = useCatalogRequest(design && enabled ? designCatalogUrl(design) : undefined);
   const result = studioRingSchema.safeParse(request.data).data;
   const catalog = result?.templateId === design?.templateId ? result : undefined;
-  const material = catalog?.variants.find(({ id }) => id === design?.variantId)?.materialName;
+  const material = design && matchingVariant(design, catalog)?.materialName;
   return { catalog, material, loading: request.loading };
+}
+
+function catalogVariant(design: DesignPreviewDescriptor, data: unknown) {
+  if (data === undefined) return;
+  const catalog = studioRingSchema.safeParse(data).data;
+  return matchingVariant(design, catalog);
+}
+
+function matchingVariant(design: DesignPreviewDescriptor, catalog: ReturnType<typeof studioRingSchema.parse> | undefined) {
+  if (!catalog || catalog.templateId !== design.templateId) return;
+  return catalog.variants.find(({ id }) => id === design.variantId);
 }
 
 function CatalogReferenceDetails({ label, design, reference }: { label: string; design: DesignPreviewDescriptor; reference?: boolean }) {

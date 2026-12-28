@@ -611,7 +611,7 @@ function OriginalDraft({ id, account, generationMode, fromDesigns }: { id: strin
   const activeQuestion = phase === "GUIDING" || needsRefinementQuestion ? shapeDialogueQuestion(guide) : undefined;
   const dialogueActive = Boolean(creative.messages.length || draft.exploratory || phase === "REFINING");
   const floating = canCompose && !manual && !showWorkbench;
-  const initialLead = "Describe the shape of your ring. Together, we’ll refine its form.";
+  const initialLead = "Describe your ring’s shape. Choose metal, stones and engraving later.";
   const firstIdea = creative.messages.find(({ text }) => Boolean(text));
   function editIdea(message: { id: string; text: string }) {
     setBriefOpen(false);
@@ -675,7 +675,7 @@ function OriginalDraft({ id, account, generationMode, fromDesigns }: { id: strin
           label: manual ? "Save brief" : phase === "REFINING" ? "Send refinement" : "Send",
           placeholder: activeQuestion ? "Share your thoughts…" : phase === "REFINING" ? "Add curves, alter the outline…"
             : manual ? "Describe your idea…" : "I imagine a ring inspired by…",
-          secondary: <div className={styles.quietActions}>
+          secondary: <div className={styles.quietActions} data-atelier-idea-actions={inDialogue && floating || undefined}>
             {!dialogueActive && !manual && <Button type="button" variant="customer-secondary" size="customer" onClick={() => reviewIdea(creative, true, false)}>Guide me</Button>}
             {!dialogueActive && (phase === "ENTRY" || phase === "GUIDING") && <button type="button" className={styles.quietLink} onClick={openManual}>Save an idea instead</button>}
             {manual && <button type="button" className={styles.quietLink} onClick={backToGuide}>← Back to shape guide</button>}
@@ -740,7 +740,7 @@ function OriginalDraft({ id, account, generationMode, fromDesigns }: { id: strin
             <p className={styles.note}>{reconstructingReferences
               ? "You’ll choose material, gemstones, size and engraving in the configuration steps."
               : "Your 3D model will show the ring’s shape. You’ll choose material, gemstones, size and engraving in the configuration steps."}</p>
-            <details className={styles.preferences}><summary>Saved for configuration</summary>
+            <details className={styles.preferences}><summary>Customize later</summary>
               <dl className={styles.briefFields}>{savedPreferences.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
             </details>
           </>}
@@ -874,13 +874,13 @@ function OriginalDraft({ id, account, generationMode, fromDesigns }: { id: strin
       onSelect={selectJourneyStep} disabled={(step) => !visibleWorkbench || Boolean(pendingOnStage) || (!selected && step !== "shape")} />}>
     <StudioScene scene={scene}>
       {visibleWorkbench ? <h1 id="creation-title" className="sr-only" tabIndex={-1}>{heading}</h1>
-        : floating && dialogueActive ? <>{error && <p role="alert" className={styles.errorText}>{error}</p>}{dialogue}</>
+        : floating ? <>{error && <p role="alert" data-studio-feedback="error" className="mx-[var(--studio-gutter)] mt-3 w-fit">{error}</p>}{dialogue}</>
         : <IdeationLayout>
           {!floating && phase !== "PROMPT_REVIEW" &&
             <StudioPanelHeading id="creation-title" eyebrow="Shape design">{heading}</StudioPanelHeading>}
-          {error && <p role="alert" className={styles.errorText}>{error}</p>}
+          {error && <p role="alert" data-studio-feedback="error">{error}</p>}
           {lead && <p data-atelier-subtitle>{lead}</p>}
-          {dialogue}{promptPanel}{generationPanel}{recovery}{manual && renderComposer()}
+          {promptPanel}{generationPanel}{recovery}{manual && renderComposer()}
           {phase === "MANUAL_SAVED" && <div className={styles.actions}>
             <Button type="button" variant="sculptural-studio" size="customer" onClick={openManual}>Open brief</Button>
             <button type="button" className={styles.quietLink} onClick={viewDesigns}>View My Designs</button>

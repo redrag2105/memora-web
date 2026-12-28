@@ -1080,7 +1080,7 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
         ring: active.id, revision: workspace.editing?.revision }} />} editing={atelier.active}>
       {!edit && chapter === "shape" && !editingShape && !waitingForDraft && <AtelierPanel title="Refine the silhouette." headingId="atelier-creative-title" editorial eyebrow="Shape design">
         <LockedPresetReference name={activeReview.name} photos={photos ?? []} />
-        <p className="my-4 text-sm text-shop-muted">The original shape is selected. Shape generation is currently unavailable for this preset, but you can save a refinement direction for review.</p>
+        <p className="my-4 text-sm text-shop-muted">Keep the original shape or write a shape refinement for your jeweler. This preset has no live shape generation.</p>
         {canRefine ? <Button type="button" variant="customer-secondary" size="customer" onClick={openShapeDialogue}>
           Write a refinement request
         </Button> : <Button type="button" variant="customer-secondary" size="customer" onClick={() => signInToStudio("customize")}>
