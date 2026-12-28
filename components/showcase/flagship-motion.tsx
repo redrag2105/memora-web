@@ -36,18 +36,18 @@ export function FlagshipMotion() {
     const scene = marker.current?.closest<HTMLElement>("[data-curtain-scene]");
     const hero = scene?.querySelector<HTMLElement>("[data-flagship-hero]");
     const stage = hero?.querySelector<HTMLElement>("[data-hero-stage]");
+    const frame = hero?.querySelector<HTMLElement>("[data-curtain-frame]");
     const incoming = scene?.querySelector<HTMLElement>("[data-curtain-incoming]");
     const anchor = scene?.querySelector<HTMLElement>("#capabilities");
     const path = scene?.querySelector<SVGPathElement>("[data-curtain-path]");
     const fabric = scene?.querySelector<SVGSVGElement>("[data-curtain-fabric]");
     const shadow = fabric?.querySelector("[data-silk-shadow]");
     const silk = fabric?.querySelector("[data-silk-material]");
-    const light = fabric?.querySelector("[data-silk-light]");
     const hem = fabric?.querySelector("[data-silk-hem]");
     const glint = fabric?.querySelector("[data-silk-glint]");
     const copy = hero?.querySelector<HTMLElement>("[data-curtain-outgoing-copy]");
     const controls = Array.from(hero?.querySelectorAll<HTMLElement>("a[href]") ?? []);
-    if (!scene || !hero || !stage || !incoming || !anchor || !path || !fabric || !shadow || !silk || !light || !hem || !glint || !copy) return;
+    if (!scene || !hero || !stage || !frame || !incoming || !anchor || !path || !fabric || !shadow || !silk || !hem || !glint || !copy) return;
     const initialHash = location.hash;
     const target = initialHash && initialHash !== "#top" ? document.getElementById(initialHash.slice(1)) : null;
     let anchorFrame = 0;
@@ -84,8 +84,8 @@ export function FlagshipMotion() {
         hero.inert = false;
         incoming.inert = false;
         controls.forEach((link) => { link.inert = false; });
-        hero.style.removeProperty("--curtain-shift");
-        hero.style.removeProperty("--curtain-photo-shift");
+        frame.style.removeProperty("translate");
+        stage.style.removeProperty("translate");
         copy.style.removeProperty("opacity");
         hero.removeAttribute("data-curtain-removed");
         scene.removeAttribute("data-curtain-active");
@@ -139,12 +139,11 @@ export function FlagshipMotion() {
         const photoLimit = Math.max(0, stageHeight - fold.backingEdge * height);
         const blend = Math.max(0, 12 - Math.abs(photoTravel - photoLimit));
         const photoShift = Math.max(0, Math.min(photoTravel, photoLimit) - blend * blend / 48);
-        hero.style.setProperty("--curtain-shift", -shift + "px");
-        hero.style.setProperty("--curtain-photo-shift", -photoShift + "px");
+        frame.style.translate = `0 ${-shift}px`;
+        stage.style.translate = `0 ${-photoShift}px`;
         path.setAttribute("d", fold.clip);
         shadow.setAttribute("d", fold.shadow);
         silk.setAttribute("d", fold.cloth);
-        light.setAttribute("d", fold.cloth);
         hem.setAttribute("d", fold.hem);
         glint.setAttribute("d", fold.glint);
         fabric.style.opacity = String(unit(progress / .075) * unit((1 - progress) / .12));
@@ -158,9 +157,13 @@ export function FlagshipMotion() {
         }
         const covered = progress < .001;
         const revealed = progress >= .997;
-        scene.toggleAttribute("data-curtain-covered", covered);
-        scene.dataset.curtainState = covered ? "covered" : revealed ? "revealed" : "revealing";
-        scene.style.setProperty("--curtain-progress", progress.toFixed(4));
+        const state = covered ? "covered" : revealed ? "revealed" : "revealing";
+        if (scene.dataset.curtainState !== state) {
+          scene.toggleAttribute("data-curtain-covered", covered);
+          scene.dataset.curtainState = state;
+        }
+        const position = progress.toFixed(4);
+        if (scene.style.getPropertyValue("--curtain-progress") !== position) scene.style.setProperty("--curtain-progress", position);
         setInert(incoming, !revealed);
         setInert(hero, revealed);
         hero.toggleAttribute("data-curtain-removed", revealed);

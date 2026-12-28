@@ -1,6 +1,7 @@
 "use client";
 
 import { buttonVariants } from "@/components/ui/button";
+import { CustomerState } from "@/components/ui/customer-feedback";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AccountConsultation } from "@/components/account/account-consultation";
@@ -130,11 +131,12 @@ export function ConsultationWorkspace({ view, accountEnabled, guestEnabled, onVi
           })}
         </nav>
       )}
-      {audience === "unavailable" && (automatic
-        ? <div className="px-4 py-3 text-sm" role="alert">We couldn’t check your session.{" "}
-          <button type="button" className="min-h-11 underline" onClick={resolveAgain}>Try again</button>
-        </div>
-        : <p className="mx-4 mt-4 text-sm" role="alert">We couldn’t check your account. Choose how to continue.</p>)}
+      {audience === "unavailable" && <div className="px-4 py-3">
+        <CustomerState appearance={automatic ? "compact" : "story"} title="Session unavailable"
+          description={automatic ? "We couldn’t check your session. Please try again." : "We couldn’t check your account. Choose how to continue above."} error>
+          {automatic && <button type="button" onClick={resolveAgain}>Try again</button>}
+        </CustomerState>
+      </div>}
       {opened.map((mode) => {
         const active = audience === mode && ready.includes(mode);
         return (

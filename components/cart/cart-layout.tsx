@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode, type Ref } from "react";
+import { useId, type ReactNode, type Ref } from "react";
 import { useSearchParams } from "next/navigation";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
-import { ArrowLeft, ArrowRight, ChevronDown, ShoppingBag } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CustomerPageHeading } from "@/components/ui/customer-page";
 import { CustomerState } from "@/components/ui/customer-feedback";
 import { FolioBill, FolioPaper } from "@/components/ui/folio";
 import { FolioBillDialog } from "@/components/ui/folio-dialogs";
 import { PriceAmount } from "@/components/ui/price-amount";
+import { useLunarCampaign } from "@/components/ui/lunar-campaign";
+import { checkoutPreviewPricing } from "@/lib/catalog/checkout-preview-pricing";
 import type { FolioDocument } from "@/lib/ui/folio-document";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cartCheckoutHref, studioReturnDestination } from "@/lib/catalog/studio-retail";
@@ -17,8 +18,7 @@ import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { CartCardSkeleton } from "./cart-item-card";
 import { useCheckoutMotion } from "./use-checkout-motion";
-import { checkoutBillItems } from "./checkout-summary";
-import { ConfiguredDesignThumbnail } from "./configured-design-thumbnail";
+import { CheckoutRingThumbnail, checkoutBillItems } from "./checkout-summary";
 import type { CartBillItem } from "./cart-bill-items";
 import styles from "./cart.module.css";
 
@@ -37,19 +37,12 @@ export function CartLayout({ count, notice, toolbar, items, busy, loading, summa
       <div className={styles.container}>
         <header ref={motion} className={styles.header}>
           <div className="min-w-0">
-            <nav aria-label="Breadcrumb" className="mb-3 flex items-center gap-2 text-sm text-customer-muted">
-              <Link href="/collection" className="hover:underline">Collection</Link>
-              <span aria-hidden>/</span>
-              <span aria-current="page">Shopping Bag</span>
-            </nav>
+            <p className="mb-2 text-xs text-customer-muted"><Link href="/collection" className="hover:underline">Collection</Link> / Shopping bag</p>
             <CustomerPageHeading className={styles.title} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>Your shopping bag</CustomerPageHeading>
-            {count !== undefined && <p className="mt-2 text-sm text-customer-muted">{count} {count === 1 ? "ring" : "rings"} in your bag</p>}
+            {count !== undefined && count > 0 && <p className="mt-2 text-sm text-customer-muted">{count} {count === 1 ? "ring" : "rings"} in your bag</p>}
             {loading && <Skeleton className="mt-2 h-5 w-24" />}
           </div>
-          <Link href={studio ?? "/collection"} className={cn(cartAction, styles.headerLink)}>
-            {studio && <ArrowLeft aria-hidden />}{studio ? "Continue designing" : "Continue shopping"}
-            {!studio && <ArrowRight aria-hidden />}
-          </Link>
+          {(studio || count !== 0) && <Link href={studio ?? "/collection"} className={cartAction}>{studio ? "Continue designing" : "Continue shopping"}</Link>}
         </header>
         <div className={styles.workspace}>
           <div className={styles.layout} data-summary={summary ? "" : undefined}>
@@ -58,39 +51,14 @@ export function CartLayout({ count, notice, toolbar, items, busy, loading, summa
               {toolbar}
               <div className="min-w-0 [&>[role=alert]]:mt-3 [&>[role=status]]:mt-3">{items}</div>
             </section>
-            {summary && <CartSidebar loading={loading}>{summary}</CartSidebar>}
+            {summary && <aside aria-label="Cart summary and tools" className={styles.sidebar}>
+              {summary}
+            </aside>}
           </div>
         </div>
       </div>
     </main>
   );
-}
-
-function CartSidebar({ children, loading }: { children: ReactNode; loading?: boolean }) {
-  const ref = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const sidebar = ref.current;
-    if (!sidebar) return;
-    const measure = () => {
-      const inset = parseFloat(getComputedStyle(sidebar).top) || 0;
-      sidebar.toggleAttribute("data-fits", sidebar.offsetHeight + inset + 16 <= window.innerHeight);
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(sidebar);
-    window.addEventListener("resize", measure);
-    measure();
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, []);
-  return <aside ref={ref} aria-label="Cart summary and tools" className={styles.sidebar}>
-    {children}
-    {!loading && <div className={styles.designsLink}>
-      <div><h2>My Designs</h2><p>Find drafts you saved on this device.</p></div>
-      <Link href="/account/designs?resume=1" className={cartAction}>View My Designs <ArrowRight aria-hidden /></Link>
-    </div>}
-  </aside>;
 }
 
 export function CartSkeleton({ guest = false, studioReturn }: { guest?: boolean; studioReturn?: string | null } = {}) {
@@ -111,46 +79,44 @@ export function CartSkeleton({ guest = false, studioReturn }: { guest?: boolean;
         <h2 className="font-serif text-[2rem] leading-tight">Order summary</h2>
         <Skeleton className="h-4 w-28" />
         <div className="mt-1 flex items-center justify-between gap-4 border-t border-customer-border/25 pt-3">
-          <Skeleton className="h-4 w-36" />
+          <span className="text-sm">Estimated total</span>
+          <Skeleton className="h-6 w-20" />
         </div>
         <Skeleton className="mt-2 h-7 w-36 max-w-full" />
-        <Skeleton className="h-12 w-full rounded-lg max-[959px]:hidden" />
+        <Skeleton className="h-14 w-full rounded-lg" />
         <Skeleton className="h-3 w-2/3" />
       </FolioPaper>
-      <div aria-hidden className="flex min-h-12 items-center border-t border-customer-border/30 px-2"><Skeleton className="h-4 w-32" /></div>
+      <div className="flex min-h-12 items-center gap-2 border-y border-customer-border/30 px-2 text-sm font-semibold">Add a saved design</div>
     </>} />
   </>;
 }
 
 export function EmptyCart() {
-  return <div className="mx-auto max-w-lg px-4 py-10 text-center sm:py-14">
-    <ShoppingBag size={29} strokeWidth={1.3} aria-hidden className="mx-auto text-customer-warning" />
-    <h2 className="mt-4 font-serif text-4xl">Your bag is empty.</h2>
-    <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-      <Button asChild variant="customer-primary" size="customer"><Link href="/collection">Explore collection</Link></Button>
-      <Button asChild variant="customer-secondary" size="customer"><Link href="/account/designs">My Designs</Link></Button>
-    </div>
-  </div>;
+  return <CustomerState appearance="story" title="Your bag is empty"
+    description="Explore the collection and choose a ring to make your own.">
+    <Link href="/collection">Explore collection</Link>
+  </CustomerState>;
 }
 
 export function CartError({ message, children }: { message?: string; children: ReactNode }) {
-  return <div className="mx-auto max-w-lg py-5 text-center [&_div]:justify-center">
-    <CustomerState title="We couldn't load your cart." description={message ?? "Please try again to retrieve your saved rings."} error>
-      {children}
-    </CustomerState>
-  </div>;
+  return <CustomerState appearance="story" title="Bag unavailable"
+    description={message ?? "We couldn’t load your saved rings. Please try again."} error>
+    {children}
+  </CustomerState>;
 }
 
-export function CartSummary({ selected, items, total, disabled, checking, retryPrices, blocker, bagCount }: {
-  selected: string[]; items: readonly CartBillItem[]; total: number | null; disabled: boolean; checking: boolean;
-  retryPrices?: () => void; blocker?: string; bagCount?: number;
+export function CartSummary({ selected, items, total, preview, disabled, checking, savedEstimate, blocker, bagCount }: {
+  selected: string[]; items: readonly CartBillItem[]; total: number | null; preview: boolean; disabled: boolean; checking: boolean;
+  savedEstimate: boolean; blocker?: string; bagCount?: number;
 }) {
+  const lunar = useLunarCampaign();
   const hintId = useId();
   const dockHintId = useId();
   const helper = !selected.length ? "Select a ring to continue." : blocker ??
-    (checking ? "Checking the latest prices."
-      : disabled ? "Checkout will be available when your cart is ready."
-      : "Delivery and final prices are confirmed at checkout.");
+    (checking ? "Checking the latest prices. The bill shows your last known estimates."
+      : disabled ? "Checkout will be available when your cart is ready." : savedEstimate
+        ? "The bill shows your last known estimates. We’ll check the latest prices at checkout."
+        : "Delivery and final prices are confirmed at checkout.");
   const destination = selected.length > 0 && !blocker && !disabled && !checking ? cartCheckoutHref(selected) : undefined;
   const action = { count: selected.length, href: destination === "/cart" ? undefined : destination, hintId,
     rememberSelection() {
@@ -160,31 +126,28 @@ export function CartSummary({ selected, items, total, disabled, checking, retryP
       window.history.replaceState(window.history.state, "", current);
     },
   };
-  const document: FolioDocument = { kind: "cart-estimate", merchandise: checking ? null : total, noSelection: selected.length === 0, checking };
-  const previews = new Map(items.map((item) => [item.draftId, item.preview]));
+  const pricing = preview && total !== null && items.length === selected.length
+    ? checkoutPreviewPricing(items.flatMap(({ estimatedPrice }) => estimatedPrice === null ? []
+      : [{ amount: estimatedPrice, campaignEligible: true }]), lunar, { state: "pending" })
+    : undefined;
+  const document: FolioDocument = { kind: "cart-estimate", merchandise: pricing?.netMerchandiseTotal ?? total, preview: pricing };
+  const byId = new Map(items.map((item) => [item.draftId, item]));
   const bill = { document, items: checkoutBillItems(items), thumbnail: ({ id }: { id: string }) => {
-    return <ConfiguredDesignThumbnail design={previews.get(id)} className="w-full" />;
+    const item = byId.get(id);
+    return <CheckoutRingThumbnail design={item?.preview} materialName={item?.materialName} />;
   } };
   return <>
-    <FolioBill {...bill} compact presentation="cart" title="Order summary" bagCount={bagCount} selectedCount={selected.length}
-      cartItems={items.length > 0 && <details className={styles.selectedItems}>
-        <summary className={customerUi.focus}>Selected items <span>{items.length} <ChevronDown aria-hidden /></span></summary>
-        <ul>{items.map(({ draftId, templateName, estimatedPrice }) => <li key={draftId}>
-          <span>{templateName}</span><PriceAmount amount={estimatedPrice} fallback="Pending estimate" />
-        </li>)}</ul>
-      </details>}
+    <FolioBill {...bill} compact presentation="cart" title="Order summary" bagCount={bagCount}
+      previewAction={<FolioBillDialog {...bill} title="Price breakdown"
+        trigger={<Button variant="customer-tertiary" size="customer" className={styles.billLink}>View full bill</Button>} />}
       actions={<div className={styles.receiptActions}>
-        {items.length > 0 && <FolioBillDialog {...bill} title="Price breakdown"
-          trigger={<Button variant="customer-tertiary" size="customer" className={styles.billLink}>View full bill</Button>} />}
-        <div className={styles.receiptCheckout}><CartCheckoutAction {...action} /></div>
-        <p id={hintId} className={cn(styles.receiptHint, !action.href && styles.duplicateHint)} role="status">{helper}</p>
-        {retryPrices && <Button type="button" variant="customer-secondary" size="customer" disabled={disabled || checking}
-          className="justify-self-start" onClick={retryPrices}>Check prices again</Button>}
-      </div>} />
+      <CartCheckoutAction {...action} />
+      <p id={hintId} className={styles.receiptHint} role="status">{helper}</p>
+    </div>} />
     <div className={styles.dock} data-cart-dock="" role="region" aria-label="Checkout shortcut">
       <div className={styles.dockTotals}>
-        <p>{selected.length > 0 ? "Merchandise estimate" : "No rings selected"}</p>
-        {selected.length === 0 ? <span aria-hidden>—</span> : document.merchandise === null ? <span>{checking ? "Checking estimate…" : "Estimate unavailable"}</span>
+        <p>{selected.length} selected · Merchandise estimate</p>
+        {document.merchandise === null ? <span>{selected.length ? "Estimate unavailable" : "—"}</span>
           : <PriceAmount key={document.merchandise} amount={document.merchandise} variant="display" compactCurrency className={styles.dockAmount} />}
       </div>
       <CartCheckoutAction {...action} hintId={action.href ? hintId : dockHintId} />

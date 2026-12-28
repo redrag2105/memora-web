@@ -62,12 +62,10 @@ export function CheckoutRingThumbnail({ design, materialName, className = "w-ful
     className={className} />;
 }
 
-export function checkoutBillItems(items: readonly (Omit<CheckoutItem, "estimatedPrice" | "personalizationPackage"> & {
-  estimatedPrice: number | null; personalizationPackage?: CheckoutItem["personalizationPackage"];
-})[], quote?: CartCheckoutQuote): FolioItem[] {
+export function checkoutBillItems(items: readonly (Omit<CheckoutItem, "estimatedPrice"> & { estimatedPrice: number | null })[], quote?: CartCheckoutQuote): FolioItem[] {
   return items.map((item) => {
     const services = [
-      item.personalizationPackage && (item.personalizationPackage === "NONE" ? "No engraving" : `${publicRingPackageNames[item.personalizationPackage]} engraving`),
+      item.personalizationPackage === "NONE" ? "No engraving" : `${publicRingPackageNames[item.personalizationPackage]} engraving`,
       item.memoryEnabled && "Digital Memory and WebAR",
       item.hasMaintenance && (item.maintenancePlan ? retailCarePlanLabel : "Care plan included"),
     ].filter((value): value is string => Boolean(value));

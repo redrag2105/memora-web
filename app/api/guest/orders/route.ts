@@ -1,4 +1,5 @@
 import { guestOrderQuery, readGuestInvoice, readGuestOrder, readGuestOrderPage, readGuestQuotes } from "../../../../lib/guest-orders.ts";
+import type { GuestOrderArtwork } from "../../../../lib/guest-orders.ts";
 import { accountPickupProgressSchema, orderListPath, readOrderPickupProgress, readOrderRings } from "../../../../lib/account-orders.ts";
 import { readGuestPayment, readGuestPaymentHistory, readGuestReceipt } from "../../../../lib/guest-payments.ts";
 import { canResumePayOs } from "../../../../lib/pay-os-resume.ts";
@@ -38,6 +39,23 @@ export async function GET(request: Request) {
   const read = guestOrdersUpstream(baseUrl, session, signal);
 
   try {
+    if ("designOrders" in query) {
+      const artwork: GuestOrderArtwork[] = [];
+      for (let start = 0; start < query.designOrders.length && !signal.aborted; start += 3) {
+        const batch = await Promise.all(query.designOrders.slice(start, start + 3).map(async (orderId) => {
+          try {
+            const record = readGuestOrder(await read(`/orders/${orderId}`), orderId);
+            if (!record) return;
+            return { id: orderId, rings: record.rings.map(({ itemNo, templateName, materialName, targetSize, preview }) =>
+              ({ itemNo, templateName, materialName, targetSize, preview })) };
+          } catch (error) {
+            if (error instanceof GuestOrderUpstreamError && error.status === 401) throw error;
+          }
+        }));
+        for (const record of batch) if (record) artwork.push(record);
+      }
+      return json(artwork);
+    }
     if ("history" in query) {
       const result = await readCompleteOrderHistory(async (page) => readGuestOrderPage(await read(orderListPath(page)), page), signal);
       return result ? json(result) : json({ code: orderHistoryIncomplete, error: "The full order history could not be searched." }, 409);

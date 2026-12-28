@@ -1,5 +1,29 @@
 # Renaissance · Luminous Identity
 
+## Customer Web · Rebrand direction
+
+Build the Customer Web as a presentation-led experience in the spirit of Awwwards. Think out of the box at screen level. Reconsider composition, color fields, type, product imagery, motion and the customer's interaction together. Start each redesign with the Landing, Cabinet and Studio as visual references. Use their image-led staging, contrast between Glacier and Midnight, Manrope and Newsreader pairing, and motion tied to a specific object or action. Give each screen its own composition.
+
+Give each screen a focal point that fits its purpose. Collection leads with jewelry. Order Details leads with the current status, payment or receiving action and order summary. Keep security, price and status authoritative, make controls available as soon as the page opens, and let reduced motion preserve the full experience in its settled layout. Review desktop and phone renders side by side with an existing rebranded screen before marking any screen complete.
+
+For desktop-first screens, compose at 1440 and 1920 px before reducing the layout for mobile. Use the available width to increase the scale and readability of the work. Give images and content distinct, balanced zones within the same composition. Keep meaningful breathing room inside the content groups and keep exterior gutters proportional to the viewport.
+
+### Orders · Jewelry gallery
+
+Orders opens with the selected ring on the right against a continuous wave. Use warm ivory and Glacier blue in light mode, with Midnight type and bronze accents. Keep the original Midnight wave for dark mode. The status, material and next action appear beside the jewelry. Keep ring silhouettes clear of decorative circles. Three to five orders divide the desktop filmstrip equally. With six or more, show five unobscured orders and fade the trailing part of the next one. Both ends stop. The ring selector is independent of the order carousel.
+
+Find an order brings in a Porcelain list on the right. Move the ring into the left column and its shared caption beneath it. On phones keep the ring and caption above the search panel. The list includes the ring name, reference, date, amount and status. Verified guest tracking continues to use its own list and Catalog artwork.
+
+A low-contrast silk fold from the existing Memora anthology adds depth to the lower part of each ring portrait. Keep the image behind the ring static and soften its edges into the color field. The ring remains the highest-contrast element.
+
+### Order Details
+
+Use a full-bleed Midnight opening with the status in Newsreader over the existing Memora ocean silk. The journey uses a fold of silk threaded through a solid gold band. A small offline render shows the beveled face and inner rim, and two layers place the silk through the ring. The warm fabric ends at the ring and the cooler fabric marks the remaining journey. The ring settles once on arrival. When the recorded step changes, its position and the warm fabric advance together. Small stitches tie the fabric to the readable labels below. A step count and the Current step label confirm position, and completed orders show All steps complete. Reduced motion displays the same settled scene. Place the immediate action below. One financial summary follows, with the total, balance, price breakdown and transaction history. The full-width ring display sits below it and wraps to fit every ring in the order. Give each ring consistent space for its name, specifications and actions. Show the payment indicator when the source provides a valid total and paid amount. Give documents their own surface, with an immediately visible invoice download and in-place tabs for available supporting records. Preserve this reading order on phones.
+
+### Your Design and order documents
+
+Set the verified catalog ring on a warm silk ground beside its Midnight identity panel. In the order's ring dialog, give the backend-designated current version a permanent lead position and leave earlier versions available to inspect below it. Keep the preview labelled as catalog artwork and leave engraving review with its exact Studio destination. Review active and archived quotes inline. Open a transaction and its issued receipt in one dialog. The amount and state lead, with payment facts and the receipt or next action alongside. Give the verified guest invoice its own document view and use the inline payment section for payment continuation.
+
 ## Digital Memory · The Sealed Memory
 
 Manrope and Newsreader frame the existing Memory Kit artwork against warm Porcelain. On tall desktop layouts, the ivory page rises over the Atelier with a straight edge and carries the heading and sealed envelope with it. On compact layouts and with reduced motion, the two surfaces meet in a clean cut. The opening envelope is Rose Keepsake with Sweet Ribbon. Its first spread is Eternal Vow, Somewhere with You, Sweet Ribbon, Letters of a Lifetime and Pocket Sunshine, with Silent Moments next on the right.

@@ -4,47 +4,69 @@ import { useRef, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { reducedMotionQuery } from "@/lib/motion";
-import { useCollectionEntry } from "@/components/page-transition-layer";
 import styles from "./collection-exhibition.module.css";
 
-export function CollectionEntrance() {
+export function CollectionEntrance({ arrived, documentEntry }: { arrived: boolean; documentEntry: boolean }) {
   const stage = useRef<HTMLDivElement>(null);
-  const entry = useCollectionEntry();
 
-  useGSAP(() => {
+  useGSAP((_, contextSafe) => {
     const element = stage.current;
+    if (!element || !arrived || !contextSafe) return;
+    element.dataset.collectionEntrance = "closed";
     const preference = matchMedia(reducedMotionQuery);
     const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
-    if (!element || entry === "restore" || entry === "gateway" || preference.matches || document.hidden ||
-        location.hash || (entry === "document" && navigation?.type === "back_forward")) return;
-
     const controller = new AbortController();
-    element.dataset.collectionEntrance = "opening";
-    const doors = gsap.to("[data-collection-door]", {
-      xPercent: (index: number) => index ? 108 : -108,
-      rotationY: (index: number) => index ? -24 : 24,
-      duration: 1.2,
-      ease: "power2.inOut",
-      onComplete: settle,
-    });
+    let firstFrame = 0;
+    let secondFrame = 0;
+    let doors: gsap.core.Tween | undefined;
+    const scene = document.getElementById("storefront-content");
+    const ready = "[data-collection-cabinet], [data-storefront-route-error]";
+    const observer = new MutationObserver(openWhenReady);
 
     function settle() {
       if (!element) return;
       element.dataset.collectionEntrance = "settled";
-      doors.kill();
+      doors?.kill();
+      cancelAnimationFrame(firstFrame);
+      cancelAnimationFrame(secondFrame);
+      observer.disconnect();
       controller.abort();
+    }
+    function openWhenReady() {
+      if (!element || firstFrame || !scene?.querySelector(ready)) return;
+      observer.disconnect();
+      // Paint the same closed panels even when a prefetched destination commits immediately.
+      firstFrame = requestAnimationFrame(() => {
+        secondFrame = requestAnimationFrame(startOpening);
+      });
+    }
+    const startOpening = contextSafe(() => {
+      element.dataset.collectionEntrance = "opening";
+      doors = gsap.to(element.querySelectorAll("[data-collection-door]"), {
+        xPercent: (index: number) => index ? 108 : -108,
+        rotationY: (index: number) => index ? -24 : 24,
+        duration: 1.2, ease: "power2.inOut", onComplete: settle,
+      });
+    });
+    if (!scene || preference.matches || document.hidden || location.hash || documentEntry && navigation?.type === "back_forward") {
+      settle();
+      return;
     }
     const options = { signal: controller.signal };
     preference.addEventListener("change", settle, options);
-    window.addEventListener("wheel", settle, { ...options, passive: true });
-    window.addEventListener("touchmove", settle, { ...options, passive: true });
+    const skipOpening = () => { if (firstFrame) settle(); };
+    window.addEventListener("wheel", skipOpening, { ...options, passive: true });
+    window.addEventListener("touchmove", skipOpening, { ...options, passive: true });
     window.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" || event.key === "Tab") settle();
+      if (event.key === "Escape" || event.key === "Tab") skipOpening();
     }, options);
+    observer.observe(scene, { childList: true, subtree: true });
+    openWhenReady();
     return settle;
-  }, { scope: stage });
+  }, { scope: stage, dependencies: [arrived], revertOnUpdate: true });
 
-  return <div ref={stage} className={styles.entrance} data-collection-entrance="idle" aria-hidden="true">
+  return <div ref={stage} className={styles.entrance} data-collection-entrance="closed"
+    data-collection-document-entry={documentEntry || undefined} aria-hidden="true">
     <div className={styles.entranceDoor} data-collection-door="left" />
     <div className={styles.entranceDoor} data-collection-door="right" />
   </div>;

@@ -5,7 +5,7 @@ import { accountClient } from "@/lib/account-client";
 import { accountOrdersPageSchema, orderDesignSnapshotsSchema, orderListLimit,
   type AccountOrdersPage, type OrderDesignSnapshot, type OrderListStatus } from "@/lib/account-orders";
 import { validateAccountOrderPage } from "@/lib/orders/account-order-list-page";
-import { guestOrdersPageSchema } from "@/lib/guest-orders";
+import { guestOrderArtworkListSchema, guestOrdersPageSchema, type GuestOrderArtwork } from "@/lib/guest-orders";
 import { upstreamOrderStatus } from "@/lib/orders/order-customer-status";
 import { orderHistoryIncomplete, orderHistorySchema, orderPageTotal } from "@/lib/orders/order-history";
 import { filterOrderHistory, needsOrderHistory, type GalleryQuery } from "@/lib/orders/order-gallery-query";
@@ -34,7 +34,8 @@ export function useOrderJournalDesigns(page: AccountOrdersPage | undefined) {
   const key = page?.orders.map(({ id }) => id.toLowerCase()).sort().join(",");
   const baseline = page?.orders.map(({ id, status }) => `${id.toLowerCase()}:${status}`).sort().join(",");
   const designKey = page?.orders.filter(({ status }) => watchesOrderReview(status)).map(({ id }) => id.toLowerCase()).sort().join(",");
-  const [data, setData] = useState<{ key: string; orders: Map<string, OrderDesignSnapshot> }>();
+  const [data, setData] = useState<{ key: string; orders: Map<string, OrderDesignSnapshot>; pending?: boolean }>();
+  const previous = useEffectEvent(() => data);
 
   useEffect(() => {
     if (!key || !baseline) return;
@@ -46,39 +47,43 @@ export function useOrderJournalDesigns(page: AccountOrdersPage | undefined) {
     let pending = false;
     let lastCheck = 0;
 
-    async function read(ids: string) {
+    const orders = new Map<string, OrderDesignSnapshot>();
+    const statuses = new Set(statusBaseline.split(","));
+    for (const [id, design] of previous()?.orders ?? []) {
+      if (requested.has(id) && statuses.has(id + ":" + design.status)) orders.set(id, design);
+    }
+
+    async function read(ids: string[]) {
       if (pending || controller.signal.aborted) return;
       pending = true;
       lastCheck = Date.now();
       try {
-        const snapshots = await readOrderSnapshots(ids, controller.signal);
-        if (!controller.signal.aborted) {
+        for (let i = 0; i < ids.length; i += orderListLimit) {
+          const snapshots = await readOrderSnapshots(ids.slice(i, i + orderListLimit).join(","), controller.signal);
+          if (controller.signal.aborted) return;
           for (const snapshot of snapshots) {
             if (!requested.has(snapshot.id)) continue;
             if (watchesOrderReview(snapshot.status)) tracked.add(snapshot.id);
             else tracked.delete(snapshot.id);
           }
-          setData((current) => {
-            const orders = new Map(current?.key === statusBaseline ? current.orders : undefined);
-            for (const snapshot of snapshots) if (requested.has(snapshot.id)) orders.set(snapshot.id, snapshot);
-            return { key: statusBaseline, orders };
-          });
+          for (const snapshot of snapshots) if (requested.has(snapshot.id)) orders.set(snapshot.id, snapshot);
+          setData({ key: statusBaseline, orders: new Map(orders), pending: i + orderListLimit < ids.length });
         }
       } catch { /* A failed enrichment should leave the verified order page usable. */ }
       finally {
         pending = false;
-        if (!controller.signal.aborted) setData((current) => current?.key === statusBaseline ? current : { key: statusBaseline, orders: new Map() });
+        if (!controller.signal.aborted) setData({ key: statusBaseline, orders: new Map(orders) });
       }
     }
 
     function recheck() {
-      if (!document.hidden && tracked.size) void read([...tracked].join(","));
+      if (!document.hidden && tracked.size) void read([...tracked]);
     }
     function onFocus() {
       if (Date.now() - lastCheck >= 15_000) recheck();
     }
 
-    const initialCheck = window.setTimeout(() => void read(requestKey), 0);
+    const initialCheck = window.setTimeout(() => void read([...requested].filter(id => !orders.has(id))), 0);
     const followUp = window.setInterval(recheck, 45_000);
     window.addEventListener("focus", onFocus);
     window.addEventListener(orderProgressChanged, recheck);
@@ -93,7 +98,52 @@ export function useOrderJournalDesigns(page: AccountOrdersPage | undefined) {
     };
   }, [baseline, designKey, key]);
 
-  return { orders: data?.key === baseline ? data?.orders : undefined, loading: Boolean(key && data?.key !== baseline) };
+  return { orders: data?.orders, loading: Boolean(key && (data?.key !== baseline || data?.pending)) };
+}
+
+export function useGuestOrderArtwork(page: AccountOrdersPage | undefined, onAccessLost?: (issue: CollectionIssue) => void) {
+  const key = page?.orders.map(({ id }) => id.toLowerCase()).join(",");
+  const [data, setData] = useState<{ key: string; artwork: Map<string, GuestOrderArtwork>; pending: boolean }>();
+  const previous = useEffectEvent(() => data);
+  const accessLost = useEffectEvent(() => onAccessLost?.("signed-out"));
+
+  useEffect(() => {
+    if (!key) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function read(requestKey: string) {
+      const requested = new Set(requestKey.split(","));
+      const artwork = new Map<string, GuestOrderArtwork>();
+      for (const [id, record] of previous()?.artwork ?? []) {
+        if (requested.has(id)) artwork.set(id, record);
+      }
+      const missing = [...requested].filter(id => !artwork.has(id));
+      for (let start = 0; start < missing.length; start += orderListLimit) {
+        const ids = missing.slice(start, start + orderListLimit);
+        try {
+          const response = await fetchOrderView(true, new URLSearchParams({ designOrders: ids.join(",") }), signal);
+          if (signal.aborted) return;
+          if (response.status === 401) {
+            setData(undefined);
+            accessLost();
+            return;
+          }
+          if (response.ok) {
+            const records = guestOrderArtworkListSchema.parse(await response.json());
+            for (const record of records) if (ids.includes(record.id)) artwork.set(record.id, record);
+          }
+        } catch { /* A missing preview must not prevent opening a verified order. */ }
+        if (signal.aborted) return;
+        if (start + orderListLimit < missing.length) {
+          setData({ key: requestKey, artwork: new Map(artwork), pending: true });
+        }
+      }
+      if (!signal.aborted) setData({ key: requestKey, artwork, pending: false });
+    }
+    const timer = window.setTimeout(() => void read(key), 0);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [key]);
+  return { artwork: key ? data?.artwork : undefined, loading: Boolean(key && (data?.key !== key || data.pending)) };
 }
 
 type PageSource = { page: number; status?: OrderListStatus };
@@ -108,9 +158,9 @@ const cachedPageLimit = 12;
 
 export function useOrderGalleryData(
   guest: boolean, initial: AccountOrdersPage, initialStatus: OrderListStatus | undefined, query: GalleryQuery,
-  onAccessLost: (issue: CollectionIssue) => void,
+  onAccessLost: (issue: CollectionIssue) => void, complete = false,
 ) {
-  const history = needsOrderHistory(query);
+  const history = complete || needsOrderHistory(query);
   const status = upstreamOrderStatus(query.tab);
   const sameStatus = initialStatus === status;
   const source: PageSource = { page: sameStatus ? Math.min(query.page, Math.max(1, initial.totalPages)) : query.page, status };
@@ -187,7 +237,7 @@ export function useOrderGalleryData(
     Math.max(initial.orders.length, lastPage?.orders.length ?? 0,
       current?.result.state === "history" ? Math.min(orderListLimit, current.result.orders.length) : 0);
   return {
-    page, state: result?.state ?? "loading",
+    page, history: result?.state === "history" ? result.orders : undefined, state: result?.state ?? "loading",
     issue: result?.state === "error" ? result.issue : undefined,
     retrying: Boolean(current && current.attempt !== attempt),
     stale: Boolean(current?.stale),

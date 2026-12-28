@@ -4,6 +4,7 @@ export function SilkFold() {
   return (
     <svg data-curtain-fabric viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true" focusable="false">
       <defs>
+        <path id="memora-silk-surface" data-silk-material />
         <linearGradient id="memora-silk-shadow" x2="0" y2="1" gradientUnits="objectBoundingBox">
           <stop stopColor="#030911" stopOpacity=".67" />
           <stop offset=".43" stopColor="#050d17" stopOpacity=".29" />
@@ -37,8 +38,8 @@ export function SilkFold() {
         </linearGradient>
       </defs>
       <path data-silk-shadow fill="url(#memora-silk-shadow)" />
-      <path data-silk-material fill="url(#memora-silk-turn)" />
-      <path data-silk-light fill="url(#memora-silk-light)" />
+      <use href="#memora-silk-surface" fill="url(#memora-silk-turn)" />
+      <use href="#memora-silk-surface" fill="url(#memora-silk-light)" />
       <path data-silk-hem fill="url(#memora-silk-hem)" />
       <path data-silk-glint fill="url(#memora-silk-glint)" />
     </svg>

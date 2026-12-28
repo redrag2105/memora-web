@@ -1,0 +1,96 @@
+.frame {
+  container-type:inline-size;
+  min-width:0;
+  width:100%;
+  color:#122a40;
+  font:500 16px/1.55 var(--luminous-sans);
+}
+.surface,.loading {
+  display:grid;
+  gap:18px;
+  padding:clamp(20px,3cqi,44px);
+  background:linear-gradient(105deg,#f0f4f5,#deeaf2);
+  border-radius:18px;
+}
+.loading { gap:12px; color:#395467; }
+.surface { grid-template-columns:1fr auto; align-items:center; }
+.surface[data-layout="inline"] { margin:12px auto; width:min(calc(100% - 32px),1360px); }
+.copy { min-width:0; overflow-wrap:anywhere; }
+.copy h2 {
+  font:620 clamp(21px,2.2cqi,32px)/1.2 var(--luminous-sans);
+  text-wrap:balance;
+  letter-spacing:-.035em;
+}
+.copy h2:focus { outline:none; }
+.copy p { max-width:49ch; text-wrap:pretty; color:#375369; margin-top:.6em; }
+.actions {
+  display:flex; flex-wrap:wrap; align-items:center; gap:12px;
+  max-width:100%; min-width:0;
+}
+.surface .actions > :is(a,button) {
+  display:inline-flex; align-items:center; justify-content:center; gap:10px;
+  max-width:100%; height:auto; min-height:48px; padding:10px 22px; margin:0;
+  border:1px solid #28485f66; border-radius:99px; color:#122a40; background:#fffdf7;
+  box-shadow:none; font:650 15px/1.4 var(--luminous-sans); text-align:center;
+  white-space:normal; text-decoration:none; transition:background-color .2s;
+}
+.surface .actions > :is(a,button):first-child { background:#122a40; color:#fffdf7; border-color:transparent; }
+.actions > :is(a,button):focus-visible { outline:2px solid #245477; outline-offset:4px; }
+.actions > :disabled { opacity:.65; }
+.surface[data-layout="story"] {
+  position:relative;
+  isolation:isolate;
+  overflow:clip;
+  min-height:clamp(330px,36cqi,520px);
+  padding:clamp(24px,5cqi,80px);
+  grid-template-columns:minmax(0,56%);
+  gap:clamp(18px,2.3cqi,36px);
+  align-content:center;
+  background:radial-gradient(ellipse 27% 68% at 76% 46%,#fff3cd,transparent 85%),
+    radial-gradient(ellipse 64% 138% at 92% 50%,#95bed8 4%,#d2e4ee 58%,transparent),
+    linear-gradient(122deg,#fffaf0,#ebf1f2);
+}
+.surface[data-layout="story"] h2 { font-size:clamp(31px,5.1cqi,81px); font-weight:530; letter-spacing:-.06em; line-height:1.12; }
+.copy em { font:italic 500 1.11em/1 var(--luminous-emphasis); letter-spacing:-.05em; }
+.surface[data-layout="story"] p { margin-top:1.1em; font-size:clamp(16px,1.55cqi,21px); }
+.art { position:absolute; inset:0 0 0 53%; pointer-events:none; z-index:-1; }
+.art::before,.art::after { content:""; position:absolute; }
+.art::before {
+  inset:20% -36% 6% -18%;
+  background:url("/showcase/anthology/ocean-swell-soft.webp") center / 100% 100% no-repeat;
+  mask-image:linear-gradient(90deg,transparent 3%,black 43%);
+  transform:rotate(-9deg);
+}
+.art::after {
+  inset:10% 7% 10% 0;
+  background:url("/showcase/atelier/yellow-bar.webp") center / contain no-repeat;
+  transform:rotate(12deg);
+}
+.art[data-art=memory]::after {
+  background-image:url("/showcase/memory-archive/in-full-bloom.webp");
+  transform:rotate(9deg);
+  filter:drop-shadow(0 12px 13px #10253a30);
+}
+@media (hover:hover) {
+  .surface .actions > :is(a,button):hover { background:#f6ebd2; }
+  .surface .actions > :is(a,button):first-child:hover { background:#284960; }
+}
+@container (max-width:740px) {
+  .surface { grid-template-columns:minmax(0,1fr); }
+  .surface[data-layout="story"] { grid-template-columns:minmax(0,1fr); background:radial-gradient(ellipse 85% 55% at 85% 8%,#b6d4e6,transparent),linear-gradient(#e5edf2,#fbf5e9); }
+  .art { position:relative; inset:auto; grid-row:1; height:clamp(110px,36cqi,190px); }
+  .art::before { inset:15% -35% 0; mask-image:none; }
+  .art::after { inset:0; }
+  .surface[data-layout="inline"] { width:100%; }
+}
+@container (max-width:485px) {
+  .surface { padding:20px; }
+  .surface[data-layout="story"] { text-align:center; }
+  .surface .actions > :is(a,button) { width:100%; padding-inline:14px; }
+  .copy h2 { font-size:22px; }
+  .copy p { font-size:15px; }
+  .actions { gap:9px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .surface .actions > :is(a,button) { transition:none; }
+}

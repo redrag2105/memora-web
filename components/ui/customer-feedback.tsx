@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react";
-import { customerUi } from "@/lib/ui/memora-tw";
+import styles from "./customer-state.module.css";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "./skeleton";
 import { CustomerStateIllustration, type CustomerStateArtwork } from "./customer-state-illustration";
@@ -44,7 +44,7 @@ export function CustomerNotice({ tone = "neutral", appearance = "text", classNam
 
 export function CustomerLoading({ children }: { children: ReactNode }) {
   return (
-    <div role="status" className="grid gap-3 border-y border-customer-border/25 py-5 text-sm text-customer-muted">
+    <div role="status" className={styles.loading}>
       {children}
       <div aria-hidden className="grid gap-2">
         <Skeleton className="h-3 w-3/5 max-w-52" />
@@ -63,36 +63,20 @@ export function CustomerState({ title, titleRef, description, children, error = 
   appearance?: "inline" | "compact" | "story";
   artwork?: CustomerStateArtwork;
 }) {
-  if (appearance === "story") return (
-    <CustomerStateMotion className="grid min-w-0 items-center gap-5 bg-ring-background-warm px-5 py-7 sm:px-9 sm:py-10 md:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] md:gap-9 lg:px-12">
-      <div className="grid min-w-0 justify-items-start gap-3 sm:gap-4">
-        <h2 data-state-part="heading" ref={titleRef} tabIndex={titleRef ? -1 : undefined}
-          className="font-serif text-[1.875rem] leading-[1.13] text-customer-ink wrap-anywhere sm:text-[2.5rem]">{title}</h2>
-        {description && <CustomerNotice data-state-part="description" role={error ? "alert" : undefined}
-          className="max-w-[49ch] sm:text-base">{description}</CustomerNotice>}
-        {children && <div data-state-part="actions" className="mt-1 flex min-w-0 max-w-full flex-wrap items-center gap-2">{children}</div>}
+  const story = appearance === "story";
+  const split = story ? title.lastIndexOf(" ") : -1;
+  return <CustomerStateMotion className={styles.frame}>
+    <div className={styles.surface} data-layout={appearance}>
+      <div className={styles.copy}>
+        <h2 data-state-part="heading" ref={titleRef} tabIndex={titleRef ? -1 : undefined}>
+          {split > 0 ? <>{title.slice(0, split)} <em>{title.slice(split + 1)}</em></> : title}
+        </h2>
+        {description && <p data-state-part="description" role={error ? "alert" : "status"}>{description}</p>}
       </div>
-      {artwork && <div data-state-part="illustration" className="justify-self-start md:justify-self-center">
-        <CustomerStateIllustration artwork={artwork} />
-      </div>}
-    </CustomerStateMotion>
-  );
-  if (appearance === "compact") return (
-    <CustomerStateMotion className="min-w-0 space-y-2 border-y border-customer-border/35 py-6 sm:py-8">
-      <h2 data-state-part="heading" ref={titleRef} tabIndex={titleRef ? -1 : undefined}
-        className={customerUi.sectionTitle}>{title}</h2>
-      {description && <CustomerNotice data-state-part="description" role={error ? "alert" : undefined}
-        className="max-w-prose">{description}</CustomerNotice>}
-      {children && <div data-state-part="actions" className={cn(customerUi.actionArea, "pt-2")}>{children}</div>}
-    </CustomerStateMotion>
-  );
-  return (
-    <div className="min-w-0 space-y-3 border-y border-customer-border/30 py-6 sm:py-8">
-      <h2 ref={titleRef} tabIndex={titleRef ? -1 : undefined} className={customerUi.sectionTitle}>{title}</h2>
-      {description && <CustomerNotice tone={error ? "error" : "neutral"} role={error ? "alert" : undefined}>{description}</CustomerNotice>}
-      {children && <div className={customerUi.actionArea}>{children}</div>}
+      {children && <div data-state-part="actions" className={styles.actions}>{children}</div>}
+      {story && <CustomerStateIllustration artwork={artwork ?? "ring"} />}
     </div>
-  );
+  </CustomerStateMotion>;
 }
 
 export function CustomerStatus({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {

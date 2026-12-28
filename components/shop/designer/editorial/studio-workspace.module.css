@@ -57,7 +57,8 @@
   overflow-wrap: anywhere;
   font-family: var(--luminous-emphasis);
   font-size: clamp(1.5rem, 2.2vw, 2.25rem);
-  line-height: 1.12;
+  line-height: 1.5;
+  margin-block: -.19em;
 }
 
 .ivoryPanel {

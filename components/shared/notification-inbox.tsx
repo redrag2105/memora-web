@@ -26,16 +26,17 @@ function destination(entry: Notification) {
   const { actionPath, referenceType, referenceId } = entry;
   if (actionPath?.startsWith("/") && !/^\/\/|[\\%\u0000-\u001f\u007f]/.test(actionPath.split("?", 1)[0])) {
     const url = new URL(actionPath, "https://inbox.invalid");
+    if (url.pathname === "/order-status") url.pathname = "/orders";
     const claim = /^\/claims\/([a-f0-9-]{36})\/?$/i.exec(url.pathname)?.[1];
     if (claim) return "/account/claims?claim=" + claim;
     if (url.origin === "https://inbox.invalid" &&
       (/^\/orders\/[a-f0-9-]{36}(?:\/delivery)?\/?$/i.test(url.pathname) ||
-       ["/order-status", "/profile", "/account/claims", "/account/memory"].includes(url.pathname))) {
+       ["/orders", "/profile", "/account/claims", "/account/memory"].includes(url.pathname))) {
       return url.pathname + url.search;
     }
   }
   if (!referenceId || !/^[A-Za-z0-9-]{1,128}$/.test(referenceId)) return;
-  if (referenceType === "ORDER") return "/order-status?order=" + referenceId;
+  if (referenceType === "ORDER") return "/orders?order=" + referenceId;
   if (referenceType === "CLAIM") return "/account/claims?claim=" + referenceId;
 }
 

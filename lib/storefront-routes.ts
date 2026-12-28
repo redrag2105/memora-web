@@ -8,12 +8,12 @@ export function storefrontDestination(pathname: string) {
   const path = pathname.replace(/\/+$/, "");
   const orderMatch = /^\/orders\/([^/]+)$/.exec(path);
   const orderId = orderMatch && orderIdSchema.safeParse(orderMatch[1]).data;
-  if (orderId) return `/order-status?order=${orderId.toLowerCase()}`;
+  if (orderId) return `/orders?order=${orderId.toLowerCase()}`;
   if (path === "/experts") return "/collection";
-  const personalize = /^\/orders\/([^/]+)\/personalize$/.exec(path);
-  if (personalize && orderIdSchema.safeParse(personalize[1]).success) return null;
-  if (path === "/orders" || path.startsWith("/orders/")) {
-    return "/order-status";
+  const subpage = /^\/orders\/([^/]+)\/(?:personalize|delivery)$/.exec(path);
+  if (subpage && orderIdSchema.safeParse(subpage[1]).success) return null;
+  if (path.startsWith("/orders/")) {
+    return "/orders";
   }
   if (path === "/collection" || path === "/collection/catalog" || path === "/design" || path === "/design/shared" || path === "/design/new") return null;
   if (path.startsWith("/collection/") && isCollectionChapter(path.slice("/collection/".length))) return null;

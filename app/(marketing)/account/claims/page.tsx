@@ -27,7 +27,7 @@ export default async function AccountClaimsPage({ searchParams }: {
   const selected = paymentReturn.safeParse(params).data;
   return (
     <AccountPageShell detail={Boolean(selected?.claim)}>
-      <AccountListHeader title="Claims" parent={guest ? { href: "/order-status?view=guest", title: "Guest orders" } : undefined} />
+      <AccountListHeader title="Claims" parent={guest ? { href: "/orders?view=guest", title: "Guest orders" } : undefined} />
       <AccountClaims key={guest ? "guest" : "account"} audience={guest ? "guest" : "account"}
         initialSelection={selected && { claimId: selected.claim, page: selected.page ?? 1, status: selected.status }} />
     </AccountPageShell>

@@ -23,25 +23,25 @@
   --nav-compact-start: 18px;
   --nav-compact-end: 8px;
   --nav-brand-clearance: 14px;
-  --nav-icon-target: 44px;
-  --nav-utility-gap: 3px;
-  --nav-group-gap: 4px;
+  --nav-wide-icon: 44px;
+  --nav-compact-icon: 38px;
+  --nav-wide-utility-gap: 3px;
+  --nav-compact-utility-gap: 1px;
+  --nav-wide-group-gap: 4px;
+  --nav-compact-group-gap: 1px;
   --nav-reserve-inbox: 0;
   --nav-wide-brand: 169px;
   --nav-compact-symbol: 52px;
-  background: var(--luminous-header);
+  --nav-tint: calc(var(--nav-compact-progress) * 100%);
+  background: linear-gradient(100deg,
+    color-mix(in srgb, #0d1826, rgb(13 24 38 / .92) var(--nav-tint)),
+    color-mix(in srgb, var(--luminous-ocean), rgb(19 40 62 / .92) var(--nav-tint)) calc(55% + 5% * var(--nav-compact-progress)),
+    color-mix(in srgb, #344862, rgb(52 72 98 / .92) var(--nav-tint)));
+  box-shadow: 0 8px 26px rgb(13 24 38 / calc(.20 * var(--nav-compact-progress)));
   border: 0;
   font-family: var(--luminous-sans);
   color: var(--luminous-porcelain);
 }
-.shell[data-luminous][data-nav-state="compact"] {
-  --nav-icon-target: 38px;
-  --nav-utility-gap: 1px;
-  --nav-group-gap: 1px;
-  background: linear-gradient(100deg, rgb(13 24 38 / .92), rgb(19 40 62 / .92) 60%, rgb(52 72 98 / .92));
-  box-shadow: 0 8px 26px rgb(13 24 38 / .20);
-}
-
 .shell[data-luminous][data-nav-state="compact"][data-nav-settled] {
   backdrop-filter: blur(10px) saturate(115%);
 }
@@ -71,7 +71,13 @@
   .shell[data-luminous] { --nav-wide-brand: 136px; --nav-wide-padding: clamp(13px, 4vw, 30px); }
 }
 @media (max-width: 639px) {
-  .shell[data-luminous] { --nav-compact-start: 15px; --nav-compact-end: 8px; --nav-utility-gap: 3px; --nav-group-gap: 3px; }
+  .shell[data-luminous] {
+    --nav-compact-start: 15px;
+    --nav-compact-end: 8px;
+    --nav-compact-utility-gap: 3px;
+    --nav-wide-group-gap: 3px;
+    --nav-compact-group-gap: 3px;
+  }
 }
 
 @media (max-width: 430px) {
@@ -86,8 +92,10 @@
     --nav-compact-start: 14px;
     --nav-compact-end: 8px;
     --nav-compact-symbol: 49px;
-    --nav-utility-gap: 2px;
-    --nav-group-gap: 2px;
+    --nav-wide-utility-gap: 2px;
+    --nav-compact-utility-gap: 2px;
+    --nav-wide-group-gap: 2px;
+    --nav-compact-group-gap: 2px;
   }
   .shell[data-luminous][data-nav-signed-in] { --nav-wide-brand: 132px; }
   .shell[data-luminous] .header { gap: 0; }
@@ -118,19 +126,35 @@
   color: var(--luminous-porcelain);
 }
 .shell[data-luminous] .action[aria-current], .shell[data-luminous] .primary a[aria-current] { color: #bdd6ff; }
-.shell[data-luminous] .actions { column-gap: var(--nav-utility-gap); }
+.shell[data-luminous] .actions {
+  --nav-action-progress: var(--nav-compact-progress);
+  --nav-icon-target: calc(var(--nav-wide-icon) + (var(--nav-compact-icon) - var(--nav-wide-icon)) * var(--nav-action-progress));
+  --nav-utility-gap: calc(var(--nav-wide-utility-gap) + (var(--nav-compact-utility-gap) - var(--nav-wide-utility-gap)) * var(--nav-action-progress));
+  --nav-group-gap: calc(var(--nav-wide-group-gap) + (var(--nav-compact-group-gap) - var(--nav-wide-group-gap)) * var(--nav-action-progress));
+  column-gap: var(--nav-utility-gap);
+}
 .shell[data-luminous] :is(.account, .menuAction) { margin-inline-start: calc(var(--nav-group-gap) - var(--nav-utility-gap)); }
 .shell[data-luminous] .action:has(.signInText) { gap: 7px; padding-inline: 8px; }
 .shell[data-luminous] .menuAction { column-gap: 7px; }
 .shell .menuAction, .shell[data-luminous] .menuAction { font-size: 15px; font-weight: 650; }
-.shell[data-luminous][data-nav-state="compact"] :is(.account:has(.signInText), .menuAction) { column-gap: 5px; }
-.shell[data-luminous][data-nav-state="compact"] .menuAction { padding-inline: 6px; }
-.shell[data-luminous][data-nav-state="compact"] .menuAction > span:first-child { min-inline-size: 0; }
+.shell[data-luminous] :is(.account:has(.signInText), .menuAction) { column-gap: calc(7px - 2px * var(--nav-action-progress)); }
+.shell[data-luminous] .menuAction { padding-inline: calc(12px - 6px * var(--nav-action-progress)); }
+.shell[data-luminous] .menuAction > span:first-child { min-inline-size: calc(36px * (1 - var(--nav-action-progress))); }
+@media (max-width: 639px) {
+  .shell[data-luminous] .menuAction { padding-inline: 6px; }
+}
 .shell[data-luminous] .utilityIcon { width: 18px; height: 18px; flex: none; stroke-width: 1.6; }
-.shell[data-luminous][data-nav-state="flat"][data-primary-ready] .orders { visibility: hidden; pointer-events: none; }
+.shell[data-luminous][data-nav-state="flat"][data-primary-ready] .orders,
+[data-navbar-presentation="editorial"] .shell[data-nav-state="flat"] .studio,
 [data-navbar-presentation="commerce"] .shell[data-nav-state="flat"][data-primary-ready] .studio {
   visibility: hidden;
+  opacity: 0;
   pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .orders, .studio { transition: opacity var(--motion-micro) var(--motion-enter), visibility 0s; }
+  .shell[data-nav-state="flat"][data-primary-ready] :is(.orders, .studio),
+  [data-navbar-presentation="editorial"] .shell[data-nav-state="flat"] .studio { transition-delay: 0s, var(--motion-micro); }
 }
 @media (max-width: 767px) {
   [data-navbar-presentation="commerce"] .shell .studio { display: none; }
@@ -151,6 +175,8 @@
 .shell[data-luminous] .action:is(:hover, :focus-visible, [aria-current], [aria-expanded="true"])::before {
   background: #dce5ed20;
 }
+
+.shell[data-luminous] .avatar::before { content: none; }
 
 .avatarInitial {
   display: grid;
@@ -212,13 +238,13 @@
   .shell[data-luminous] .menu { justify-content: center; column-gap: clamp(30px, 4vw, 66px); align-items: center; }
   .shell[data-luminous] .menuLinks { flex: 0 1 clamp(250px, 25vw, 420px); padding-inline-start: 0; }
   .luminousMenuAside { width: min(43%, 470px); }
-  .shell[data-luminous]:is([data-nav-state="open"], [data-nav-state="closing"]) .luminousMenuImage {
+  .shell[data-luminous] .luminousMenuImage {
     display: block;
     aspect-ratio: 1.38;
     max-height: 43dvh;
-    background: url("/showcase/v4-silk-detail.webp") center / cover no-repeat;
     margin-bottom: 12px;
   }
+  .luminousMenuImage img { display: block; width: 100%; height: 100%; object-fit: cover; }
 }
 
 .primary {

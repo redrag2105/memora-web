@@ -5,7 +5,7 @@ import { accountClient } from "@/lib/account-client";
 import { accountSignInHref } from "@/lib/account-destination";
 import { CustomerAccess } from "@/components/ui/customer-access";
 import { CustomerMasthead, CustomerPageHeading } from "@/components/ui/customer-page";
-import { CustomerNotice } from "@/components/ui/customer-feedback";
+import { CustomerState } from "@/components/ui/customer-feedback";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cartDesignEditor } from "@/lib/catalog/cart-design";
 import { studioCartEditBack } from "@/lib/catalog/studio-retail";
@@ -63,12 +63,14 @@ function LoadCartDesign({ draftId, scope, from, owner, suspended }: {
   if (!result) return <CatalogRouteLoading page="studio" studioFrom={from} />;
   return <main className={customerUi.page}>
     <CustomerMasthead back={back} />
-    <div className="mx-auto grid max-w-xl gap-6 px-5 py-12 sm:py-16">
+    <div className="mx-auto grid max-w-[1320px] gap-6 px-5 py-12 sm:py-16">
       <CustomerPageHeading>Edit your ring</CustomerPageHeading>
       {result.signIn
         ? <CustomerAccess title="Open your saved design" description="Sign in and we’ll bring you back to this ring in Studio."
           href={accountSignInHref(`/design/edit/${draftId}?${new URLSearchParams({ scope, ...(from && { from }) })}`)} />
-        : <CustomerNotice tone="error">{result.error}</CustomerNotice>}
+        : <CustomerState appearance="story" title="Design unavailable" description={result.error} error>
+          <button type="button" onClick={reloadSavedDesign}>Try again</button>
+        </CustomerState>}
     </div>
   </main>;
 }

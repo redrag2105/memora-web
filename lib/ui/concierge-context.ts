@@ -52,7 +52,7 @@ type Kind = keyof typeof contexts;
 type HelpAction = { label: string } & ({ href: string } | { explanation: string });
 const sizing = { label: "Find your ring size", href: "/sizing?scale=memora#how-to-measure" };
 const collections = { label: "Explore collections", href: "/collection" };
-const orderStatus = { label: "Find your order or delivery details", href: "/order-status" };
+const orderStatus = { label: "Find your order or delivery details", href: "/orders" };
 const designGuide = { label: "Understand the two Studio paths",
   explanation: "Use a published preset as your starting point, or create a new ring shape from an idea. The Studio preview helps you review your choices before proceeding." };
 const memoryGuide = { label: "Understand Digital Memory",
@@ -107,7 +107,7 @@ export function conciergeRoute(pathname: string): Kind | undefined {
   if (path === "/cart" || path === "/checkout") return "purchase";
   if (path === "/profile") return "profile";
   if (/^\/orders\/[^/]+(?:\/(?:personalize|delivery))?$/.test(path) ||
-      ["/order-status", "/account/orders", "/profile/guest-orders"].includes(path)) return "order";
+      ["/orders", "/account/orders", "/profile/guest-orders"].includes(path)) return "order";
   if (["/account/memory", "/memory/invitation"].includes(path)) return "memory";
   if (["/sizing", "/account/claims"].includes(path)) return "care";
 }

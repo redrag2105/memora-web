@@ -1,23 +1,25 @@
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import Image from "next/image";
+import { ArrowUpRight } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PriceAmount } from "@/components/ui/price-amount";
 import { ConfiguredDesignThumbnail } from "@/components/cart/configured-design-thumbnail";
+import { publishedAtelierPortrait } from "@/components/showcase/atelier-materials";
 import type { DesignPreviewDescriptor } from "@/lib/catalog/design-thumbnail";
 import { orderRingThumbnailPath } from "@/lib/catalog/order-ring-thumbnail";
 import { orderDesignPhase, type AccountOrdersPage, type OrderDesignSnapshot } from "@/lib/account-orders";
+import type { GuestOrderArtwork } from "@/lib/guest-orders";
 import { orderCustomerStatus, orderDesignProgress, orderJournalAction, orderStageNote } from "@/lib/orders/order-customer-status";
 import { galleryOrderDate } from "@/lib/orders/order-gallery-query";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
+import styles from "./order-gallery.module.css";
 
-const row = "grid min-w-0 grid-cols-[3.75rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2 border-b border-customer-border/35 px-2 py-4 sm:grid-cols-[6.75rem_minmax(0,1fr)_minmax(8.5rem,auto)] sm:items-center sm:gap-x-5 sm:px-3 sm:py-5";
 const tile = "grid aspect-square w-full place-items-center self-start bg-ring-background-warm sm:self-center";
-const artLayout = "row-span-2 grid items-center gap-1 sm:row-span-1 sm:grid-cols-2";
 
 export function OrderRingArtwork({ count = 1, className }: { count?: number; className?: string }) {
   return <div aria-hidden className={cn(tile, className)}>
     <svg viewBox="0 0 96 96" fill="none" className="size-full max-w-23 text-customer-warning">
-      <circle cx="48" cy="48" r="33" stroke="currentColor" opacity=".24" />
       <g stroke="currentColor" strokeWidth="1.25">
         {count > 1 && <g transform="translate(11 -7) rotate(19 48 48)" opacity=".58">
           <ellipse cx="48" cy="48" rx="24" ry="13" />
@@ -33,18 +35,24 @@ export function OrderRingArtwork({ count = 1, className }: { count?: number; cla
   </div>;
 }
 
-export function OrderRingThumbnail({ design, materialName, className }: { design?: DesignPreviewDescriptor; materialName?: string; className?: string }) {
-  const source = design && orderRingThumbnailPath(design, materialName);
+export function OrderRingThumbnail({ design, materialName, className, exhibition }: {
+  design?: DesignPreviewDescriptor; materialName?: string; className?: string; exhibition?: boolean;
+}) {
+  const portrait = exhibition && design?.stones.length === 0 ? publishedAtelierPortrait(design.templateCode, materialName) : undefined;
+  const source = portrait ?? (design && orderRingThumbnailPath(design, materialName));
   if (source) return <div className={cn(tile, "overflow-hidden rounded-md", className)} data-order-ring-preview>
-    <Image src={source} alt="" width={192} height={192} unoptimized className="size-full object-contain" />
+    <Image src={source} alt="" width={portrait ? 585 : 192} height={portrait ? 585 : 192} unoptimized className="size-full object-contain" />
   </div>;
   return design ? <ConfiguredDesignThumbnail design={design} className={cn("w-full rounded-md", className)} />
     : <OrderRingArtwork className={cn("rounded-md", className)} />;
 }
 
-export function OrderJournalRow({ order, design, pending, href, open }: {
-  order: AccountOrdersPage["orders"][number]; design?: OrderDesignSnapshot; pending?: boolean; href: string; open: () => void;
-}) {
+type Order = AccountOrdersPage["orders"][number];
+type GuestArtwork = GuestOrderArtwork["rings"];
+type ArtworkRing = Omit<OrderDesignSnapshot["rings"][number], "id"> & { id?: string };
+
+export function describeOrderExhibit(order: Order, record?: OrderDesignSnapshot | GuestOrderArtwork, guestArtwork?: GuestArtwork) {
+  const design = record && "status" in record ? record : undefined;
   const stage = design?.status ?? order.status;
   const status = orderCustomerStatus(stage);
   const progress = stage === orderDesignPhase && design ? orderDesignProgress(design.rings) : undefined;
@@ -52,53 +60,96 @@ export function OrderJournalRow({ order, design, pending, href, open }: {
   const action = stage === "AWAITING_P2" && design?.issuedP2QuoteId
     ? "Review quote and pay P2" : progress?.action ?? orderJournalAction(stage);
   const note = stage === "PENDING_FINAL_QUOTE" ? orderStageNote(stage) : undefined;
-  const amount = order.totalAmount === null ? "Amount unavailable"
-    : new Intl.NumberFormat(order.currency === "VND" ? "vi-VN" : "en-GB", { style: "currency", currency: order.currency }).format(order.totalAmount);
-  const rings = design?.rings.filter(({ templateName }) => templateName);
-  return <li className="min-w-0">
+  const rings: ArtworkRing[] = record?.rings.filter(({ templateName }) => templateName) ?? guestArtwork ?? [];
+  return { title, tone: status.tone, action, note, rings, ringCountLabel: order.itemsCount === 1 ? "1 ring" : `${order.itemsCount} rings` };
+}
+
+function OrderStateLabel({ tone, children }: { tone: string; children: string }) {
+  return <span className={styles.status} data-tone={tone}>{children}</span>;
+}
+
+export function OrderAmount({ order }: { order: Order }) {
+  if (order.totalAmount === null) return <span className={styles.unavailableAmount}>Amount unavailable</span>;
+  if (order.currency === "VND") return <PriceAmount variant="total" amount={order.totalAmount} />;
+  return <PriceAmount variant="total" formatted={new Intl.NumberFormat("en-GB", {
+    style: "currency", currency: order.currency,
+  }).format(order.totalAmount)} />;
+}
+
+function OrderExhibitArtwork({ order, rings, pending }: {
+  order: Order; rings: ArtworkRing[]; pending?: boolean;
+}) {
+  const visible = rings.filter(({ preview }) => preview).slice(0, 4);
+  const remaining = order.itemsCount - visible.length;
+  return <div className={styles.media} data-order-artwork aria-hidden>
+    <div className={styles.art} data-image-layout data-portraits={visible.length || undefined}>
+      {visible.length ? visible.map((ring) => <OrderRingThumbnail key={ring.id ?? ring.itemNo} design={ring.preview} materialName={ring.materialName}
+        exhibition className={styles.ringMount} />)
+        : pending ? <Skeleton className={styles.imageSkeleton} /> : <OrderRingArtwork count={order.itemsCount} className={styles.ringMount} />}
+    </div>
+    {visible.length > 0 && remaining > 0 && <span className={styles.moreRings}>+{remaining}</span>}
+  </div>;
+}
+
+export function OrderJournalRow({ order, design, guestArtwork, pending, href, open, preview, featured }: {
+  order: Order; design?: OrderDesignSnapshot; pending?: boolean; href: string; open: () => void;
+  guestArtwork?: GuestArtwork; preview?: () => void; featured?: boolean;
+}) {
+  const { title, tone, action, note, rings, ringCountLabel } = describeOrderExhibit(order, design, guestArtwork);
+  const mainRing = rings[0];
+  return <li className="min-w-0" data-preview-current={featured || undefined}>
     <Link href={href} prefetch={false} scroll={false} data-order-id={order.id}
-      aria-label={[action, order.orderNo, ...(rings?.map(({ templateName }) => templateName) ?? []), title].join(" · ")}
+      data-preview-index={Boolean(preview) || undefined}
+      aria-label={[action, order.orderNo, ringCountLabel, mainRing?.templateName, title].filter(Boolean).join(" · ")}
       onNavigate={(event) => { event.preventDefault(); open(); }}
-      className={cn(row, customerUi.focus, "group -outline-offset-2 hover:bg-ring-accent/7 motion-safe:transition-colors motion-safe:duration-150")}>
-      <div className={cn(artLayout, rings?.length !== 2 && "sm:grid-cols-1 sm:justify-self-stretch sm:px-2")} aria-hidden>
-        {rings?.length ? rings.map((ring) => <OrderRingThumbnail key={ring.id} design={ring.preview} materialName={ring.materialName} />)
-          : pending ? <Skeleton className={cn(tile, "rounded-md")} /> : <OrderRingArtwork count={order.itemsCount} className="rounded-md" />}
-      </div>
-      <div className="grid min-w-0 gap-1.5">
-        {rings?.length ? <ul className="grid min-w-0 gap-1" aria-label="Rings in this order">
-          {rings.map(({ id, templateName, materialName, targetSize }) => <li key={id} className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-            <span className="font-serif text-xl leading-tight font-semibold wrap-anywhere sm:text-[1.5rem]">{templateName}</span>
-            {(materialName || targetSize) && <span className="text-xs text-customer-muted">{[materialName, targetSize && `Size ${targetSize}`].filter(Boolean).join(" · ")}</span>}
-          </li>)}
-        </ul> : pending ? <Skeleton className="h-6 w-60 max-w-full" /> : <h2 className="font-serif text-xl leading-tight font-semibold">{order.itemsCount === 1 ? "1 ring" : `${order.itemsCount} rings`}</h2>}
-        <p className={cn("text-sm font-semibold", status.tone === "error" && "text-customer-error", status.tone === "success" && "text-customer-success")}>{title}</p>
-        {note && <p className="text-sm leading-relaxed text-customer-muted">{note}</p>}
-        <p className="text-xs leading-5 wrap-anywhere text-customer-muted sm:text-sm">
-          <span className="tabular-nums">{order.orderNo}</span> · <time dateTime={order.createdAt}>{galleryOrderDate.format(new Date(order.createdAt))}</time>
-        </p>
-      </div>
-      <div className="col-start-2 grid justify-items-start gap-1 sm:col-start-3 sm:justify-items-end sm:text-right">
-        <p className="font-sans text-sm font-semibold wrap-anywhere tabular-nums sm:text-base">{amount}</p>
-        <span className={cn("flex min-h-8 items-center gap-2 text-sm font-medium", status.tone === "warning" && "underline underline-offset-4")}>
-          {action}
-        </span>
+      onPointerEnter={preview && ((event) => { if (event.pointerType === "mouse") preview(); })}
+      onFocus={preview}
+      className={cn(styles.row, customerUi.focus)}>
+      <OrderExhibitArtwork order={order} rings={rings} pending={pending} />
+      <div className={styles.caption}>
+        <div className={styles.orderTop}>
+          <p className={styles.orderMeta}>
+            <span className={styles.orderNumber}>{order.orderNo}</span>
+            <time className={styles.orderDate} dateTime={order.createdAt}>{galleryOrderDate.format(new Date(order.createdAt))}</time>
+          </p>
+          <OrderStateLabel tone={tone}>{title}</OrderStateLabel>
+        </div>
+        <div className={styles.designCopy}>
+          {mainRing ? <>
+            <h2 className={styles.ringName}>{mainRing.templateName}</h2>
+            <p className={styles.ringSpec}>{order.itemsCount > 1 ? ringCountLabel :
+              [mainRing.materialName, mainRing.targetSize && `Size ${mainRing.targetSize}`].filter(Boolean).join(" · ") || ringCountLabel}</p>
+          </> : pending ? <Skeleton className="h-6 w-60 max-w-full" /> : <h2 className={styles.ringName}>{ringCountLabel}</h2>}
+          {note && <p className={styles.ringSpec}>{note}</p>}
+        </div>
+        <div className={styles.orderEnd}>
+          <OrderAmount order={order} />
+          <span className={styles.orderAction}>{action}<span><ArrowUpRight size={15} aria-hidden /></span></span>
+        </div>
       </div>
     </Link>
   </li>;
 }
 
-export function OrderJournalSkeleton({ count = 5 }: { count?: number }) {
-  return <div aria-hidden>
-    {Array.from({ length: count }, (_, index) => <div key={index} className={row}>
-      <Skeleton className={cn(tile, "row-span-2 rounded-md sm:row-span-1 sm:mx-auto sm:w-22")} />
-      <div className="grid gap-2">
-        <Skeleton className="h-3 w-20" />
-        <Skeleton className="h-5 w-40 max-w-full" />
-        <Skeleton className="h-3 w-28 max-w-full" />
-      </div>
-      <div className="col-start-2 grid gap-2 sm:col-start-3 sm:justify-items-end">
-        <Skeleton className="h-4 w-20" />
-        <Skeleton className="h-3 w-24" />
+export function OrderJournalSkeleton({ count = 3 }: { count?: number; strip?: boolean }) {
+  return <div className={styles.ledger} aria-hidden>
+    {Array.from({ length: count }, (_, index) => <div key={index}>
+      <div className={styles.row}>
+        <div className={styles.media}><Skeleton className={styles.imageSkeleton} /></div>
+        <div className={styles.caption}>
+          <div className={styles.orderTop}>
+            <Skeleton className="h-3 w-36 max-w-full" />
+            <Skeleton className="h-4 w-22 max-w-full rounded-full" />
+          </div>
+          <div className={styles.designCopy}>
+            <Skeleton className="h-6 w-60 max-w-full" />
+            <Skeleton className="h-4 w-36 max-w-full" />
+          </div>
+          <div className={styles.orderEnd}>
+            <Skeleton className="h-5 w-24 max-w-full" />
+            <Skeleton className="h-4 w-26 max-w-full" />
+          </div>
+        </div>
       </div>
     </div>)}
   </div>;

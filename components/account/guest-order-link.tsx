@@ -95,7 +95,7 @@ export function GuestOrderLink({ recoverOnly, orderId, done, panelClass, buttonC
         </form>
       ) : (
         <div className="mt-3 flex flex-wrap gap-2">
-          {error?.status === 401 && <Link href={accountSignInHref(`/order-status?${new URLSearchParams({
+          {error?.status === 401 && <Link href={accountSignInHref(`/orders?${new URLSearchParams({
             view: "guest", ...(orderId && { order: orderId }),
           })}`)} className={buttonClass}>Sign in</Link>}
           <button type="button" className={buttonClass} disabled={Boolean(pending)} onClick={() => void load("review")}>

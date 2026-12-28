@@ -1,12 +1,27 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useSyncExternalStore } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 import type { OrderStatusSelection } from "@/lib/account-orders";
 import { galleryHref, readGalleryQuery, type GalleryQuery } from "@/lib/orders/order-gallery-query";
 
 const locationChanged = "memora-orders-location";
 const getSearch = () => window.location.search.slice(1);
+const currentHref = () => window.location.pathname + window.location.search;
+
+type GalleryReturn = { ordersScroll: number; ordersFocus: string; ordersFromPreview?: boolean; ordersRing?: number };
+let returnWatch: AbortController | undefined;
+let restoredGallery: { href: string; state: GalleryReturn } | undefined;
+
+export function readOrderGalleryReturn() {
+  if (typeof window === "undefined") return undefined;
+  const state = window.history.state as Partial<GalleryReturn> | null;
+  return state?.ordersFocus ? state : restoredGallery?.href === currentHref() ? restoredGallery.state : undefined;
+}
+
+export function clearOrderGalleryReturn() {
+  restoredGallery = undefined;
+}
 
 function subscribe(listener: () => void) {
   window.addEventListener(locationChanged, listener);
@@ -18,8 +33,14 @@ function subscribe(listener: () => void) {
 }
 
 export function useOrdersLocation() {
-  const initial = useSearchParams().toString();
-  return useSyncExternalStore(subscribe, getSearch, () => initial);
+  const routed = useSearchParams().toString();
+  const search = useSyncExternalStore(subscribe, getSearch, () => routed);
+  // Next commits same-path links after render, without a popstate event.
+  // Keep the immediate history updates used by the reel and its dialogs.
+  useLayoutEffect(() => {
+    if (getSearch() !== search) window.dispatchEvent(new Event(locationChanged));
+  }, [routed, search]);
+  return search;
 }
 
 function updateLocation(href: string, replace: boolean, state: Record<string, unknown> | null = null) {
@@ -38,14 +59,25 @@ export function writeGalleryQuery(query: GalleryQuery, guest: boolean, replace =
   updateLocation(href, replace);
 }
 
-export function openGalleryOrder(query: GalleryQuery, guest: boolean, id: string) {
-  const returnHref = window.location.pathname + window.location.search;
-  window.history.replaceState({ ...window.history.state, ordersScroll: window.scrollY, ordersFocus: id }, "", returnHref);
-  updateLocation(galleryHref(query, guest, id), false, { ordersReturn: returnHref });
+export function openGalleryOrder(query: GalleryQuery, guest: boolean, id: string, fromPreview = false, ordersRing?: number, previewRing?: number) {
+  const returnHref = currentHref();
+  const state = { ordersScroll: window.scrollY, ordersFocus: id, ordersFromPreview: fromPreview, ordersRing };
+  returnWatch?.abort();
+  clearOrderGalleryReturn();
+  returnWatch = new AbortController();
+  // The router can replace custom history data during a route commit.
+  window.addEventListener("popstate", () => {
+    if (currentHref() !== returnHref) return;
+    returnWatch?.abort();
+    restoredGallery = { href: returnHref, state };
+  }, { capture: true, signal: returnWatch.signal });
+  window.history.replaceState({ ...window.history.state, ...state }, "", returnHref);
+  updateLocation(galleryHref(query, guest, id), false, { ordersReturn: returnHref, previewRing });
 }
 
 export function backToOrderGallery(guest: boolean) {
-  if (typeof window.history.state?.ordersReturn === "string") window.history.go(-1 - (window.history.state.orderSubviewDepth ?? 0));
+  const state = window.history.state;
+  if (typeof state?.ordersReturn === "string") window.history.go(-1 - (state.orderSubviewDepth ?? 0) - Number(state.orderTaskReturn === true));
   else updateLocation(galleryHref(currentGalleryQuery(), guest), true);
 }
 
@@ -54,27 +86,28 @@ export function navigateAccountOrderSubview(selection: OrderStatusSelection) {
   const history = window.history.state;
   const depth: number = history?.orderSubviewDepth ?? 0;
   const isSubview = Boolean(selection.ringId || selection.paymentId || selection.transactionId);
+  const replacingDocument = Boolean((selection.paymentId || selection.transactionId) && (query.has("payment") || query.has("transaction")));
   if (!isSubview && depth && history.orderSubviewHasOverview) {
     window.history.go(-depth);
     return;
   }
   const hasOverview = depth ? history.orderSubviewHasOverview === true : !["ring", "payment", "transaction"].some((key) => query.has(key));
-  for (const key of ["ring", "payment", "transaction", "claim", "task", "quote", "quoteVersion"]) query.delete(key);
+  const keepTask = !selection.ringId && (selection.paymentId || selection.transactionId || query.has("payment") || query.has("transaction"));
+  for (const key of ["ring", "payment", "transaction", "claim"]) query.delete(key);
+  if (!keepTask) for (const key of ["task", "quote", "quoteVersion"]) query.delete(key);
   if (selection.ringId) query.set("ring", selection.ringId);
   if (selection.paymentId) query.set("payment", selection.paymentId);
   if (selection.transactionId) query.set("transaction", selection.transactionId);
   if (selection.claim) query.set("claim", "1");
-  updateLocation("/order-status?" + query, !isSubview, {
-    ...history, orderSubviewHasOverview: hasOverview, orderSubviewDepth: isSubview ? depth + 1 : 0,
+  const hash = selection.ringId ? "" : window.location.hash;
+  updateLocation("/orders?" + query + hash, !isSubview || replacingDocument, {
+    ...history, orderSubviewHasOverview: hasOverview, orderSubviewDepth: isSubview ? depth + Number(!replacingDocument) : 0,
   });
 }
 
 export function openOrderTask(task: "payment" | "quote", quote?: { id: string; versionNo: number }) {
   const query = new URLSearchParams(window.location.search);
   const replacing = query.has("task");
-  if (!replacing) {
-    window.history.replaceState({ ...window.history.state, orderTaskScroll: window.scrollY }, "", window.location.href);
-  }
   if (replacing) {
     query.delete("quote");
     query.delete("quoteVersion");
@@ -84,8 +117,8 @@ export function openOrderTask(task: "payment" | "quote", quote?: { id: string; v
     query.set("quote", quote.id);
     query.set("quoteVersion", String(quote.versionNo));
   }
-  updateLocation("/order-status?" + query, replacing, {
-    ...window.history.state, orderTaskScroll: undefined, orderTaskReturn: !replacing || window.history.state?.orderTaskReturn === true,
+  updateLocation("/orders?" + query + window.location.hash, replacing, {
+    ...window.history.state, orderTaskReturn: !replacing || window.history.state?.orderTaskReturn === true,
   });
 }
 
@@ -96,5 +129,5 @@ export function closeOrderTask() {
   }
   const query = new URLSearchParams(window.location.search);
   for (const key of ["task", "quote", "quoteVersion"]) query.delete(key);
-  updateLocation("/order-status?" + query, true, window.history.state);
+  updateLocation("/orders?" + query + window.location.hash, true, window.history.state);
 }

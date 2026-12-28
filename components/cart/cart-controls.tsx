@@ -94,14 +94,14 @@ export function CartSelection({ selected, selectable, checked, toggleAll, remove
   const selectionChanged = confirmedCount !== count || confirmation.some((id, index) => id !== selected[index]);
   return <div className="flex flex-wrap items-center justify-between gap-x-2 border-y border-customer-border/45 py-1">
     <label className="inline-flex min-h-11 items-center gap-2 rounded-md px-1 text-sm font-medium has-focus-visible:outline-2 has-focus-visible:outline-customer-ink">
-      <input type="checkbox" className="size-[19px] accent-customer-ink" disabled={locked || !selectable} checked={checked === true}
+      <input type="checkbox" className="size-5 accent-customer-ink" disabled={locked || !selectable} checked={checked === true}
         ref={(input) => { if (input) input.indeterminate = checked === "mixed"; }}
         aria-checked={checked} onChange={toggleAll} />
       Select all
     </label>
     <div className="ml-auto flex min-h-11 flex-wrap items-center justify-end gap-x-2">
       <p aria-live="polite" className="text-right text-xs whitespace-nowrap text-customer-muted sm:text-sm">{count} selected</p>
-      <div hidden={!count && !removing}>
+      <div className="w-20 shrink-0 sm:w-32">
       <StandardConfirmation destructive onOpenChange={(open) => { if (open) setConfirmation([...selected]); }}
         title={`Remove ${confirmedCount} selected ${confirmedCount === 1 ? "ring" : "rings"}?`}
         description={selectionChanged ? "Your selection changed. Close this dialog and review it again."
@@ -113,7 +113,8 @@ export function CartSelection({ selected, selectable, checked, toggleAll, remove
         onConfirm={() => remove(confirmation)} trigger={
           <Button type="button" variant="customer-danger-link" size="customer"
             aria-label={`Remove ${count} selected ${count === 1 ? "ring" : "rings"}`} disabled={locked || stale || count === 0 || count !== removableCount}
-            className="gap-1 px-1 text-xs whitespace-nowrap sm:text-sm">
+            className={cn("w-full gap-1 px-1 text-xs whitespace-nowrap sm:text-sm",
+              !count && !removing && "invisible opacity-0")}>
             <Trash2 aria-hidden className="size-3.5 shrink-0" />
             <span>{removing ? "Removing…" : <>Remove<span className="max-sm:hidden"> selected</span></>}</span>
           </Button>

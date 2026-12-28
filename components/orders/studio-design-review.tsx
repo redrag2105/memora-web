@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AccountDesignReview } from "@/components/account/account-design-review";
+import { CustomerState } from "@/components/ui/customer-feedback";
 import { CustomerAccess } from "@/components/ui/customer-access";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -53,8 +54,8 @@ export function StudioDesignReview({ orderId, ringId, versionId, kind, backHref,
   const sibling = history?.unfinishedSoundwaveRing;
   if (failed === "sign-in") return <CustomerAccess title="Open your engraving" description="Sign in to continue reviewing this ring."
     href={accountSignInHref(window.location.pathname + window.location.search)} />;
-  if (failed) return <div className="space-y-3"><p role="alert" className="text-sm text-customer-error">The current design could not be verified.</p>
-    <Button type="button" variant="customer-secondary" size="customer" onClick={() => { setFailed(undefined); setAttempt((value) => value + 1); }}>Try again</Button></div>;
+  if (failed) return <CustomerState appearance="story" title="Design unavailable" description="We couldn’t verify this version of your ring. Try loading it again." error>
+    <Button type="button" variant="customer-secondary" size="customer" onClick={() => { setFailed(undefined); setAttempt((value) => value + 1); }}>Try again</Button></CustomerState>;
   if (!history?.designEdit || !version) return <div className="grid gap-3" role="status"><span className="sr-only">Loading saved design…</span>
     <Skeleton className="h-28 w-full" /><Skeleton className="h-11 w-40" /></div>;
   return <AccountDesignReview order={orderId} ring={ringId} version={version} history={history} design={history.designEdit} workspace

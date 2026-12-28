@@ -1,6 +1,7 @@
 "use client";
 
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
+import { OrderSelect } from "./orders/order-fields";
 import { CustomerAccess } from "@/components/ui/customer-access";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CustomerNotice, CustomerState, CustomerStatus } from "@/components/ui/customer-feedback";
@@ -155,30 +156,27 @@ export function AccountClaims({ audience = "account", initialSelection = { page:
           </CustomerNotice>
         ) : <CustomerNotice tone="error" className="mb-4">{cancellationNotice.error}</CustomerNotice>
       )}
-      {!selection.claimId && view.state !== "signed-out" && (
-        <label className={cn(customerUi.label, "mb-6 max-w-xs")}>
-          Claim status
-          <select className={customerUi.control}
-            value={selection.status ?? ""} onChange={(event) => select({ page: 1, status: claimStatus.safeParse(event.target.value).data }, false)}>
-            <option value="">All statuses</option>
-            {claimStatus.options.map((status) => <option key={status} value={status}>{claimStatuses[status]}</option>)}
-          </select>
-        </label>
+      {!selection.claimId && view.state === "list" && (view.result.claims.length > 0 || selection.status) && (
+        <div className="mb-6 max-w-xs">
+          <OrderSelect label="Claim status" value={selection.status ?? "all"}
+            options={[["all", "All statuses"], ...claimStatus.options.map(status => [status, claimStatuses[status]] as const)]}
+            onChange={value => select({ page: 1, status: claimStatus.safeParse(value).data }, false)} />
+        </div>
       )}
       {view.state === "loading" && <ClaimsLoading detail={Boolean(selection.claimId)} back={
         <button type="button" className={listLink} onClick={back}><ArrowLeft size={16} aria-hidden /> Back to claims</button>
       } />}
       {view.state === "signed-out" && (
-        audience === "guest" ? <CustomerState titleRef={heading} title="View your guest claims"
+        audience === "guest" ? <CustomerState appearance="story" titleRef={heading} title="View your guest claims"
           description="Verify the email you used at checkout to access claims for that order.">
-          <Link href={`/order-status?${new URLSearchParams({ view: "guest", return: guestClaimsHref(selection) })}`}
+          <Link href={`/orders?${new URLSearchParams({ view: "guest", return: guestClaimsHref(selection) })}`}
             className={listAction}>Verify email in Guest Orders</Link>
         </CustomerState> : <CustomerAccess titleRef={heading} title={selection.claimId ? "Open your claim" : "Track your claims"}
           description="Sign in to see claim updates or respond to a request from Memora."
           href={accountSignInHref(`/account/claims?${returnQuery}`)} />
       )}
       {view.state === "error" && (
-        <CustomerState titleRef={heading} title="Could not load claims" description={view.message} error>
+        <CustomerState appearance="story" titleRef={heading} title="Could not load claims" description={view.message} error>
           <button type="button" className={listAction} onClick={retry}>Try again</button>
           {selection.claimId && <button type="button" className={listLink} onClick={back}>Back to claims</button>}
         </CustomerState>
@@ -208,12 +206,15 @@ export function AccountClaims({ audience = "account", initialSelection = { page:
               </ul>
             </>
           ) : view.result.page === 1 && !selection.status && audience === "account" ?
-            <CustomerState titleRef={heading} appearance="compact" title="You have no claims yet."
+            <CustomerState appearance="story" titleRef={heading} title="No claims yet"
               description="Open an order to see the service options available for your ring.">
-              <Button asChild variant="customer-secondary" size="customer"><Link href="/order-status">View my orders</Link></Button>
+              <Button asChild variant="customer-secondary" size="customer"><Link href="/orders">View my orders</Link></Button>
             </CustomerState> :
-            <CustomerState titleRef={heading} title={view.result.page > 1 ? "There are no claims on this page."
-              : selection.status ? "No claims match the selected status." : "You have no claims yet."} />}
+            <CustomerState appearance="story" titleRef={heading} title={view.result.page > 1 ? "There are no claims on this page."
+              : selection.status ? "No matching claims" : "You have no claims yet."}>
+              {selection.status ? <button type="button" onClick={() => select({ page: 1 })}>Clear filters</button>
+                : <Link href={audience === "guest" ? "/orders?view=guest" : "/orders"}>View my orders</Link>}
+            </CustomerState>}
           {(view.result.totalPages > 1 || view.result.page > 1) && (
             <nav aria-label="Claim pages" className={cn(customerUi.actionArea, "mt-5")}>
               {view.result.page > 1 && (

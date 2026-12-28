@@ -9,7 +9,7 @@ type FrameHeader = "overlay" | "reserved" | "none";
 type FrameFooter = "essential" | "micro" | "page" | "none";
 
 const editorialPages = new Set(["/", "/about", "/blog", "/collection"]);
-const utilityPages = new Set(["/order-status", "/account/claims", "/account/memory"]);
+const utilityPages = new Set(["/orders", "/account/claims", "/account/memory"]);
 const essentialPages = new Set(["/cart", "/sizing", "/privacy/biometrics", "/privacy/requests"]);
 const authPages = new Set(["/forgot-password", "/account/reset-password", "/auth/error"]);
 const redirectPages = new Set([
@@ -45,7 +45,7 @@ function chrome(header: HeaderVariant, footer: FooterVariant, frameHeader: Frame
 
 export function storefrontPolicy(pathname: string, state?: StorefrontScreenState) {
   const path = normalize(pathname);
-  if (redirectPages.has(path) || /^\/(?:product\/[^/]+|orders(?:\/[^/]+(?:\/delivery)?)?)$/.test(path) || previewPages.has(path)) {
+  if (redirectPages.has(path) || /^\/(?:product\/[^/]+|orders\/[^/]+(?:\/delivery)?)$/.test(path) || previewPages.has(path)) {
     return chrome("none", "none");
   }
   if (path === "/checkout") return state === "checkout-complete" ? chrome("none", "none")
@@ -84,7 +84,7 @@ export function isProductDetailPath(pathname: string) {
 const screenQueryKeys: Record<string, readonly string[]> = {
   "/checkout": ["ring", "purchase", "resume", "deposit", "scope"],
   "/profile": ["section"],
-  "/order-status": ["order", "view", "ring", "payment", "transaction", "notice", "claim", "task", "quote", "quoteVersion"],
+  "/orders": ["order", "view", "ring", "notice", "claim"],
   "/account/claims": ["claim", "view"],
   "/account/memory": ["card", "order", "mode"],
   "/consultation": ["view"],

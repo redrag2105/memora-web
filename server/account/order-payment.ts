@@ -89,7 +89,7 @@ export async function orderPaymentRoute(request: Request, scope: "account" | "gu
     let transactionId = pendingAttempt?.transactionId;
     let created: ReturnType<typeof orderPaymentReceipt.parse>["data"] | undefined;
     if (!transactionId) {
-      const destination = new URL(input.returnToCheckout ? "/checkout" : "/order-status", origin);
+      const destination = new URL(input.returnToCheckout ? "/checkout" : "/orders", origin);
       destination.searchParams.set(input.returnToCheckout ? "deposit" : "order", orderId);
       if (scope === "account" && input.returnToCheckout) destination.searchParams.set("scope", "account");
       if (scope === "guest" && !input.returnToCheckout) destination.searchParams.set("view", "guest");

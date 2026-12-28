@@ -1,5 +1,5 @@
 const destinations = [
-  { title: "Orders", href: "/order-status" },
+  { title: "Orders", href: "/orders" },
   { title: "My Designs", href: "/account/designs" },
   { title: "My Memories", href: "/account/memory" },
   { title: "Claims", href: "/account/claims" },

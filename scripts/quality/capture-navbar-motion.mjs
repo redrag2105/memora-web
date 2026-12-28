@@ -266,7 +266,7 @@ async function interactions(viewport, reducedMotion, signedIn = false) {
       await page.keyboard.press("Escape");
       await inbox.waitFor({ state: "hidden" });
       await closed();
-      for (const [label, url] of [["Shopping bag", "/cart"], ["Orders", "/order-status"], ["My Memora", "/profile"]]) {
+      for (const [label, url] of [["Shopping bag", "/cart"], ["Orders", "/orders"], ["My Memora", "/profile"]]) {
         await page.locator(shell).getByRole("link", { name: label, exact: true }).click();
         await page.waitForURL(`**${url}`, { waitUntil: "commit", timeout: 90_000 });
         await page.goto(current, { waitUntil: "domcontentloaded", timeout: 90_000 });
@@ -407,7 +407,7 @@ async function navigationMatrix(viewport, count, origin, campaign) {
     if (width === 1440 || signedIn) {
       const foot = page.locator("[data-storefront-footer=full]");
       await expect(foot.getByRole("navigation", { name: "Privacy" })).toBeVisible();
-      await expect(foot.getByRole("link", { name: "Track an order" })).toHaveAttribute("href", "/order-status");
+      await expect(foot.getByRole("link", { name: "Track an order" })).toHaveAttribute("href", "/orders");
       const top = foot.getByRole("link", { name: "Back to top" });
       await foot.evaluate(node => node.scrollIntoView({ behavior: "instant", block: "end" }));
       await footerShot(foot, `maison-${width}`);
@@ -458,7 +458,7 @@ async function commerceDestinations() {
     await expect(nav).toHaveAttribute("data-navbar-presentation", "commerce");
   };
   try {
-    await visit("/order-status");
+    await visit("/orders");
     await assertStable();
     await expect(page.getByText(/N2-QA-001/)).toBeVisible({ timeout: 15000 });
     await page.screenshot({ path: join(output, "orders.png"), animations: "disabled" });

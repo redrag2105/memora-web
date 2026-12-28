@@ -39,16 +39,17 @@ export function FolioPaper({ children, compact, presentation, studioReview }: {
     data-studio-review-bill={studioReview || undefined}>{children}</div>;
 }
 
-export function FolioBillHeader({ title, count, reference, presentation, bagCount }: {
-  title?: string; count?: number; reference?: string; presentation?: "cart"; bagCount?: number;
+export function FolioBillHeader({ title, count, reference, presentation, bagCount, action }: {
+  title?: string; count?: number; reference?: string; presentation?: "cart"; bagCount?: number; action?: ReactNode;
 }) {
   return <header className={styles.billHeader}>
     {presentation !== "cart" && <MemoraBrandLogo size="sm" variant="ocean" />}
     {title && <h2 className={styles.billTitle}>{title}</h2>}
-    {(count !== undefined || reference) && <div className={cn(styles.metadata, presentation === "cart" && styles.receiptMeta)}>
-      {count !== undefined && <span>{presentation === "cart" ? `${count} of ${bagCount ?? count} ${(bagCount ?? count) === 1 ? "ring" : "rings"} selected`
+    {(count !== undefined || reference || action) && <div className={cn(styles.metadata, presentation === "cart" && styles.receiptMeta)}>
+      {count !== undefined && <span>{presentation === "cart" ? `${count} of ${bagCount ?? count} rings selected`
         : `${count} ${count === 1 ? "piece" : "pieces"}`}</span>}
       {reference && <span>Reference {reference}</span>}
+      {action}
     </div>}
   </header>;
 }
@@ -73,11 +74,8 @@ export function FolioBillItem({ item, thumbnail, detail, expanded }: {
 }
 
 export function FolioBillTotals({ document, live, presentation }: { document: FolioDocument; live?: boolean; presentation?: "salon" }) {
-  const rows = folioDocumentRows(document);
-  const visibleRows = document.kind === "cart-estimate" && !document.preview
-    ? rows.filter(({ id }) => id !== "subtotal") : rows;
   return <dl className={styles.totals} aria-live={live ? "polite" : undefined}>
-    {visibleRows.map(({ id, label, amount, emphasis, unavailableLabel, zeroLabel, priceStyle }, index) => {
+    {folioDocumentRows(document).map(({ id, label, amount, emphasis, unavailableLabel, zeroLabel, priceStyle }, index) => {
       const style = priceStyle ?? (presentation === "salon" && ["deposit", "due", "paid"].includes(id) ? "deposit"
         : presentation === "salon" && emphasis ? "total" : undefined);
       return <div key={`${id}:${index}`} className={styles.line} data-emphasis={emphasis ? "" : undefined} data-price-style={style}>
@@ -116,9 +114,9 @@ export function FolioBillItems({ items, thumbnail, itemDetail, compact = false, 
   </div>;
 }
 
-export function FolioBill({ title, document, compact = false, productDisclosure, actions, presentation, cartItems, selectedCount, bagCount, ...products }: BillProducts & {
+export function FolioBill({ title, document, compact = false, productDisclosure, actions, presentation, previewAction, bagCount, ...products }: BillProducts & {
   title?: string; document: FolioDocument; compact?: boolean; actions?: ReactNode; productDisclosure?: ProductDisclosure;
-  presentation?: "cart"; cartItems?: ReactNode; selectedCount?: number; bagCount?: number;
+  presentation?: "cart"; previewAction?: ReactNode; bagCount?: number;
 }) {
   const { items } = products;
   const reference = document.kind === "issued-invoice" ? document.invoiceReference
@@ -132,13 +130,12 @@ export function FolioBill({ title, document, compact = false, productDisclosure,
       <span>Lunar New Year offer <small>Pricing preview</small></span>
       <strong>−{lunarCampaign.proposedRate}%</strong>
     </div>}
-    <FolioBillHeader title={title} count={selectedCount ?? (items.length || cart ? items.reduce((total, item) => total + item.quantity, 0) : undefined)}
-      reference={reference} presentation={presentation} bagCount={bagCount} />
+    <FolioBillHeader title={title} count={items.length || cart ? items.reduce((total, item) => total + item.quantity, 0) : undefined}
+      reference={reference} presentation={presentation} bagCount={bagCount} action={cart && items.length > 0 ? previewAction : undefined} />
     {(document.kind === "checkout-preview" || cartPreview && !promotion) &&
       <p className={styles.metadata}>Development pricing preview</p>}
     {!cart && <FolioBillItems {...products} compact={compact} productDisclosure={productDisclosure} />}
-    {cart && cartItems}
-    <FolioBillTotals document={document} live={compact} />
+    {(!cart || items.length > 0) && <FolioBillTotals document={document} live={compact} />}
     {actions && <div className={styles.actions}>{actions}</div>}
   </FolioPaper>;
 }

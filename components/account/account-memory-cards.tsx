@@ -290,7 +290,7 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
   const canEditPoster = view.state === "detail" && view.editAccess === "ready";
   const selectedLayout = view.state === "detail" && canEditPoster && memoryLayout(view.card.template);
   const orderId = view.state === "detail" ? view.orderId : selection.orderId;
-  const orderHref = orderId ? `/order-status?${new URLSearchParams({ order: orderId })}` : undefined;
+  const orderHref = orderId ? `/orders?${new URLSearchParams({ order: orderId })}` : undefined;
   const editorOnly = Boolean(selection.edit && canEditPoster);
   const showcase = view.state === "detail" && view.card.status === "ACTIVE" && !selection.edit && !selection.settings;
   useStorefrontChromeScreen(editorOnly ? "memory-editor" : showcase ? "memory-showcase"
@@ -310,7 +310,7 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
 
   return (
     <section className="mt-4" aria-busy={view.state === "loading" || retrying}>
-      {!selection.cardId && <nav aria-label="Memory cards by status" className="mb-5 flex flex-wrap gap-x-5 border-b border-customer-border/35">
+      {!selection.cardId && view.state !== "signed-out" && view.state !== "list-issue" && <nav aria-label="Memory cards by status" className="mb-5 flex flex-wrap gap-x-5 border-b border-customer-border/35">
         {(Object.entries(shelves) as [MemoryShelf, string][]).map(([tab, label]) => <StorefrontLink key={tab} href={memoryHref({ page: 1, tab })}
           aria-current={tab === selection.tab ? "page" : undefined}
           className="inline-flex min-h-11 cursor-pointer items-center border-b-2 border-transparent px-1 text-sm text-customer-muted transition-colors hover:text-customer-ink aria-[current=page]:border-ring-primary aria-[current=page]:font-semibold aria-[current=page]:text-customer-ink">
@@ -325,14 +325,14 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
           </StorefrontLink>
       } />}
       {view.state === "signed-out" && (
-        <CustomerAccess titleRef={panelHeading} title="Open your Digital Memories"
+        <CustomerAccess artwork="memory" titleRef={panelHeading} title="Open your Digital Memories"
           description="Sign in to view your Memory cards and manage who can access them."
           href={accountSignInHref(memoryHref(selection))} />
       )}
       {view.state === "list-issue" && <AccountCollectionState key={view.issue} titleRef={panelHeading}
         collection="Memory cards" issue={view.issue} returnTo={listReturn} retrying={retrying} onRetry={retry} />}
       {view.state === "error" && (
-        <CustomerState titleRef={panelHeading} title={view.unavailable ? "This Memory card is unavailable." : "We couldn't load this Memory card."}
+        <CustomerState appearance="story" artwork="memory" titleRef={panelHeading} title={view.unavailable ? "This Memory card is unavailable." : "We couldn't load this Memory card."}
           description={view.unavailable ? undefined : unavailable} error>
           {!view.unavailable && <Button variant="customer-secondary" size="customer" pending={retrying}
             pendingLabel="Checking…" type="button" onClick={retry}>Try again</Button>}
@@ -351,7 +351,7 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
           {selection.tab === "active" && <Button asChild variant="editorial-ivory" size="customer">
             <StorefrontLink href={memoryHref({ tab: "pending", page: 1 })}>View pending Memories</StorefrontLink>
           </Button>}
-          <Button asChild variant="customer-tertiary" size="customer"><StorefrontLink href="/order-status">View my orders</StorefrontLink></Button>
+          <Button asChild variant="customer-tertiary" size="customer"><StorefrontLink href="/orders">View my orders</StorefrontLink></Button>
         </CustomerState> :
         <CustomerState appearance="compact" titleRef={panelHeading} title="This page has no Memory cards."
           description="Go back to the first page to see your latest cards.">
@@ -443,7 +443,7 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
                   : "Open this ring from My Orders to check its initial payment and edit its poster."}</p>
             {view.editAccess === "unavailable"
               ? <Button type="button" className="mt-3" variant="customer-secondary" size="customer" pending={retrying} pendingLabel="Checking…" onClick={retry}>Check again</Button>
-              : <Button asChild className="mt-3" variant="customer-secondary" size="customer"><StorefrontLink href={orderHref ?? "/order-status"}>
+              : <Button asChild className="mt-3" variant="customer-secondary" size="customer"><StorefrontLink href={orderHref ?? "/orders"}>
                 {orderId ? "View order" : "Open My Orders"}
               </StorefrontLink></Button>}
           </div>}

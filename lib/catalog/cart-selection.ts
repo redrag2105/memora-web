@@ -32,11 +32,6 @@ export function displayedCartEstimate(saved: number | null | undefined, latest?:
   return latest ?? (saved && saved > 0 ? saved : null);
 }
 
-export function cartItemEstimate(item: { estimatedPrice: number; inStock?: boolean }, price?: { isValid: boolean; totalEstimatedPrice?: number }) {
-  if (price ? !price.isValid : item.inStock === false) return null;
-  return displayedCartEstimate(item.estimatedPrice, price?.totalEstimatedPrice);
-}
-
 export function selectedCartEstimate(
   ids: readonly string[],
   items: readonly { draftId: string; estimatedPrice: number | null }[],
@@ -71,8 +66,7 @@ export function cartCheckoutBlock(
       return "Update the unavailable material or gemstone to continue.";
     }
     if (price?.issues?.some(({ code }) => code === "PRICE_CHANGED")) return "Review the updated estimate in Edit design.";
-    if (price?.unavailable) return "The latest estimate couldn’t be verified. Check prices again or deselect this ring.";
     if (price && !price.isValid && !price.unavailable) return "A selected ring needs your review.";
   }
-  if (total === null) return "An estimate is missing. Check prices again or review the selected rings.";
+  if (total === null) return "Estimated price is unavailable. Refresh your cart to try again.";
 }

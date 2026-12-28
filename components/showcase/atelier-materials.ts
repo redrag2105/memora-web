@@ -79,6 +79,13 @@ export function atelierPoster(form: Pick<AtelierForm, "slug" | "poster"> | undef
   return `/showcase/atelier/${finish?.key ?? "yellow"}-${form?.slug ?? "signet"}.webp`;
 }
 
+export function publishedAtelierPortrait(templateCode: string | undefined, materialName: string | undefined) {
+  const form = atelierForms.find((item) => item.templateCode === templateCode?.toUpperCase());
+  const finish = atelierFinishes.find((item) => item.name === materialName?.trim());
+  if (!form || !finish || !finishPosters.has(form.slug)) return;
+  return `/showcase/atelier/${finish.key}-${form.slug}.webp`;
+}
+
 export async function readAtelierForm(form: typeof atelierForms[number], signal: AbortSignal): Promise<AtelierForm | undefined> {
   const response = await fetch(`/api/catalog/studio?ring=${form.templateId}`, { signal });
   if (!response.ok) return;

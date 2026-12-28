@@ -62,5 +62,5 @@ export function deliveryNoticeOrderHref(orderId: string, noticeId?: string, gues
   const query = new URLSearchParams({ order: orderId });
   if (guest) query.set("view", "guest");
   if (noticeId) query.set("notice", noticeId);
-  return `/order-status?${query}`;
+  return `/orders?${query}`;
 }

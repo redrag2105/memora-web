@@ -9,6 +9,7 @@ import { accountDestination, accountEntry } from "@/lib/account-destination";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { accountTextButton } from "./account-form";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export const authenticationBackClass = cn(accountTextButton, "shrink-0 items-center gap-2 no-underline underline-offset-4 hover:bg-transparent hover:underline");
 export const authenticationFormGap = "grid min-w-0 gap-4 sm:gap-5";
@@ -68,12 +69,17 @@ export function AuthenticationScreen({ title, children, ...heading }: Omit<Compo
   );
 }
 
-export function AuthenticationLoading({ destination, entry, backLink, message = "Checking your account…" }: {
+export function AuthenticationLoading({ destination, entry, backLink, message }: {
   destination?: string; entry?: string; backLink?: ReactNode; message?: string;
 }) {
   return <AuthenticationLayout destination={destination} entry={entry} backLink={backLink}>
     <AuthenticationScreen title="My Memora">
-      <p role="status" className="text-sm text-customer-muted">{message}</p>
+      {message ? <p role="status" className="text-sm text-customer-muted">{message}</p> : <div data-loading-region="authentication" className={authenticationFormGap}>
+        <span role="status" className="sr-only">Loading My Memora…</span>
+        <Skeleton className="h-4 w-42" />
+        <Skeleton className="h-12 w-full rounded-[var(--folio-control-radius)]" />
+        <Skeleton className="h-12 w-full rounded-[var(--folio-control-radius)]" />
+      </div>}
     </AuthenticationScreen>
   </AuthenticationLayout>;
 }

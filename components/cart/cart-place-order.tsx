@@ -96,7 +96,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
   const router = useRouter();
   const navigate = useStorefrontNavigation();
   const guest = scope === "guest";
-  const ordersHref = guest ? "/order-status?view=guest" : "/order-status";
+  const ordersHref = guest ? "/orders?view=guest" : "/orders";
   const ticket = originalTicket && (priceReview && "checkoutTicket" in priceReview ? priceReview.checkoutTicket : originalTicket);
   const contactSchema = phonePreviewEnabled ? previewRecipient : checkoutRecipient;
   const [stage, setStage] = useState<CheckoutStage>("details");
@@ -344,7 +344,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
           confirmCartIds(actor, { remove: items.map(({ draftId }) => draftId) });
           const params = new URLSearchParams({ order: order.orderId, ...(guest && { view: "guest" }) });
           const href = order.status === "AWAITING_P1"
-            ? `/checkout?${new URLSearchParams({ deposit: order.orderId, ...(!guest && { scope: "account" }) })}` : `/order-status?${params}`;
+            ? `/checkout?${new URLSearchParams({ deposit: order.orderId, ...(!guest && { scope: "account" }) })}` : `/orders?${params}`;
           setPlaced({ href, number: order.orderNo });
           if (navigate) navigate(href, { replace: true });
           else router.replace(href);

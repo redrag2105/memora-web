@@ -15,7 +15,7 @@ const attempt = z.object({
   requestedAt: date,
   completedAt: date.nullish(),
 });
-const attemptDetail = attempt.extend({ failedAt: date.nullish() });
+const attemptDetail = attempt.extend({ failedAt: date.nullish(), receiptNo: code.nullish(), receiptIssuedAt: date.nullish() });
 const transaction = z.looseObject({ id, orderId: id, paymentStage: code, transactionType: code });
 const listResponse = z.object({
   statusCode: z.literal(200),

@@ -70,7 +70,7 @@ async function recovery(page, width) {
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
   await shot(page, width, "not-found");
-  await go(page, "/profile/guest-orders?next=%2Forder-status");
+  await go(page, "/profile/guest-orders?next=%2Forders");
   await expect(page.getByRole("link", { name: "Sign in to review guest orders" })).toBeVisible();
   await expect(footer(page)).toHaveAttribute("data-storefront-footer", "micro");
   state.account = true;
@@ -94,7 +94,7 @@ async function recovery(page, width) {
   await expect(page.getByText("Your guest orders are now linked to your account.")).toBeVisible();
   assert.equal(state.requestIds.length, 2);
   assert.equal(state.requestIds[0], state.requestIds[1]);
-  await expect(page.getByRole("link", { name: "Continue" })).toHaveAttribute("href", "/order-status");
+  await expect(page.getByRole("link", { name: "Continue" })).toHaveAttribute("href", "/orders");
   await shot(page, width, "guest-order-linked");
 }
 
@@ -379,7 +379,7 @@ async function payment(page, width) {
   await shot(page, width, "payment-receipt");
   await page.keyboard.press("Escape");
   await expect(receiptTrigger).toBeFocused();
-  await expect(page.getByRole("link", { name: /order/i }).first()).toHaveAttribute("href", /\/order-status\?/);
+  await expect(page.getByRole("link", { name: /order/i }).first()).toHaveAttribute("href", /\/orders\?/);
   assert.equal(writes, 0);
 }
 

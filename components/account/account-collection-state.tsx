@@ -15,7 +15,7 @@ export function AccountCollectionState({ collection, issue, returnTo, titleRef, 
   onRetry: () => void;
 }) {
   if (issue === "guest-sync") return (
-    <CustomerState titleRef={titleRef} appearance="compact" title="Bring your orders together."
+    <CustomerState titleRef={titleRef} appearance="story" artwork={collection === "Memory cards" ? "memory" : "ring"} title="Bring your orders together."
       description="Review and link your previous guest purchases to your Memora account.">
       <Button asChild variant="editorial-ivory" size="customer">
         <StorefrontLink href={guestOrderSyncHref(returnTo)}>Review guest orders</StorefrontLink>
@@ -23,7 +23,7 @@ export function AccountCollectionState({ collection, issue, returnTo, titleRef, 
     </CustomerState>
   );
   if (issue === "signed-out") return (
-    <CustomerState titleRef={titleRef} appearance="compact" title={`Sign in to view your ${collection}.`}
+    <CustomerState titleRef={titleRef} appearance="story" artwork={collection === "Memory cards" ? "memory" : "ring"} title={`Sign in to view your ${collection}.`}
       description="Sign in to your Memora account to continue.">
       <Button asChild variant="editorial-midnight" size="customer">
         <StorefrontLink href={accountSignInHref(returnTo)}>Sign in</StorefrontLink>
@@ -33,7 +33,7 @@ export function AccountCollectionState({ collection, issue, returnTo, titleRef, 
   const identity = issue === "identity";
   const forbidden = issue === "forbidden";
   return (
-    <CustomerState titleRef={titleRef} appearance="compact" error={!identity}
+    <CustomerState titleRef={titleRef} appearance="story" artwork={collection === "Memory cards" ? "memory" : "ring"} error={!identity}
       title={identity ? "We couldn't find your customer record." : forbidden ? `This account can't view these ${collection}.` : `We couldn't load your ${collection}.`}
       description={identity ? "Sign out from your account page and sign in again. Contact us if your customer record is still missing."
         : forbidden ? "If you think you should have access, contact us for help."

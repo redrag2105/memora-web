@@ -6,22 +6,26 @@ import { Navbar } from "./navbar";
 import { RouteReveal } from "./route-reveal";
 import { storefrontPolicy, storefrontScreenKey } from "@/lib/ui/storefront-navigation";
 import { cn } from "@/lib/utils";
-import { useStorefrontPresentation, usePendingStorefrontRoute } from "@/components/page-transition-layer";
+import { useCollectionEntry, useStorefrontPresentation, usePendingStorefrontRoute } from "@/components/page-transition-layer";
+import { CollectionEntrance } from "@/components/collection/exhibition-interaction";
 import { StorefrontRouteLoading } from "./storefront-route-loading";
 import { CustomerUtilityFooter } from "./customer-utility-footer";
-import { motionTiming, reducedMotionQuery, storefrontMotion } from "@/lib/motion";
+import { motionTiming, reducedMotionQuery } from "@/lib/motion";
 import { LunarMarquee, useLunarCampaign } from "./lunar-campaign";
 import { GatewayHandoff } from "@/components/shop/designer/studio-gate/gateway-handoff";
 import { StorefrontChromeState, type ActiveChromeScreen } from "./storefront-chrome-state";
 
-export function StorefrontFrame({ children }: { children: ReactNode }) {
+export function StorefrontFrame({ children, accountConsultationEnabled }: { children: ReactNode; accountConsultationEnabled: boolean }) {
   const pathname = usePathname();
   const search = useSearchParams();
   const [screen, setScreen] = useState<ActiveChromeScreen>();
   const [revealedPassage, setRevealedPassage] = useState<number>();
+  const screenKey = storefrontScreenKey(pathname, search);
+  const contentKey = pathname === "/profile" ? pathname : screenKey;
   const lunar = useLunarCampaign();
   const pendingHref = usePendingStorefrontRoute();
   const presentation = useStorefrontPresentation();
+  const collectionEntry = useCollectionEntry();
   const pendingPath = pendingHref?.split("?", 1)[0];
   const pendingPolicy = pendingPath ? storefrontPolicy(pendingPath) : undefined;
   const isCollectionEntry = pendingPath === "/collection";
@@ -31,12 +35,14 @@ export function StorefrontFrame({ children }: { children: ReactNode }) {
   const passageFrame = presentation && (pathname === presentation.from || pathname === presentation.to ||
     presentation.to === "/design/new" && (pathname.startsWith("/design/new/") || pathname === "/profile"))
     ? presentation.finalFrame : undefined;
-  const [transition, setTransition] = useState({ pathname, active: nextCover, exiting: null as string | null, covered: false });
+  const collectionCurtain = !passageFrame && (isCollectionEntry || pathname === "/collection" && collectionEntry !== "restore");
+  const [transition, setTransition] = useState({ pathname, active: nextCover, exiting: null as string | null, coveredScreen: undefined as string | undefined });
   if (transition.pathname !== pathname || transition.active !== nextCover) {
     const changed = transition.pathname !== pathname;
     const previous = transition.active;
-    setTransition({ pathname, active: nextCover, exiting: nextCover ? null : previous,
-      covered: changed ? previous?.split("?", 1)[0] === pathname : transition.covered });
+    const coverArrived = changed && previous?.split("?", 1)[0] === pathname;
+    setTransition({ pathname, active: nextCover, exiting: nextCover || !coverArrived ? null : previous,
+      coveredScreen: changed ? (coverArrived ? screenKey : undefined) : transition.coveredScreen });
   }
   const cover = nextCover ?? transition.exiting;
   const [coverPath, coverSearch] = cover?.split("?", 2) ?? [];
@@ -48,10 +54,10 @@ export function StorefrontFrame({ children }: { children: ReactNode }) {
     const exiting = transition.exiting;
     const timeout = window.setTimeout(() => setTransition((current) =>
       current.exiting === exiting ? { ...current, exiting: null } : current),
-    window.matchMedia(reducedMotionQuery).matches || storefrontMotion(pathname) === "transaction" ? 0 : motionTiming.fast);
+    window.matchMedia(reducedMotionQuery).matches ? 0 : motionTiming.fast);
     return () => window.clearTimeout(timeout);
   }, [pathname, transition.exiting]);
-  const screenState = screen?.key === storefrontScreenKey(pathname, search) ? screen.state : undefined;
+  const screenState = screen?.key === screenKey ? screen.state : undefined;
   const policy = storefrontPolicy(pathname, screenState);
   const { header, footer } = policy.render;
   const hasFrameFooter = footer === "essential" || footer === "micro";
@@ -69,7 +75,7 @@ export function StorefrontFrame({ children }: { children: ReactNode }) {
         blocked={screenState === "gateway-passage"} concealed={concealsArrival} />}
     {lunar && policy.campaign && visiblePolicy.render.header !== "none" &&
       <LunarMarquee mode={lunar} obscured={Boolean(skeleton)} home={pathname === "/"} />}
-    <div id="storefront-content" tabIndex={-1} inert={Boolean(skeleton)}
+    <div id="storefront-content" tabIndex={-1} inert={Boolean(skeleton || isCollectionEntry)}
       data-concierge-block={screenState === "payment-processing" || screenState === "memory-showcase" || screenState === "gateway-passage"
         || screenState === "authentication" || (pathname === "/profile" && screenState !== "account-ready") || undefined}
       data-header-variant={policy.header.variant} data-footer-variant={policy.footer.variant} className={cn(
@@ -77,18 +83,21 @@ export function StorefrontFrame({ children }: { children: ReactNode }) {
       header === "reserved" && !hasFrameFooter && "[--customer-page-min-height:calc(100dvh_-_var(--storefront-header-height))]",
       hasFrameFooter && "flex min-h-dvh flex-col bg-customer-page [--customer-page-min-height:0px]",
     )}>
-      <Suspense>
-        <RouteReveal pathname={pathname} covered={transition.covered || pathname === "/collection"}
-          passage={Boolean(passageFrame)}
-          className={cn("min-w-0", hasFrameFooter && "flex flex-1 flex-col [&>main]:flex-1")}>
+      <RouteReveal pathname={pathname} screenKey={contentKey} covered={transition.coveredScreen === screenKey || pathname === "/collection"}
+        passage={Boolean(passageFrame)}
+        className={cn("min-w-0", hasFrameFooter && "flex flex-1 flex-col [&>main]:flex-1")}>
+        <Suspense fallback={<StorefrontRouteLoading pathname={pathname} search={search}
+          accountConsultationEnabled={accountConsultationEnabled} />}>
           <StorefrontChromeState.Provider value={setScreen}>{children}</StorefrontChromeState.Provider>
-        </RouteReveal>
-      </Suspense>
+        </Suspense>
+      </RouteReveal>
       {hasFrameFooter && <CustomerUtilityFooter variant={footer} checkout={pathname === "/checkout"} />}
     </div>
+    {collectionCurtain && <CollectionEntrance arrived={pathname === "/collection"}
+      documentEntry={!isCollectionEntry && collectionEntry === "document"} />}
     {presentation && passageFrame && <GatewayHandoff key={presentation.id} passageId={presentation.id} frame={passageFrame}
       pathname={pathname} origin={presentation.from} target={presentation.to} onFinished={setRevealedPassage} />}
-    {(pendingPath === "/" || pendingPath === "/design" || isCollectionEntry && !passageFrame) &&
+    {(pendingPath === "/" || pendingPath === "/design" || isCollectionEntry) &&
       <div className="pointer-events-none fixed inset-x-0 top-0 z-[51] h-0.5 bg-ring-accent" role="status">
       <span className="sr-only">{isCollectionEntry ? "Opening collections…" : pendingPath === "/design" ? "Opening Studio…" : "Opening home…"}</span>
     </div>}
@@ -99,7 +108,8 @@ export function StorefrontFrame({ children }: { children: ReactNode }) {
       !skeleton && "pointer-events-none",
       coverNavbar === "reserved" ? "bg-customer-page pt-(--storefront-header-height)" : "bg-ring-background",
     )}>
-      <StorefrontRouteLoading pathname={coverPath} search={new URLSearchParams(coverSearch)} />
+      <StorefrontRouteLoading pathname={coverPath} search={new URLSearchParams(coverSearch)}
+        accountConsultationEnabled={accountConsultationEnabled} />
     </div>}
   </>;
 }

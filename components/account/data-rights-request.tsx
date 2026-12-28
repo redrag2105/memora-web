@@ -6,6 +6,7 @@ import { z } from "zod";
 import { dataRightsRequest, dataRightsTypes } from "@/lib/data-rights";
 import { accountClient } from "@/lib/account-client";
 import { accountSignInHref } from "@/lib/account-destination";
+import { CustomerState, CustomerLoading } from "@/components/ui/customer-feedback";
 import { CustomerAccess } from "@/components/ui/customer-access";
 import { buttonVariants } from "@/components/ui/button";
 
@@ -27,7 +28,7 @@ export function DataRightsWorkspace({ accountEnabled, guestEnabled }: { accountE
     );
     return () => { current = false; };
   }, [accountEnabled]);
-  if (access === "checking") return <p role="status" className="text-sm">Checking your account…</p>;
+  if (access === "checking") return <CustomerLoading>Checking your account…</CustomerLoading>;
   if (access === "account") return <DataRightsRequest audience="account" />;
   if (guestEnabled) return <>
     <div className="flex flex-wrap items-center gap-3">
@@ -38,7 +39,7 @@ export function DataRightsWorkspace({ accountEnabled, guestEnabled }: { accountE
   </>;
   return accountEnabled ? <CustomerAccess title="Submit a privacy request"
     description="Sign in so we can verify which account the request applies to." href={signInHref} />
-    : <p role="status" className="text-sm text-customer-muted">Privacy requests are temporarily unavailable.</p>;
+    : <CustomerState appearance="story" title="Privacy requests unavailable" description="Please try again later." error />;
 }
 
 export function DataRightsRequest({ audience }: { audience: "account" | "guest" }) {

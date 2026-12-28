@@ -6,6 +6,7 @@ import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import documentStyles from "./orders/order-folio.module.css";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { acceptanceReview } from "@/lib/account-consent-acceptance";
 import { useOrderWritesBlocked } from "./orders/order-write-scope";
@@ -132,10 +133,10 @@ export function AccountConsentAcceptance({ orderId, complete, openAfterPayment, 
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild><Button variant="customer-secondary" size="customer"><FileText size={16} aria-hidden /> Review consent</Button></DialogTrigger>
       <DialogContent appearance="customer" showCloseButton={false}
-        className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-3xl gap-0 overflow-y-auto overscroll-contain p-0 sm:max-w-3xl sm:p-0" data-lenis-prevent>
-        <DialogHeader className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 border-b border-customer-border/35 bg-ring-background-warm px-5 py-4 sm:px-7">
+        className={`${documentStyles.orderPrompt} max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-3xl gap-0 overflow-y-auto overscroll-contain p-0 sm:max-w-3xl sm:p-0`} data-lenis-prevent>
+        <DialogHeader className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 px-5 pt-5 sm:px-7">
           <div className="grid min-w-0 gap-2">
-            <DialogTitle className="font-serif text-[1.7rem] leading-tight sm:text-3xl">Personalization consent</DialogTitle>
+            <DialogTitle>Personalization <em>consent</em></DialogTitle>
             <DialogDescription>Review how Memora will process the source for the rings listed below.</DialogDescription>
           </div>
           <DialogClose asChild>

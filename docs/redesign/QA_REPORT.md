@@ -1,5 +1,90 @@
 # Renaissance milestone QA
 
+## Customer recovery states · 2026-12-28
+
+Edge with isolated fixtures covered 12 Orders scenarios at 1920, 390 and 320 px. The gallery includes list and detail errors for both audiences, network failure, account access and sync issues, empty lists, malformed links and a search with no matches. The customer-states group covers 17 additional scenarios at 1920 and 390 px across Claims, Memories, Consultation, Cart and Edit Design.
+
+All 17 orders-reel browser cases and 74 focused domain tests passed. The added browser checks cover a failed load followed by retry, changing the verified Guest email, recovery from a malformed link and clearing an empty search. TypeScript and targeted ESLint passed. Privacy Requests and Studio Design Review fallback changes were checked statically. These fixtures do not exercise a live backend or prove recovery of a real payment.
+
+## Orders selection and motion · 2026-12-28
+
+The 13 Orders browser cases passed with local fixtures. The new case measures the edition line on the main stage and in Find at 1920, 390 and 320 px. At 1920 px the “Fingerprint & Gemstone” text range extended 10 px below the old clip edge and now clears it by 2.6 px. Screenshots also cover a long Vietnamese title at the three-line limit. Landing and Studio font styles were inspected in an isolated type sample. The project type check still reports errors in account-consultation, public-ring-estimate, published-ring-designer and guest-session-client.
+
+After the animation revision, all 12 orders-reel cases passed. The added case checks that a shared Vietnamese word appears once during a name change, then checks cleanup after a reversal. In Edge with local GLBs at 1920 px, seven changes across single and multiple rings retained the primary WebGL canvas. Across 587 animation frame samples, every sample had a visible primary view or an outgoing frame in the DOM. This measures layer availability, not pixel-perfect continuity or GPU timing. Inspected an intermediate gold-to-silver wipe and 390 and 320 px mobile layouts. Reduced motion left no transition overlays.
+
+On localhost port 5176, isolated account and Guest fixtures passed all 11 orders-reel browser cases and all 8 order-gallery domain tests. The fifth order stayed selected when the pointer crossed the first result during entry. The second ring survived opening search, sorting, collapsing Refine and returning to the stage. Guest search reopened on page two. Focused ESLint passed.
+
+Edge with software WebGL and local GLB fixtures reused one canvas through five consecutive switches between Bar and Signet without inserting a poster. Rapid changes left one active ring and no outgoing text overlay. An intentional hover still previewed a different order. Checked a ten-ring order, range and calendar transitions at 1920 px, mobile controls at 390 px and touch reversal at 320 px. A delayed catalog response showed a fallback before enabling rotation. These checks do not measure GPU frame rate on customer devices.
+
+The repository suite passed 731 of 732 tests. The guest session expectation omits the returned cartSession field. TypeScript still reports errors in account-consultation, public-ring-estimate, published-ring-designer and guest-session-client.
+
+## Orders access · 2026-12-28
+
+Opened the signed-out Orders and Guest email screens in a clean Edge context on port 5176. No email was sent. Isolated fixtures covered the signed-out, email and code layouts at 1920, 1440, 1024, 820, 768, 390 and 320 px. The Guest flow reached the verified list, details and specifications at 1920, 1440, 390 and 320 px. At 1440 px it also exercised changing the email and correcting a rejected code.
+
+The eight Playwright cases in `tests/orders-reel.spec.ts` cover the old delivery link, switching between account and Guest without a reload, carousel overflow and Guest search across pages. The 110 focused Node tests passed. The Memory card fixture now checks that the pending card stays hidden before a successful P1 and is available for the matching ring after P1.
+
+## Order details · 2026-12-28
+
+The Orders Playwright suite now includes a ninth case for the ring position at 1920, 1534, 390 and 320 px before, during and after search. A separate Edge run with isolated order fixtures and WebGL measured a second ring at 244 × 286 px, then 309 × 356 px after zooming. Rotation, returning to the fitted size, scrolling beyond the model, scrolling outside the viewer and reduced motion were checked.
+
+- Turbopack on localhost:5176 served /order-status after the previous QA server exited. The isolated Edge preview checked the completed and current marker colors, rim and shadow, distinct future marker, ring selection and summary scrolling. The navy satin asset is shared with the supplied concept. Screenshots of the two-ring order have the full activity section loaded.
+
+- Updated progress and dialogs. The 1920 × 1080 Edge check selects ring 2, rotates it, switches to ring 1 and back, and compares both page heights and section lists. With activity loaded, both screenshots measure 1920 × 2496 px. Wheel scrolling reached 1416 px with ring 2 selected. Load the activity list and return the header to its resting position before capture.
+- Checked consent acknowledgement and dismissal, and quote feedback opening and dismissal, at 1920, 1440, 390 and 320 px. These checks did not submit any consent or rejection.
+
+- Used isolated Playwright fixtures on the local customer app. No live payment, OTP or customer record was used.
+- Opened the second ring from Orders at 1920 px, checked the selected item, dragged its WebGL model and compared canvas captures. Verified summary focus and scrolling, then returned to the original order and ring.
+- Checked multi-ring layouts for 3, 4, 5, 6, 10 and 30 rings at 1920 px, 3–6 and 10 at 1440 px and 4 and 10 at 390 px. Opened the last ring's specifications and checked horizontal overflow.
+- Customer and verified Guest details passed at 1920, 1440, 390 and 320 px. The same widths passed account specifications, version switching, pending and paid transactions, receipt download and focus restoration. Quote acknowledgement and guest invoice and receipt tests passed at 1920, 1440, 390 and 320 px.
+- During the runs the development client occasionally needed a reload to hydrate, with a script syntax error on one run. The affected checks passed on retry. The cancellation endpoints intentionally have no successful fixture here.
+- The shared gallery has 126 distinct screenshots. Its group links, width filters and keyboard viewer passed at 1920, 1440, 900, 640, 390 and 320 px.
+- Scoped ESLint and whitespace checks passed. Workspace type checking is still blocked by errors in account-consultation.tsx, public-ring-estimate.tsx, published-ring-designer.tsx and guest-session-client.ts.
+
+## Orders · 3D selection and search
+
+Run `npx playwright test tests/orders-reel.spec.ts --workers=1` with `MEMORA_UI_ORIGIN` set to the local QA server. Seven checks passed in Chromium with synthetic order data. Counts from one to six cover both sides of the overflow threshold. Each case starts at 1920 px, selects the last order with End, resizes to 390, 320 and 1440 px and checks that the selection stays visible. The guest test locates a ring in order 14, checks batches of up to 12 previews, both guest detail links and the absence of account order requests.
+
+Edge checked the verified guest route with a synthetic email challenge, a group of four rings, search for ring 30 and ending the guest session. The browser checks exercise the interface with intercepted APIs. The guest route tests check the display fields, including optional size, against simulated upstream data.
+
+Edge exercised the custom select menus and calendar against intercepted orders. At 1920 × 1080, tests covered guarded date ranges, clearing and reselecting dates, the URL after both dates were set, the last of 30 rings and keyboard selection of the first ring. At 390 and 320 px, arrow keys and Enter selected a day. Escape dismissed the active menu or calendar and kept search open. At 1440, 390 and 320 px, the measured SVG centres of visible icon-only buttons were within 0.55 CSS px of their button centres.
+
+Nineteen gallery and guest order tests passed and focused ESLint was clean. The full type check still reports errors in account-consultation, public-ring-estimate, published-ring-designer and guest-session-client.
+
+Edge checked the light stage with 3, 4 and 5 orders at 1920, 1440 and 1024 px. Each set fit without an edge fade. At 1920 px the 1716 px carousel allocated 572, 429 and 343 px per order respectively, rounded to the nearest pixel. The six-order case kept its trailing fade. A second capture of the same three orders used the dark class on the document root.
+
+The grouped preview uses 1920 × 1080 as the primary desktop capture. Edge exercised four models from a six-ring order, the remaining pair, a trio, and a mixed 30-ring order. With the background wave hidden for the pixel check, keyboard rotation changed the first ring while the second stayed identical. Pointer drags selected each of four rings before and after opening search, and all four canvas elements survived the transition. The carousel uses three still images and a separate overflow count. The gallery motion study uses the four-ring view.
+
+Tested the integrated customer route on localhost:5186 in Edge with intercepted account, order and Catalog fixtures. Local Bar and Signet GLBs exercised WebGL. A missing Bypass model exercised the still preview. The checks used 1440, 390 and 320 px layouts including reduced motion at 320 px. No live account or production order was used.
+
+The desktop cases included 3, 5, 6 and 16 orders. The carousel reaches both ends with Home and End. A 30-ring fixture selected ring 30 using an unaccented search, retained the selection on close, and allowed direct and adjacent ring selection. The search checks included a second page, order reference, custom date fields and an interrupted return. Dragging before and after opening search used the same canvas. The [gallery](../../../.workspace-artifacts/customer/galleries/Memora-Customer-QA/index.html#orders) includes stills and a motion study sampled from browser animations. Playback illustrates the intended timing and does not measure runtime frame rate.
+
+Scoped ESLint passed. The eight gallery tests passed. The full Node run passed 730 of 732. The failures concern pending Memory Card eligibility and the extra cartSession field in the guest-session response. TypeScript still reports errors in Consultation, Public Ring Estimate, Published Ring Designer and Guest Session Client.
+
+## Orders · Guest ring specifications and concept studies
+
+Guest Order Details opens specifications for each verified ring from the loaded order. The guest order API includes the optional validated size. The separate artwork listing keeps its existing response. Tests cover unauthorized and ineligible orders, legacy items without size, and the absence of extra Account or version reads when opening the guest dialog. [Guest specifications captures](../../../.workspace-artifacts/customer/galleries/Memora-Customer-QA/index.html#guest-ring-specifications)
+
+The concept review contains three selection patterns and a separate lookup view with twelve sample orders. Edge exercised the interactive study at 1440, 390 and 320 px, including the ten-ring order, accent-insensitive ring search, order number search and pagination. The study uses the existing concept renders as stills. [Compare the Orders studies](../../../.workspace-artifacts/concept/Orders-Studies.html)
+
+## Orders · Silk and ring progress scene
+
+Edge checked the ring's alignment with the current milestone on the silk at 320, 390, 1440 and 1920 px, the fully lit completed state and the settled reduced-motion view. A desktop motion probe measured the ring and tint boundary in flight and confirmed that they reach the same milestone together. The owning account has a specifications action per ring in production and after completion. Verified Guest Order Details shows the Catalog images and material. Focused ESLint and 39 related Node tests passed. No new TypeScript diagnostics were reported in the touched files. [Order Details captures](../../../.workspace-artifacts/customer/galleries/Memora-Customer-QA/index.html#order-details)
+
+## Orders · Guest catalog previews and inlaid progress
+
+Verified guest order reads return Catalog preview fields from the owned order detail. Tests cover the signed-out response, mixed query fields, a missing foreign order, personalized rings, and stripping record identifiers from the artwork response. Edge verified the email and OTP flow, correct ring images in Guest Orders and Guest Order Details, the shared stage backdrop, and the current and completed progress markers. Captures include 320, 390, 1440 and 1920 px. Scoped ESLint and 39 focused Node tests passed. The four existing TypeScript diagnostics remain outside the touched files. [Customer QA gallery](../../../.workspace-artifacts/customer/galleries/Memora-Customer-QA/index.html)
+
+## Orders · Light stage and full-width order journey
+
+Edge recorded preview changes in both directions, opened the selected order, and restored the exact stage link and selected order on Back. Fixtures include a 16-order archive and a ten-ring order. The stage and index use the authorized order snapshot and show the additional ring count. The browser checked the full-width Order Details journey, order summary and individual ring specifications. Scoped ESLint and 39 focused Node tests passed. TypeScript still reports the four existing diagnostics outside these screens. [Customer QA gallery](../../../.workspace-artifacts/customer/galleries/Memora-Customer-QA/index.html)
+
+## Orders · Larger collections and payment detail
+
+Edge used controlled responses for 5, 6 and 16 orders, including 12 results on the first page and four on the second. The larger history includes 5-, 6- and 10-ring orders. The ten-ring preview shows four images and the remaining count. The full order displays all ten rings on desktop and phone. For orders of 3, 4, 5, 6 and 10 rings, the browser opened specifications for the exact last ring and checked for horizontal overflow. [Customer QA gallery](../../../.workspace-artifacts/customer/galleries/Memora-Customer-QA/index.html)
+
+At 320, 390, 1440 and 1920 px, Edge checked the pinned current version against the prior version, opened pending and paid transactions, checked the receipt PDF action, and verified focus and scroll restoration. Scoped ESLint and 39 focused Node tests passed. The repository still reports the four existing TypeScript issues in Consultation, Public Ring Estimate, Published Ring Designer and Guest Session Client.
+
 ## S4 Studio owner checks
 
 Pending manual verification. No automated tests, build, browser automation or captures were performed in S4.
@@ -60,6 +145,78 @@ Times are from the slider input event to Canvas 2D submission in Edge with softw
 | 390 px · revised | 32.9 / 83.3 | 32.8 / 42.4 | 27.5 / 46.9 |
 
 The 33 ms desktop target was not met in this browser run. In a separate Node 22 grading probe, hand processing took a median of 3.3 ms at 768 px, 7.8 ms at 1152 px and 13.9 ms at 1536 px. Four cycles through the views with forced collection increased the measured JS heap from 59.9 to 59.9 MiB at one decimal, approximately 75 KiB. This small sample does not establish long-session or native GPU memory behavior. Real-device browser measurements remain open.
+
+## Customer rebrand · Orders and Guest Tracking
+
+Orders uses approximately 91% of the desktop viewport at 1280, 1440 and 1920 px. Artwork is visible inside every order. The desktop check measured the alignment between the large left portrait and the two neighboring orders. Each caption distributes the status, ring names and order action vertically. A single filtered result spans both desktop columns. [Desktop 1920](../../../.workspace-artifacts/customer/orders-gallery-2026-12-26/orders-1920.png) · [Desktop 1440](../../../.workspace-artifacts/customer/orders-gallery-2026-12-26/orders-1440.png) · [One result](../../../.workspace-artifacts/customer/orders-gallery-2026-12-26/orders-filtered-1440.png) · [Mobile 390](../../../.workspace-artifacts/customer/orders-gallery-2026-12-26/orders-390.png) · [Pending](../../../.workspace-artifacts/customer/orders-gallery-2026-12-26/orders-loading-desktop.png)
+
+Edge used isolated order fixtures at 1280, 1440, 1920, 390 and 320 px. It checked that all four render images loaded for three orders, including both rings of the paired order. Search, filtering, direct order links, keyboard focus restoration, mobile touch, reduced motion, guest verification, retry and empty orders passed. Guest summaries without design information showed the neutral ring artwork. [Guest verification](../../../.workspace-artifacts/customer/orders-gallery-2026-12-26/guest-otp-390.png)
+
+Targeted ESLint and all seven order gallery tests passed. The existing TypeScript errors in Consultation, Public Ring Estimate, Published Ring Designer and Guest Session Client remain. [Screen plan](CUSTOMER_REBRAND_PLAN.md)
+
+## Customer rebrand · Order Details
+
+Edge rendered the silk backdrop and the rebuilt order details at 1920, 1440, 390 and 320 px using deterministic local responses. It verified both ring portraits, the current progress step, the itemized summary and its section link. It also exercised email verification and opened an order as a verified guest at 1440 and 390 px. Guest orders use neutral artwork when only the ring name is available. [Orders](../../../.workspace-artifacts/customer/order-details-2026-12-26/orders-1440.png) · [Desktop details](../../../.workspace-artifacts/customer/order-details-2026-12-26/order-detail-1440.png) · [Mobile details](../../../.workspace-artifacts/customer/order-details-2026-12-26/order-detail-390.png) · [Loading](../../../.workspace-artifacts/customer/order-details-2026-12-26/order-detail-loading-1440.png) · [Guest detail](../../../.workspace-artifacts/customer/order-details-2026-12-26/guest-order-detail-390.png)
+
+For an order awaiting the initial payment, the read response enabled the QR action next to the deposit amount. [Initial payment](../../../.workspace-artifacts/customer/order-details-2026-12-26/order-detail-deposit-1440.png)
+
+Targeted ESLint and the gallery, guest, timeline and payment suite passed. A wider run passed 74 of 75 tests. The failing Account Orders case expects a pending Memory card on the ring response, outside the layout changes. The same four existing TypeScript diagnostics remain. Browser checks used fixture orders without submitting any transactions.
+
+## Customer rebrand · Orders and Order Details refinement
+
+The browser verified the lead order and all ring portraits at desktop and mobile widths. At 1440 px, five results use a 1–2–2 layout and six results use a 1–2–3 layout. The six-result check opens the fifth order by keyboard and verifies focus restoration on Back.
+
+Order Details checks include the active production milestone, both ring images, the itemized summary, document navigation, the initial payment action and guest OTP entry. The local responses use test records and involve no production payment. Focused ESLint and 28 order, timeline, guest and payment tests passed. TypeScript reports the four pre-existing diagnostics documented above.
+
+The initial gallery included 26 desktop and mobile images for Orders, Order Details and Guest Tracking. Edge verified the image paths, filters, dialog navigation and keyboard focus at 1440 and 390 px. [Initial Orders capture](../../../.workspace-artifacts/customer/galleries/Memora-Customer-Orders-QA/images/orders-1440.png)
+
+## Customer rebrand · Product-first Orders
+
+The visual revision restores the paired Orders composition and removes the large status illustration. The order photos provide scale and material. The invoice, activity and progress use the same neutral palette with one brass progress accent. [Orders captures](../../../.workspace-artifacts/customer/galleries/Memora-Customer-QA/index.html#orders)
+
+Edge checked test orders at 320, 390, 1440 and 1920 px. The five- and six-order layouts, keyboard open and Back focus, initial payment action, itemized price review and verified guest reads passed. A dev-only invalid script interrupted one mobile capture. A separate run passed at the same width and produced the replacement evidence. The local gallery verified all 26 links and keyboard controls at 1440 and 390 px.
+
+## Order Details · Status and payment hierarchy
+
+Edge rendered test orders at 320, 390, 1440 and 1920 px. The financial summary precedes the ring list at every width. The checks covered the current milestone, the first payment action, the paid completed state, document navigation and the price breakdown. Guest verification and order details passed at 390 and 1440 px. The local gallery verified 11 captures plus keyboard navigation. [Order Details review capture](../../../.workspace-artifacts/customer/galleries/Memora-Order-Details-Review/images/order-detail-1440.png)
+
+Focused ESLint and the 28 existing order, guest, timeline and payment tests passed. Rendering used local fixture responses.
+
+## Order Details · Glacier journey
+
+The order status remains the lead. The illustrated, connected journey uses the currently recorded stage. At 320, 390, 1440 and 1920 px, browser checks verified that all visible connectors meet their neighboring settings, the production step is marked current, and both ring thumbnails follow the financial summary. The first-payment and completed examples cover the start and end of the journey. The paid indicator uses fixture invoice and quote amounts. Guest detail and document navigation were also exercised. [Glacier order detail capture](../../../.workspace-artifacts/customer/galleries/Memora-Order-Details-Glacier/images/order-detail-1440.png)
+
+Focused ESLint and 28 existing order, timeline, guest and payment tests passed. The browser used local fixture responses.
+
+## Order Details typography
+
+Edge checked Order Details at 320, 390, 1440 and 1920 px with local order fixtures. The financial summary labels and values stayed aligned, and the connected milestones met at their centers. At 320 px the Receiving label fit on one line. The captures cover initial payment, production, completed and guest examples. Focused ESLint and all 28 order-related tests passed. TypeScript reported the same four existing diagnostics listed above. [Typography capture](../../../.workspace-artifacts/customer/galleries/Memora-Order-Details-Typeset/images/order-detail-1440.png)
+
+## Order Details · Midnight opening and full-page review
+
+Edge rendered the status and progress ribbon, the grouped financial summary, the invoice and event panel, and both ring previews at 320, 390, 1440 and 1920 px. The runs checked the initial-payment action, completed order balance, price disclosure, document anchor and verified guest access with fixture responses. The development server interrupted one completed capture with an invalid script. It passed on a repeat in a fresh tab. The gallery check verified all 11 image links, scrolling in the original-size viewer, keyboard navigation and focus return at 390 and 1440 px. Focused ESLint and 28 related tests passed. TypeScript reported the same four existing diagnostics. [Full-page order detail captures](../../../.workspace-artifacts/customer/galleries/Memora-Customer-QA/index.html#order-details)
+
+The documents redesign places the invoice reference and PDF beside its itemized charges at 1440 and 1920 px. Activity follows the documents in a full-width band that grows with its events. Edge verified one event at 390 and 1440 px, two events at 320 and 1920 px, newest-first ordering and the spacing below the last event. The full-page captures were refreshed. Focused ESLint and the four timeline tests passed. TypeScript reported the same four existing diagnostics.
+
+## Your Design and order documents
+
+Edge rendered the two-ring design and version history at 320, 390, 1440 and 1920 px using isolated fixtures. The checks covered manual keyboard activation of the history tab, the earlier version's distinct size, the second ring's material and matching URL, and the return to Order Details. Account quote review, payment details and receipt were exercised through the storefront, including the matching transaction ID in the fixture download. Guest invoice and receipt passed after email verification at 390 and 1440 px. All 15 gallery links, original-size viewing and focus return passed in Edge. Focused ESLint and 29 related tests passed. TypeScript reported the four previously recorded errors. [Your Design captures](../../../.workspace-artifacts/customer/galleries/Memora-Customer-QA/index.html#your-design) · [Order document captures](../../../.workspace-artifacts/customer/galleries/Memora-Customer-QA/index.html#order-documents)
+
+The Customer Web gallery now gathers 51 current captures in a single index, with linked groups and viewport filters. Edge verified the image dimensions and paths, original-size viewing, keyboard navigation and focus return at 390 and 1440 px. [Customer Web gallery](../../../.workspace-artifacts/customer/galleries/Memora-Customer-QA/index.html)
+
+The document follow-up uses the same order screen for quotes, payment details, guest invoices and receipts. Edge checked that Order Details remained mounted, that closing restored the opening control and scroll offset, and that browser Back and Forward and a direct receipt link resolved the correct transaction. The existing payment link focused the inline payment section. Verified guest fixtures exercised quote, invoice and receipt overlays at 390 and 1440 px. The gallery shows the dialogs at viewport size. Focused ESLint and 39 related tests passed. TypeScript reported the four previously recorded errors. [Document captures](../../../.workspace-artifacts/customer/galleries/Memora-Customer-QA/index.html#order-documents)
+
+## Unified transactions and inline quotes
+
+Edge rendered account transactions at 320, 390, 1440 and 1920 px using order fixtures. The transaction amount appears once. Pending payments show status and refresh, while issued receipts appear with the exact PDF download in the same dialog. The earlier receipt URL opens that transaction directly. Back and Forward and keyboard dismissal preserve the verified order and return focus. The 390 and 1440 px runs covered guest verification, inline payment activity and a receipt read when payment metadata omitted the reference. The active quote stays under the next action and requires acknowledgement before the confirmation button is enabled. Its totals and breakdown are available in Order Summary. Returning from an open quote goes directly to the order list. Focused ESLint and 39 tests passed. TypeScript reported the four previously recorded errors. The browser runs used fixtures for payments and did not submit a live charge. [Payment and document captures](../../../.workspace-artifacts/customer/galleries/Memora-Customer-QA/index.html#order-documents)
+
+## Order Details · flexible ring gallery and document tabs
+
+The order summary holds the current total, price breakdown, transactions and earlier quotes where available. The accounting fixture has one place for invoice line items and one PDF action. Edge passed layout checks at 320, 390, 1440 and 1920 px and verified keyboard navigation between the activity and production tabs. Guest verification and Order Details passed at 390 and 1440 px. Three and four rings fit at 1440 px. Four rings stack at 390 px. Each fixture opened the exact design of its last ring. Three- and four-ring fixtures exercise the read-side presentation. The current Gateway create-order DTO caps the selected drafts and their revision guards at two. [Full-page gallery](../../../.workspace-artifacts/customer/galleries/Memora-Customer-QA/index.html#order-details)
+
+## Ring specifications in Order Details
+
+Edge checked the specifications dialog at 320, 390, 1440 and 1920 px with order fixtures. The specification of each ring and the earlier version's distinct size load from the selected ring's read. The tests covered keyboard tabs, Escape and opener focus, a failed read followed by a successful retry, and the Studio shortcut's in-place message. The order URL remains stable while viewing specifications or history. The Gallery contains the current specification and expanded history at each tested width. [Ring specifications captures](../../../.workspace-artifacts/customer/galleries/Memora-Customer-QA/index.html#your-design)
 
 ## Golden Thread checkout and storefront navigation
 

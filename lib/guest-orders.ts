@@ -1,10 +1,10 @@
 import { z } from "zod";
-import { orderSelectionLimit } from "./catalog/order-selection.ts";
 import { canStartOrderClaim } from "./account-claim-submission.ts";
+import { designPreviewSchema } from "./catalog/design-thumbnail.ts";
 import { accountQuoteSummarySchema, readOrderQuotes } from "./account-order-quote.ts";
 import {
-  accountOrdersPageSchema, fulfillmentModeChangeSchema, orderCancellationStatusSchema, orderListLimit, orderListStatusSchema, orderProductionWaitSchema,
-  readAccountOrderDetail, readOrderRings, type OrderListStatus,
+  accountOrdersPageSchema, fulfillmentModeChangeSchema, orderCancellationStatusSchema, orderDesignIdsSchema, orderListLimit, orderListStatusSchema, orderProductionWaitSchema,
+  orderRingDisplay, readAccountOrderDetail, readOrderRings, type OrderListStatus,
 } from "./account-orders.ts";
 
 export const guestOrderAccessChanged = "guest-order-access-changed";
@@ -16,6 +16,7 @@ const id = z.uuid().transform((value) => value.toLowerCase());
 const boundedNumber = (max: number) => z.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(z.int().max(max));
 const selection = z.union([
   z.strictObject({ history: z.literal("complete") }),
+  z.strictObject({ designOrders: orderDesignIdsSchema }),
   z.strictObject({ page: boundedNumber(999999).optional().default(1), status: orderListStatusSchema.optional() }),
   z.strictObject({ order: id }),
   z.strictObject({ order: id, pickup: z.literal("status") }),
@@ -29,7 +30,11 @@ const selection = z.union([
 ]);
 const date = z.iso.datetime({ offset: true });
 const label = z.string().min(1).max(500);
-const guestRing = z.object({ itemNo: z.int().min(1).max(orderSelectionLimit), templateName: label,
+const guestRingArtwork = z.object({ itemNo: z.int().min(1), templateName: label,
+  materialName: label.optional(), preview: designPreviewSchema.optional().catch(undefined),
+  targetSize: z.number().positive().optional().catch(undefined),
+});
+const guestRing = guestRingArtwork.extend({
   claimTarget: z.object({ ringItemId: id, versionId: id }).optional(),
 });
 const orderSummary = accountOrdersPageSchema.shape.orders.element;
@@ -53,6 +58,9 @@ const invoiceResponse = z.object({
 
 export const guestOrdersPageSchema = pagination.extend({ orders: z.array(guestOrderSummary).max(orderListLimit) });
 export type GuestOrdersPage = z.infer<typeof guestOrdersPageSchema>;
+export const guestOrderArtworkSchema = z.object({ id, rings: z.array(guestRingArtwork).min(1) });
+export const guestOrderArtworkListSchema = z.array(guestOrderArtworkSchema).max(orderListLimit);
+export type GuestOrderArtwork = z.infer<typeof guestOrderArtworkSchema>;
 export const guestInvoiceViewSchema = z.object({
   orderId: id,
   invoice: z.discriminatedUnion("state", [
@@ -65,7 +73,7 @@ export const guestOrderViewSchema = z.object({
     productionWait: orderProductionWaitSchema.optional(), fulfillmentModeChange: fulfillmentModeChangeSchema.optional(),
   }),
   cancellation: orderCancellationStatusSchema.optional(),
-  rings: z.array(guestRing).min(1).max(orderSelectionLimit),
+  rings: z.array(guestRing).min(1),
   invoiceAvailable: z.literal(true).optional(),
   storeHandoverStatusAvailable: z.literal(true).optional(),
   paymentsAvailable: z.literal(true).optional(),
@@ -96,9 +104,12 @@ export function readGuestOrder(payload: unknown, orderId: string) {
   return {
     order: detail.order,
     ...(detail.cancellation && { cancellation: detail.cancellation }),
-    rings: rings.map(({ id: ringItemId, itemNo, templateName, currentVersionId }) => ({ itemNo, templateName,
-      ...(canStartOrderClaim(detail.order) && { claimTarget: { ringItemId, versionId: currentVersionId } }),
-    })),
+    rings: rings.map((ring) => {
+      const { itemNo, templateName, materialName, targetSize, preview } = orderRingDisplay(ring);
+      return { itemNo, templateName, ...(materialName && { materialName }), ...(targetSize !== undefined && { targetSize }), ...(preview && { preview }),
+        ...(canStartOrderClaim(detail.order) && { claimTarget: { ringItemId: ring.id, versionId: ring.currentVersionId } }),
+      };
+    }),
     references: rings.map(({ id, itemNo }) => ({ id, itemNo })),
   };
 }

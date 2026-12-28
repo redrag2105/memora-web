@@ -179,6 +179,10 @@
 @media (max-width: 639px) {
   .launcherGroup, .concierge { --concierge-edge: max(.625rem, env(safe-area-inset-right)); }
   .launcher { inline-size: 3.625rem; }
+  :global(body):has([data-order-scene]) .launcherGroup {
+    inset-block: calc(var(--storefront-header-height, 64px) + 10px) auto;
+  }
+  :global(body):has([data-order-scene]) .launcher { inline-size: 3rem; }
   .launcherGroup:is([data-context="product"], [data-context="studio"], [data-context="purchase"]) { --concierge-rest: max(5.25rem, env(safe-area-inset-bottom), var(--cart-dock-reserve, 0px)); }
   .concierge { --concierge-rest: max(.625rem, env(safe-area-inset-bottom)); }
   .concierge[data-concierge-keyboard] { inset-block-start: max(.5rem, env(safe-area-inset-top)); inset-block-end: auto; height: min(27rem, 51dvh); }
@@ -198,6 +202,10 @@
 @keyframes concierge-content-in {
   from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: none; }
+}
+
+.surface:has([data-customer-state]:not([hidden] *)) {
+  height: auto;
 }
 
 .scrollArea {

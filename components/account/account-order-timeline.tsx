@@ -2,13 +2,12 @@
 
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { History } from "lucide-react";
 import { accountClient } from "@/lib/account-client";
 import { accountSignInHref } from "@/lib/account-destination";
 import { accountOrderStatusHref } from "@/lib/account-orders";
 import { accountOrderTimelineSchema, type AccountOrderTimeline } from "@/lib/account-order-timeline";
-import { OrderRecordGroup } from "./orders/account-order-records";
 import { Skeleton } from "@/components/ui/skeleton";
+import styles from "./orders/order-detail.module.css";
 
 type ActivityView = { state: "idle" | "loading" } | { state: "error"; message: string; signIn?: boolean } |
   { state: "ready"; result: AccountOrderTimeline };
@@ -27,17 +26,17 @@ export function AccountOrderTimelinePanel({ orderId, buttonClass }: {
   orderId: string; buttonClass: string;
 }) {
   const [view, setView] = useState<ActivityView>({ state: "idle" });
-  const section = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const activeRequest = useRef<AbortController | null>(null);
-  const load = useEffectEvent(() => { void readActivity(); });
+  const load = useEffectEvent(() => void readActivity());
   useEffect(() => {
-    if (!section.current) return;
+    if (!panel.current) return;
     const observer = new IntersectionObserver((entries) => {
       if (!entries.some(({ isIntersecting }) => isIntersecting)) return;
       observer.disconnect();
       load();
-    }, { rootMargin: "240px 0px" });
-    observer.observe(section.current);
+    }, { rootMargin: "160px 0px" });
+    observer.observe(panel.current);
     return () => {
       observer.disconnect();
       activeRequest.current?.abort();
@@ -80,32 +79,31 @@ export function AccountOrderTimelinePanel({ orderId, buttonClass }: {
   }
 
   return (
-    <div ref={section}>
-      <OrderRecordGroup title="Order activity" icon={History}>
-      <div className="text-sm" aria-busy={view.state === "idle" || view.state === "loading"}>
-        {(view.state === "idle" || view.state === "loading") && <div role="status" data-loading-region><span className="sr-only">Checking order activity…</span>
-          <Skeleton className="mt-2 h-5 w-48 max-w-full" />
-        </div>}
-        {view.state === "error" && <p role="alert">{view.message}</p>}
-        {view.state === "error" && view.signIn && <Link className={`${buttonClass} mt-3`}
-          href={accountSignInHref(accountOrderStatusHref({ orderId, page: 1 }))}>Sign in</Link>}
-        {view.state === "ready" && (
-          <ol className="mt-2 grid gap-2" aria-label="Recorded order events" aria-live="polite">
-            {[...view.result.events, ...(view.result.fulfillmentModeChange ? [{ code: "STORE_PICKUP" as const,
-              occurredAt: view.result.fulfillmentModeChange.changedAt }] : [])]
-              .sort((left, right) => Date.parse(right.occurredAt) - Date.parse(left.occurredAt)).map(({ code, occurredAt }) => (
-              <li key={code} className="relative border-l border-ring-accent/45 pl-4 before:absolute before:top-2 before:-left-[3px] before:size-1.5 before:rounded-full before:bg-customer-secondary">
-                <p className="font-medium">{code === "STORE_PICKUP" ? "Changed to Store pickup" : labels[code]}</p>
-                <p className="text-customer-muted">
-                  <time dateTime={occurredAt}>{formatTime.format(new Date(occurredAt))}</time> (Vietnam time)
-                </p>
-              </li>
-            ))}
-          </ol>
-        )}
-      </div>
-      {view.state === "error" && !view.signIn && <button type="button" className={buttonClass} onClick={() => void readActivity()}>Try again</button>}
-      </OrderRecordGroup>
-    </div>
+        <div ref={panel} className={styles.activityContent} aria-busy={view.state === "idle" || view.state === "loading"}>
+          {(view.state === "idle" || view.state === "loading") && <div role="status" data-loading-region>
+            <span className="sr-only">Checking order activity…</span>
+            <Skeleton className="h-5 w-48 max-w-full" />
+          </div>}
+          {view.state === "error" && <>
+            <p role="alert">{view.message}</p>
+            {view.signIn ? <Link className={`${buttonClass} mt-3`}
+              href={accountSignInHref(accountOrderStatusHref({ orderId, page: 1 }))}>Sign in</Link>
+              : <button type="button" className={`${buttonClass} mt-3`} onClick={() => void readActivity()}>Try again</button>}
+          </>}
+          {view.state === "ready" && (view.result.events.length || view.result.fulfillmentModeChange ? (
+            <ol className={styles.activityEvents} aria-label="Recorded order events" aria-live="polite">
+              {[...view.result.events, ...(view.result.fulfillmentModeChange ? [{ code: "STORE_PICKUP" as const,
+                occurredAt: view.result.fulfillmentModeChange.changedAt }] : [])]
+                .sort((left, right) => Date.parse(right.occurredAt) - Date.parse(left.occurredAt)).map(({ code, occurredAt }) => (
+                <li key={code} className={styles.activityEvent}>
+                  <p>{code === "STORE_PICKUP" ? "Changed to Store pickup" : labels[code]}</p>
+                  <p className={styles.activityDate}>
+                    <time dateTime={occurredAt}>{formatTime.format(new Date(occurredAt))}</time> (Vietnam time)
+                  </p>
+                </li>
+              ))}
+            </ol>
+          ) : <p role="status">There’s no recorded activity for this order yet.</p>)}
+        </div>
   );
 }

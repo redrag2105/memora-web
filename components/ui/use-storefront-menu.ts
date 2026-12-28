@@ -137,16 +137,21 @@ export function useStorefrontMenu(pathname: string, morph: boolean, blocked: boo
       compactRadius = luminous ? 26 : compact.radius;
       headerHeight = wrapper.clientHeight;
       panelHeight = panel.offsetHeight;
-      const padding = parseFloat(getComputedStyle(header).paddingInlineStart);
       primaryWidth = primary.offsetWidth;
-      primaryMinShell = primaryWidth + 2 * (Math.max(brand.offsetWidth, actions.offsetWidth) + padding + 18);
-      // The action row cannot shrink and its gaps are independent of the morph.
+      // Read the two endpoint widths without changing the current animation frame.
+      actions.style.setProperty("--nav-action-progress", "0");
+      const wideActions = actions.offsetWidth;
+      actions.style.setProperty("--nav-action-progress", "1");
+      const compactActions = actions.getBoundingClientRect().width;
+      actions.style.removeProperty("--nav-action-progress");
+      const widePadding = parseFloat(getComputedStyle(header).paddingInlineStart);
+      primaryMinShell = primaryWidth + 2 * (Math.max(brand.offsetWidth, wideActions) + widePadding + 18);
       const maxWidth = width - gutter * 2;
       // Leave room for the inbox while session resolution can add it to the row.
       const inboxAllowance = luminous && number("--nav-reserve-inbox") === 1
-        ? number("--nav-icon-target") + number("--nav-utility-gap") : 0;
+        ? number("--nav-compact-icon") + number("--nav-compact-utility-gap") : 0;
       const desired = luminous
-        ? Math.min(maxWidth, Math.ceil(actions.getBoundingClientRect().width + number("--nav-compact-symbol")
+        ? Math.min(maxWidth, Math.ceil(compactActions + number("--nav-compact-symbol")
           + number("--nav-brand-clearance") + number("--nav-compact-start") + number("--nav-compact-end") + 2 + inboxAllowance))
         : Math.min(maxWidth, legacyCompactWidth);
       if (measuredWidth !== desired) {
@@ -181,7 +186,7 @@ export function useStorefrontMenu(pathname: string, morph: boolean, blocked: boo
         const inlineSize = entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width;
         if (inlineSize === actionInlineSize) continue;
         actionInlineSize = inlineSize;
-        needsMeasure = true;
+        needsMeasure ||= !scrollMotion?.isActive() && !menuEngaged;
       }
       if (needsMeasure) measure();
     });
@@ -200,7 +205,7 @@ export function useStorefrontMenu(pathname: string, morph: boolean, blocked: boo
         draw();
         return;
       }
-      scrollMotion = gsap.to(geometry, { ...next, ...scrollWidthMotion, onUpdate: draw });
+      scrollMotion = gsap.to(geometry, { ...next, ...scrollWidthMotion, onUpdate: draw, onComplete: measure });
     });
 
     const finishClose = () => {
@@ -210,7 +215,7 @@ export function useStorefrontMenu(pathname: string, morph: boolean, blocked: boo
       setPanelExpanded(false);
       const next = closedGeometry();
       if (geometry.compact !== next.compact || geometry.radius !== next.radius) moveClosed();
-      else draw();
+      else measure();
     };
 
     // Keep one reversible sequence. Its starting frame follows the current scroll morph.

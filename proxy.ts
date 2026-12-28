@@ -4,6 +4,11 @@ import { isWebArDemoPath, isWebArDemoRequest, webArDemoHeaders } from "@/server/
 
 export function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname.replace(/\/+$/, "");
+  if (path === "/order-status") {
+    const orders = request.nextUrl.clone();
+    orders.pathname = "/orders";
+    return NextResponse.redirect(orders, 308);
+  }
   if (path === "/demo/atelier-folio" || path === "/qa/custom-dossier" || path === "/qa/geometry" || path.startsWith("/qa/geometry/")) {
     return process.env.NODE_ENV === "development" ? NextResponse.next()
       : new NextResponse(null, { status: 404, headers: { "Cache-Control": "private, no-store" } });
@@ -23,5 +28,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/demo/:path*", "/qa/:path*", "/experts", "/design/:path*", "/product/:path*", "/cart", "/orders/:path*", "/collection/:path*"],
+  matcher: ["/demo/:path*", "/qa/:path*", "/experts", "/design/:path*", "/product/:path*", "/cart", "/order-status", "/orders/:path*", "/collection/:path*"],
 };

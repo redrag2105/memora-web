@@ -11,5 +11,5 @@ export default async function AccountOrdersPage({ searchParams }: {
   const query = new URLSearchParams();
   if (orderId) query.set("order", orderId.toLowerCase());
   if (view === "guest") query.set("view", view);
-  redirect(query.size ? `/order-status?${query}` : "/order-status");
+  redirect(query.size ? `/orders?${query}` : "/orders");
 }

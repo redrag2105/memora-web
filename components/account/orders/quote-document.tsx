@@ -2,31 +2,34 @@ import type { z } from "zod";
 import type { accountFinalQuoteDetailSchema, finalQuoteReviewSchema } from "@/lib/account-final-confirmation";
 import { quoteGemstoneDetails } from "@/lib/account-order-quote";
 import { label } from "./account-order-records";
+import { orderMoney } from "./order-detail-layout";
+import styles from "./order-folio.module.css";
 
 type QuoteDetail = z.output<typeof accountFinalQuoteDetailSchema>;
 const personalizationLabels = { NONE: "No personalization", FINGERPRINT: "Fingerprint", SOUNDWAVE: "SoundWave" } as const;
 
 export function QuoteBreakdown({ detail }: { detail: QuoteDetail }) {
   const { quote, lines } = detail;
-  const money = new Intl.NumberFormat("en-GB", { style: "currency", currency: quote.currency });
-  const totals = [
+  const money = (amount: number) => orderMoney(amount, quote.currency);
+  const matchesTotal = lines.length > 0 && lines.reduce((amount, line) => amount + line.lineAmount, 0) === quote.totalAmount;
+  const unitemized = matchesTotal ? [] : [
     { label: "Subtotal", amount: quote.subtotalAmount },
-    { label: "Delivery", amount: quote.deliveryAmount },
+    ...(quote.deliveryAmount === 0 ? [] : [{ label: "Delivery", amount: quote.deliveryAmount }]),
     ...(quote.adjustmentAmount === 0 ? [] : [{ label: "Adjustment", amount: quote.adjustmentAmount }]),
-    { label: "Quote total", amount: quote.totalAmount },
   ];
 
   return (
-    <div className="mt-3 min-w-0 text-sm">
+    <div className={styles.quoteLayout}>
       {lines.length === 0 ? <p className="mt-2">This quote has no itemized charges.</p> : (
-        <ul className="mt-3 grid divide-y divide-ring-primary/12 border-y border-ring-primary/12">
+        <ul className={styles.quoteLines} aria-label="Itemized charges">
           {lines.map((line, index) => (
-            <li key={index} className="flex flex-wrap items-start justify-between gap-x-5 gap-y-1 py-2">
+            <li key={index}>
               <div className="min-w-0 wrap-anywhere">
-                {line.ringNumber && <span className="mr-2 font-semibold">Ring {line.ringNumber}</span>}
-                {line.maintenancePlan ? label(line.maintenancePlan.planCode) : line.gemstone?.optionName || line.description?.trim() || label(line.componentType)}
-                {line.gemstone && <span className="block text-ring-primary/75">{quoteGemstoneDetails(line.gemstone)}</span>}
-                <span className="block text-ring-primary/75">{line.quantity} × {money.format(line.unitAmount)}</span>
+                {line.ringNumber && <span className="block text-sm font-semibold text-customer-muted">Ring {line.ringNumber}</span>}
+                <p className="font-semibold">{line.maintenancePlan ? label(line.maintenancePlan.planCode) : line.gemstone?.optionName || line.description?.trim() || label(line.componentType)}</p>
+                {line.gemstone && <span className="block text-sm text-customer-muted">{quoteGemstoneDetails(line.gemstone)}</span>}
+                {(line.quantity !== 1 || line.unitAmount !== line.lineAmount) &&
+                  <span className="block text-sm text-customer-muted">{line.quantity} × {money(line.unitAmount)}</span>}
                 {line.maintenancePlan && (
                   <dl className="mt-2 grid gap-1 text-ring-primary/80">
                     <div><dt className="inline font-medium">Policy version </dt><dd className="inline">{line.maintenancePlan.policyVersion}</dd></div>
@@ -41,16 +44,16 @@ export function QuoteBreakdown({ detail }: { detail: QuoteDetail }) {
                   </dl>
                 )}
               </div>
-              <span className="font-medium">{money.format(line.lineAmount)}</span>
+              <span className="font-semibold tabular-nums">{money(line.lineAmount)}</span>
             </li>
           ))}
         </ul>
       )}
-      <dl className="mt-4 grid gap-3">
-        {totals.map((total) => (
-          <div key={total.label} className="flex min-w-0 flex-wrap justify-between gap-2 wrap-anywhere">
-            <dt className={total.label === "Quote total" ? "font-semibold" : "font-medium"}>{total.label}</dt>
-            <dd className={total.label === "Quote total" ? "font-serif text-2xl font-semibold tabular-nums" : "tabular-nums"}>{money.format(total.amount)}</dd>
+      <dl className={styles.quoteTotals}>
+        {[...unitemized, { label: "Quote total", amount: quote.totalAmount }].map((total) => (
+          <div key={total.label} className="wrap-anywhere">
+            <dt className="font-semibold">{total.label}</dt>
+            <dd className="tabular-nums">{money(total.amount)}</dd>
           </div>
         ))}
       </dl>
@@ -61,7 +64,7 @@ export function QuoteBreakdown({ detail }: { detail: QuoteDetail }) {
 export function ReviewConfiguration({ review }: { review: Pick<z.output<typeof finalQuoteReviewSchema>, "rings" | "fulfillment"> }) {
   return (
     <div className="grid gap-3">
-      <ul className="grid gap-2 sm:grid-cols-2">
+      <ul className={`${styles.quoteConfiguration} grid gap-2 sm:grid-cols-2`}>
         {review.rings.map((ring) => (
           <li key={ring.itemNo} className="min-w-0 wrap-anywhere">
             <p className="font-medium">Ring {ring.itemNo} · {ring.templateName}</p>

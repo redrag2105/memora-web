@@ -16,6 +16,7 @@ import { StorefrontLink } from "@/components/ui/storefront-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { actionClass } from "./orders/order-actions";
 import { QuoteBreakdown, ReviewConfiguration } from "./orders/quote-document";
+import documentStyles from "./orders/order-folio.module.css";
 import { openOrderTask } from "./orders/order-gallery-navigation";
 import { studioEngravingReviewHref } from "@/lib/orders/order-return";
 import { OrderPayOsPayment } from "./order-pay-os-payment";
@@ -53,7 +54,7 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, de
 }) {
   const writesBlocked = useOrderWritesBlocked();
   const attemptKey = quoteAttemptKey("account", orderId, quote);
-  const [view, setView] = useState<QuoteView>({ state: "idle" });
+  const [view, setView] = useState<QuoteView>({ state: dedicated ? "loading" : "idle" });
   const [confirmation, setConfirmation] = useState<Confirmation>({ state: "idle" });
   const [acknowledged, setAcknowledged] = useState(false);
   const [paymentPending, setPaymentPending] = useState(false);
@@ -234,7 +235,8 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, de
 
   const recordedAt = quote.issuedAt ?? quote.createdAt;
   const money = new Intl.NumberFormat("en-GB", { style: "currency", currency: quote.currency });
-  const actionLabel = view.state === "ready" ? "Refresh quote details" : "View quote details";
+  const actionLabel = view.state === "loading" ? "Loading quote…" : view.state === "ready" ? "Refresh quote details" :
+    view.state === "error" ? "Retry quote" : "View quote details";
   const detail = view.state === "ready" ? view.detail : undefined;
   const review = detail?.review;
   const payToConfirm = detail?.payToConfirm === true;
@@ -251,7 +253,7 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, de
   const rejectionReview = confirmation.state === "idle" && !paymentPending && detail?.rejectionReview;
   return (
     <div className="min-w-0 wrap-anywhere">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className={documentStyles.quoteHeader}>
         <div className="min-w-0 text-sm">
           <h2 ref={quoteTitle} tabIndex={-1} className="font-semibold">{label(quote.quoteType)} quote {quote.quoteNo} · Version {quote.versionNo}</h2>
           <p className="mt-1 text-ring-primary/75">{detail ? label(status) : `${money.format(quote.totalAmount)} · ${label(status)}`}</p>
@@ -315,13 +317,13 @@ export function AccountOrderQuote({ orderId, quote, buttonClass, onConfirmed, de
       )}
       <Dialog open={Boolean(rejectionReview && (decline.state === "editing" || decline.state === "sending"))}
         onOpenChange={(open) => { if (!open && !waiting) { setReason(""); setDecline({ state: "closed" }); } }}>
-        {rejectionReview && <DialogContent appearance="customer" showCloseButton={!waiting}
+        {rejectionReview && <DialogContent appearance="customer" className={documentStyles.orderPrompt} showCloseButton={!waiting}
           onOpenAutoFocus={(event) => { event.preventDefault(); reasonField.current?.focus(); }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             requestAnimationFrame(() => (declineTrigger.current ?? quoteTitle.current)?.focus());
           }}>
-        <DialogTitle>Decline this quote?</DialogTitle>
+        <DialogTitle>Decline this <em>quote?</em></DialogTitle>
         <DialogDescription>{quote.quoteNo} · Version {quote.versionNo}. {payToConfirm
           ? "Your order will return to the design stage so you can review what needs to change."
           : "Your order will remain open while Memora reviews your feedback."}</DialogDescription>

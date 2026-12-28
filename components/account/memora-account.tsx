@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
 import { SiteFooter } from "@/components/ui/site-footer";
 import { useStorefrontChromeScreen } from "@/components/ui/storefront-chrome-state";
 import {
-  accountClient, accountSessionChanged, AccountRequestError, getAccountSessionChannel, type SettledAccountSession,
+  accountClient, accountSessionChanged, AccountRequestError, getAccountSessionChannel, readAccountSessionPreview, type SettledAccountSession,
 } from "@/lib/account-client";
 import { accountRegistrationSchema, registrationPasswordHint } from "@/lib/account-registration";
 import type { ProfilePatch, ProfileSection } from "@/lib/account-profile-edit";
@@ -56,6 +56,11 @@ export function MemoraAccount({ consultationEnabled, googleAvailable, linkGoogle
     currentSession.current = next;
     setSession(next);
   }, []);
+
+  useLayoutEffect(() => {
+    const preview = readAccountSessionPreview();
+    if (preview) commitSession(preview);
+  }, [commitSession]);
 
   const checkSession = useCallback(async (checkIdentity = false) => {
     const ongoing = requests.current;
@@ -125,8 +130,8 @@ export function MemoraAccount({ consultationEnabled, googleAvailable, linkGoogle
   }, [sessionState, mode]);
   useStorefrontChromeScreen(signedIn && !destination && !linkGoogle ? "account-ready" : "authentication");
   useEffect(() => {
-    if (signedIn && destination && !linkGoogle) window.location.replace(destination);
-  }, [signedIn, destination, linkGoogle]);
+    if (signedIn && destination && !linkGoogle && !checking && !sessionError) window.location.replace(destination);
+  }, [signedIn, destination, linkGoogle, checking, sessionError]);
   const title = !session ? "My Memora" : signedIn ? "Your Memora account" : screens[mode].title;
 
   useEffect(() => {
@@ -278,6 +283,12 @@ export function MemoraAccount({ consultationEnabled, googleAvailable, linkGoogle
   }
 
   if (signedIn && destination && !linkGoogle) {
+    if (sessionError && !checking) return <AuthenticationLayout destination={destination} entry={entry} backLink={signInBack}>
+      <AuthenticationScreen title="My Memora">
+        <CustomerNotice tone="error" appearance="panel">{sessionError}</CustomerNotice>
+        <AuthenticationAction type="button" onClick={() => void checkSession()}>Try again</AuthenticationAction>
+      </AuthenticationScreen>
+    </AuthenticationLayout>;
     return <AuthenticationLoading destination={destination} entry={entry} backLink={signInBack} message="Opening your destination…" />;
   }
 
@@ -295,6 +306,9 @@ export function MemoraAccount({ consultationEnabled, googleAvailable, linkGoogle
   if (!session && checking && !sessionError && !destination && !entry && !linkGoogle && mode === "login") {
     return <AccountWorkspaceLoading consultationEnabled={consultationEnabled} section={initialView} />;
   }
+  if (!session && checking && !sessionError) {
+    return <AuthenticationLoading destination={destination} entry={entry} backLink={signInBack} />;
+  }
 
   const notice = feedback && !feedback.field && <CustomerNotice appearance="panel" tone={feedback.kind === "error" ? "error" : "success"}>
     {feedback.message}
@@ -309,8 +323,7 @@ export function MemoraAccount({ consultationEnabled, googleAvailable, linkGoogle
       </CustomerNotice>}
       {!linkGoogle && mode === "login" && session && contextualDescription && <p className="-mt-2 text-sm text-customer-secondary">{contextualDescription}</p>}
       {sessionError && !checking && <CustomerNotice tone="error" appearance="panel">{sessionError}</CustomerNotice>}
-      {!session ? checking ? <p role="status" className="text-sm text-customer-muted">Checking your account…</p>
-        : <AuthenticationAction type="button" onClick={() => void checkSession()}>Try again</AuthenticationAction>
+      {!session ? <AuthenticationAction type="button" disabled={checking} onClick={() => void checkSession()}>Try again</AuthenticationAction>
         : <AccountAuthForm mode={mode} pending={pending ?? (checkingIdentity ? "session" : null)} openingGoogle={openingGoogle} startGoogle={startGoogle}
           otpError={feedback?.field === "otp" ? feedback.message : undefined}
           clearOtpError={() => { if (feedback?.field === "otp") setFeedback(null); }}

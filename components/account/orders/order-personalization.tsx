@@ -44,7 +44,7 @@ export function OrderPersonalization({ result, refresh, soundwaveEnabled }: {
       <p className="mt-1.5 text-sm text-customer-muted">{soundwaves.length > 1 ? "Record audio and design each ring’s engraving in the same Studio." :
         "Add your recording and design the engraving for this ring."}</p>
       <Button asChild variant="customer-secondary" size="customer" className="mt-3">
-        <StorefrontLink href={`/orders/${order.id}/personalize?${new URLSearchParams({ upload: studioRing.id, return: `/order-status?${search}` })}`}>
+        <StorefrontLink href={`/orders/${order.id}/personalize?${new URLSearchParams({ upload: studioRing.id, return: `/orders?${search}` })}`}>
           Open SoundWave Studio
         </StorefrontLink>
       </Button>
@@ -61,7 +61,7 @@ export function OrderPersonalization({ result, refresh, soundwaveEnabled }: {
         <p className="mt-1.5 text-sm text-customer-muted">{message}</p>
         {status === "READY" && <Button asChild variant="customer-secondary" size="customer" className="mt-3">
           <StorefrontLink href={ring.currentVersionId ? `/orders/${order.id}/personalize?${new URLSearchParams({ ring: ring.id,
-            version: ring.currentVersionId, return: `/order-status?${search}` })}` : ringFolioReturn(`/order-status?${search}`, order.id, ring.id)}>
+            version: ring.currentVersionId, return: `/orders?${search}` })}` : ringFolioReturn(`/orders?${search}`, order.id, ring.id)}>
             Open Fingerprint Studio
           </StorefrontLink>
         </Button>}

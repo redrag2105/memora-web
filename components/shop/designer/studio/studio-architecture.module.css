@@ -98,7 +98,13 @@
   font: 400 clamp(1rem, .85rem + .75vw, 1.55rem)/1.18 Georgia, "Times New Roman", serif;
   letter-spacing: -.025em;
 }
-.shell [data-studio-design-name], .designTitle > button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.shell [data-studio-design-name], .designTitle > button span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding-block: .2em;
+  margin-block: -.2em;
+}
 .designTitle > button, .titleEditor { display: flex; align-items: center; gap: .35rem; min-height: 2.5rem; min-width: 0; }
 .designTitle > button { max-width: 100%; text-align: start; }
 .designTitle > button svg { flex: none; color: var(--studio-accent); }

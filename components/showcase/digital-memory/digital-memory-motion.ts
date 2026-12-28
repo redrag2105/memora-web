@@ -8,12 +8,13 @@ import { createScrollPace } from "../scroll-pace";
 /** Pinned, scroll-scored opening. Everything else follows the document and opens on request. */
 export const scrollScoreQuery = "(min-width: 981px) and (min-height: 700px) and (prefers-reduced-motion: no-preference)";
 
-const settledAt = .86;
+const gallerySettledAt = .98;
+const drawerSettledAt = .86;
 const sealedAt = .15;
 const pocketClearAt = .60;
 const flapOpenedAt = .47;
 const memoryScrollPace = createScrollPace([
-  [0, 0], [.10, .11], [.20, .20], [.33, .31], [.49, .47], [.64, pocketClearAt], [.85, .77], [1, 1],
+  [0, 0], [.12, .14], [.24, .28], [.39, flapOpenedAt], [.52, pocketClearAt], [.63, .71], [.80, .86], [.96, gallerySettledAt], [1, 1],
 ]);
 
 type Geometry = {
@@ -106,7 +107,7 @@ function sealedFrame(g: Geometry) {
     ey: g.arrive, er: -2.4, "env-lift": 1, es: 1, eo: 1,
     "seal-lift": 0, "seal-away": 0, flap: 0, "flap-shade": 0, "flap-face": 0, "flap-z": 5,
     hx: g.inX, hy: g.inY, hr: g.orientation, hs: g.inScale, hz: 3,
-    ho: 0, lift: 0, pitch: 0, fan: 0, tools: 0,
+    ho: 0, lift: 0, pitch: 0, fan: 0, "fan-outer": 0, tools: 0,
   };
 }
 const scoreProperties = Object.keys(sealedFrame({
@@ -122,7 +123,8 @@ function write(target: HTMLElement, state: Frame, written: Partial<Frame>) {
   }
 }
 
-function compose(target: HTMLElement, geometry: () => Geometry, onUpdate: (progress: number) => void, scrollMode = false) {
+function compose(target: HTMLElement, geometry: () => Geometry, onUpdate: (progress: number) => void,
+  mode: "scroll" | "tap" | "drawer" = "drawer") {
   const settle = CustomEase.create("", "M0,0 C.18,.62 .32,1 1,1");
   const slide = CustomEase.create("", "M0,0 C.38,0 .22,1 1,1");
   const turn = CustomEase.create("", "M0,0 C.3,0 .18,1 1,1");
@@ -138,7 +140,7 @@ function compose(target: HTMLElement, geometry: () => Geometry, onUpdate: (progr
 
   // In the scroll score, the envelope is still settling when the seal starts to lift.
   at(0, { ey: () => g().arrive, er: -2.4, "env-lift": 1 }, {
-    ey: 0, er: 0, "env-lift": 0, duration: scrollMode ? .19 : .13, ease: scrollMode ? "sine.out" : settle,
+    ey: 0, er: 0, "env-lift": 0, duration: mode === "scroll" ? .19 : .13, ease: mode === "scroll" ? "sine.out" : settle,
   });
   at(.14, { ho: 0 }, { ho: 1, duration: 0 });
   // 16–31 · the wax seal lifts, then is set down on the pocket.
@@ -162,10 +164,15 @@ function compose(target: HTMLElement, geometry: () => Geometry, onUpdate: (progr
   at(.655, { lift: () => g().lift, pitch: -7 }, { lift: 0, pitch: 0, duration: .075, ease: "sine.inOut" });
   at(.60, { ey: () => g().drop, es: 1 }, { ey: () => g().drop + 32, es: .94, duration: .17, ease: "power1.inOut" });
   at(.65, { eo: 1 }, { eo: 0, duration: .14, ease: "power1.in" });
-  // Neighbouring memories open out together as the first paper settles.
-  at(.72, { fan: 0 }, { fan: 1, duration: scrollMode ? .26 : .13, ease: spread });
-  // 85–100 · the gallery settles and holds.
-  at(.80, { tools: 0 }, { tools: 1, duration: .06, ease: "sine.out" });
+  if (mode !== "drawer") {
+    // Leave space for the inner prints to travel before the outer pair follows.
+    at(.70, { fan: 0 }, { fan: 1, duration: .26, ease: spread });
+    at(.755, { "fan-outer": 0 }, { "fan-outer": 1, duration: .215, ease: spread });
+    at(.88, { tools: 0 }, { tools: 1, duration: .10, ease: "sine.out" });
+  } else {
+    at(.72, { fan: 0 }, { fan: 1, duration: .13, ease: spread });
+    at(.80, { tools: 0 }, { tools: 1, duration: .06, ease: "sine.out" });
+  }
   score.to({}, { duration: .1 }, .9);
 
   /** Rebuild the requested pose from the sealed frame and the current envelope geometry. */
@@ -224,7 +231,7 @@ export function createDrawerMemoryOpening(stage: HTMLElement, scene: HTMLElement
   });
   resize.observe(stage);
   return {
-    score, renderAt, from: sealedAt, opened: flapOpenedAt, to: settledAt,
+    score, renderAt, from: sealedAt, opened: flapOpenedAt, to: drawerSettledAt,
     dispose() {
       resize.disconnect();
       score.kill();
@@ -270,7 +277,7 @@ export function useMemoryOpening(section: RefObject<HTMLElement | null>, enabled
       const sync = (progress: number) => {
         root.toggleAttribute("data-memory-sealed", progress <= sealedAt + .005);
         root.toggleAttribute("data-memory-pocket", progress < pocketClearAt);
-        const ready = progress >= settledAt;
+        const ready = progress >= gallerySettledAt;
         if (settled === ready) return;
         settled = ready;
         if (!ready && Array.from(interactive).some((element) => element.contains(document.activeElement))) {
@@ -286,10 +293,14 @@ export function useMemoryOpening(section: RefObject<HTMLElement | null>, enabled
           handoff = false;
         }
       };
-      const { score, renderAt } = compose(stage, current, sync, scrollMode);
+      const { score, renderAt } = compose(stage, current, sync, scrollMode ? "scroll" : "tap");
       const remeasure = () => { geometry = measure(root, scrollMode) ?? geometry; };
       let playback: gsap.core.Tween | undefined;
       let replayOrigin: number | undefined;
+      const scrollPose = { progress: 0 };
+      const seek = gsap.quickTo(scrollPose, "progress", {
+        duration: .32, ease: "power2.out", onUpdate: () => score.progress(scrollPose.progress),
+      });
       const play = (delay = 0) => {
         playback?.kill();
         if (reduced) { score.progress(1); replayOrigin = undefined; return; }
@@ -306,6 +317,7 @@ export function useMemoryOpening(section: RefObject<HTMLElement | null>, enabled
         },
         replay: () => {
           playback?.kill();
+          seek.tween.pause();
           remeasure();
           handoff = true;
           if (scrollMode) {
@@ -322,7 +334,7 @@ export function useMemoryOpening(section: RefObject<HTMLElement | null>, enabled
       if (scrollMode) {
         const archiveTop = () => root.getBoundingClientRect().top + window.scrollY;
         const followScroll = ({ progress }: ScrollTrigger) => {
-          if (replayOrigin === undefined) score.progress(memoryScrollPace(progress));
+          if (replayOrigin === undefined) seek(memoryScrollPace(progress), score.progress());
         };
         trigger = ScrollTrigger.create({
           id: "memora-sealed-memory",
@@ -343,7 +355,8 @@ export function useMemoryOpening(section: RefObject<HTMLElement | null>, enabled
           followScroll(scrollOwner);
         };
         window.addEventListener("scroll", interruptReplay, { passive: true });
-        followScroll(trigger);
+        seek.tween.pause();
+        score.progress(memoryScrollPace(trigger.progress));
         requestScrollRefresh();
       } else {
         renderAt(sealedAt);
@@ -367,6 +380,7 @@ export function useMemoryOpening(section: RefObject<HTMLElement | null>, enabled
         if (interruptReplay) window.removeEventListener("scroll", interruptReplay);
         trigger?.kill();
         playback?.kill();
+        seek.tween.kill();
         score.kill();
         release();
       };
