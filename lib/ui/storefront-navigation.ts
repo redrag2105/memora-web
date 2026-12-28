@@ -1,3 +1,5 @@
+import { isMyJewelryRoute } from "../my-jewelry-location.ts";
+
 export type HeaderVariant = "editorial" | "commerce" | "focused" | "workspace" | "none";
 export type FooterVariant = "maison" | "essential" | "micro" | "none";
 export type HeaderBehavior = "morph" | "sticky" | "static";
@@ -69,7 +71,7 @@ export function storefrontPolicy(pathname: string, state?: StorefrontScreenState
   if (path === "/account/memory" && (state === "memory-editor" || state === "memory-showcase")) {
     return chrome(state === "memory-editor" ? "workspace" : "focused", "none", "reserved");
   }
-  if (utilityPages.has(path)) return chrome("commerce", "essential", "reserved", "essential", {
+  if (utilityPages.has(path) || isMyJewelryRoute(path)) return chrome("commerce", "essential", "reserved", "essential", {
     compatibility: path === "/account/memory" && state !== "memory-list",
   });
   if (essentialPages.has(path)) return chrome("commerce", "essential", "reserved", "essential");
@@ -102,6 +104,7 @@ export function storefrontNavSection(pathname: string) {
   pathname = normalize(pathname);
   if (pathname.startsWith("/collection/")) return "/collection";
   if (pathname.startsWith("/design/") && pathname !== "/design/shared") return "/design";
+  if (pathname === "/account/designs") return pathname;
   if (pathname.startsWith("/account/") || pathname.startsWith("/privacy/") || pathname === "/consultation") return "/profile";
   return pathname;
 }

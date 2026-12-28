@@ -8,6 +8,37 @@ The detail skeleton omits the unused SVG gradient until the progress path is vis
 
 Use [Memora-Customer-QA](../../.workspace-artifacts/customer/galleries/Memora-Customer-QA/README.md) as the only gallery source. Keep new captures in its `images/<group>/` folders. Run `Cap-nhat.cmd` to update the offline viewer and `Dong-goi.cmd` to regenerate the matching ZIP beside the folder. Studio and Landing can add their own groups without running the Orders preview.
 
+## My Jewelry · Phase 01
+
+My Jewelry has a protected account entry, collection route and physical-ring detail route. The current Gateway cannot confirm owned inventory, so signed-in customers see a recoverable unavailable state. See [the Phase 01 handoff](redesign/MY_JEWELRY_PHASE_01.md) for the required read contract and review gate.
+
+## My Designs Concept D
+
+My Designs now includes the actionable draft group and a Design Theatre for loaded previews on the current page. See the [Concept D handoff](mf01/MY_DESIGNS_CONCEPT_D_HANDOFF.md) for scope, evidence and unresolved data associations.
+
+## Luminous Commerce Final
+
+The follow-up [My Designs interaction refinement](mf01/MY_DESIGNS_INTERACTION_HANDOFF.md) records the approved compact list, shared Orders filter, full-row hover and Studio return checks.
+
+My Designs and Shopping Bag use the scoped Luminous Commerce layout. See the [implementation and acceptance handoff](mf01/LUMINOUS_COMMERCE_HANDOFF.md) for the HTML reference, browser evidence and unavailable commerce states.
+
+## Commerce V4 implementation history and navigation
+Commerce V4 Phase 00 đã ghi nhận baseline My Designs và Shopping Bag trên `beccc86`. Phase 00 chỉ audit. Xem [authority map và gate từng phase](mf01/COMMERCE_V4_PHASE_00.md) trước khi triển khai tiếp.
+
+Commerce V4 Phase 01 đưa draft Original và Preset hiện có vào cùng lớp dữ liệu My Designs, giữ scope chủ tài khoản, phân biệt bản phục hồi với bản đã lưu và ràng buộc lịch sử order với đúng revision ở tầng projection. Kiểm tra [kết quả và giới hạn Phase 01](mf01/COMMERCE_V4_PHASE_01.md) trước khi duyệt Phase 02.
+
+Commerce V4 Phase 02 cập nhật ba phạm vi My Designs và preview thích ứng desktop/mobile trên cùng dữ liệu draft. Xem [báo cáo Phase 02](mf01/COMMERCE_V4_PHASE_02.md) trước khi duyệt Phase 03.
+
+Commerce V4 Phase 03 bổ sung tìm kiếm, lọc, sắp xếp, phân trang và khôi phục trạng thái My Designs theo tài khoản. Xem [báo cáo Phase 03](mf01/COMMERCE_V4_PHASE_03.md) trước khi duyệt Phase 04.
+
+Commerce V4 Phase 04 cập nhật bố cục Shopping Bag, hàng sản phẩm, Folio và checkout dock trên dữ liệu Cart hiện có. Xem [báo cáo Phase 04](mf01/COMMERCE_V4_PHASE_04.md) trước khi duyệt Phase 05.
+
+Commerce V4 Final hoàn thiện các phần có thể triển khai của master Phase 01–06 trong cùng một lượt. Xem [kết quả QA, bảng acceptance và hợp đồng còn thiếu](mf01/COMMERCE_V4_FINAL_HANDOFF.md).
+
+Theo yêu cầu tiếp theo, navbar desktop hiển thị My Designs giữa Studio và Orders. Menu thu gọn vẫn dẫn đến cùng thư viện và đánh dấu mục đang mở.
+
+Sau khi hợp nhất với `origin/dev` tại `332b855`, Shopping Bag dùng code Cart, Folio và quy tắc chọn sản phẩm của bản pull. Báo cáo Phase 04 và V4 Final ở trên ghi lại kết quả trước khi hợp nhất. Mục Orders trên navbar dùng route `/orders`. Kiểm tra local ở 1440, 390 và 320 px xác nhận trang My Designs và Shopping Bag hiển thị, mục My Designs báo đúng trang đang mở và liên kết Orders dùng route mới. 22 test tập trung cho navigation, Cart selection và Orders Gallery đã qua.
+
 ## Customer recovery states · 2026-12-28
 
 Orders uses the same light stage for account and verified Guest access, empty lists and blocking failures. Keep the selected order in view when search returns no matches. Refresh and document failures stay near the affected content when a verified overview is available. An empty filtered page must be checked against the first unfiltered page before showing a first-purchase message. An empty verified Guest list offers a change of email and skips the invitation to link orders.
@@ -111,6 +142,8 @@ My Designs now uses an adaptive Private Collection layout with full-width browsi
 Original and Preset share pending-edit resolution and owner-scoped draft recovery. Studio can replace an expired SoundWave layout with a validated sample or remove only that layout and defer audio intake. Custom From Preset Review manages active requests per ring and keeps catalog references separate. My Designs shows the selected Original shape through the protected asset endpoint when available and identifies Preset reference images. Eligible Presets prioritize Add to bag and Custom Review prioritizes Save design while the quotation service is unavailable. Legacy Checkout places the order before the customer reviews the server-confirmed deposit and confirms payment. See the [customer journey handoff](mf01/CUSTOMER_JOURNEY_COMPLETION.md) for verification and integration requirements.
 
 ## Studio · B + A architectural reference
+
+The [Studio Surgical Refinement handoff](mf01/STUDIO_SURGICAL_REFINEMENT.md) records the Original and Preset changes, browser evidence and remaining integration limits.
 
 Original Design uses the original B artwork from `MEMORA_Studio_BA_Reference.html` for entry, guiding, direction ready, private notebook, prompt review, generation and recovery. Original and Preset share the A workbench artwork, horizontal progress, Studio appearance toggle, safe-zone proportions and panel styles. The ten photos are checked-in WebP files behind the shared scene map. The implementation uses the web project’s Tailwind v4 and scoped CSS modules. The reference inspector and scripted fixture controls were excluded.
 

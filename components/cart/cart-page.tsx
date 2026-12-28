@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useSearchParams } from "next/navigation";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
-import { Bookmark, Pencil } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bookmark, Pencil } from "lucide-react";
 import { retailCarePlanLabel } from "@/lib/catalog/retail-care-plan";
-import { canSelectAccountRing, cartCheckoutBlock, displayedCartEstimate, selectAllState, selectedCartEstimate } from "@/lib/catalog/cart-selection";
+import { canSelectAccountRing, cartCheckoutBlock, selectAllState, selectedCartEstimate } from "@/lib/catalog/cart-selection";
 import { CartError, CartLayout, CartSkeleton, CartSummary, EmptyCart, cartAction } from "@/components/cart/cart-layout";
 import { CartItemOptions, CartSelection } from "@/components/cart/cart-controls";
 import { CartItemCard } from "@/components/cart/cart-item-card";
@@ -21,17 +22,65 @@ import { guestCartPendingLabels, useGuestCart } from "@/components/cart/use-gues
 import { StandardConfirmation } from "@/components/ui/folio-dialogs";
 import { formatDateTime } from "@/lib/formatters";
 import { PriceAmount } from "@/components/ui/price-amount";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Pagination, PaginationContent, PaginationEllipsis, PaginationItem } from "@/components/ui/pagination";
+import { designPageNumbers } from "@/lib/catalog/design-library-results";
 import { cn } from "@/lib/utils";
 import { studioCartError } from "@/components/shop/designer/studio-cart-add";
 import { largeCartEditReturnHref, orderCheckoutCapabilityIssue, orderSelectionLimit } from "@/lib/catalog/order-selection";
 import { rememberLargeCartEditSelection } from "@/lib/catalog/cart-edit-selection";
-import { selectedCartBillItems } from "./cart-bill-items";
+import { cartItemEstimate, selectedCartBillItems } from "./cart-bill-items";
 import { GuestCartTransfer } from "./guest-cart-transfer";
 import { useCartSnapshot } from "@/components/ui/use-cart-badge";
+import styles from "./cart.module.css";
 
 const cartButton = buttonVariants({ variant: "customer-secondary", size: "customer" });
-const editButton = buttonVariants({ variant: "customer-secondary", size: "customer", className: "rounded-lg bg-transparent px-3" });
+const editButton = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" });
+const cartPageSize = 6;
+
+function useCartPage<T extends { draftId: string }>(items: readonly T[], cartId?: string) {
+  const target = useSearchParams().get("item");
+  const [view, setView] = useState<{ cartId?: string; target: string | null; page: number }>();
+  const pageCount = Math.max(1, Math.ceil(items.length / cartPageSize));
+  const targetIndex = target ? items.findIndex(({ draftId }) => draftId === target) : -1;
+  const requested = view && view.cartId === cartId && view.target === target
+    ? view.page : Math.floor(Math.max(targetIndex, 0) / cartPageSize) + 1;
+  const page = Math.min(pageCount, requested);
+  const offset = (page - 1) * cartPageSize;
+  const activeTarget = targetIndex >= offset && targetIndex < offset + cartPageSize ? target : null;
+  const lastFocused = useRef<string | null>(null);
+  useEffect(() => {
+    if (!target) lastFocused.current = null;
+    if (!cartId || !activeTarget) return;
+    const key = `${cartId}:${activeTarget}`;
+    if (lastFocused.current === key) return;
+    const row = document.getElementById(`bag-item-${activeTarget}`);
+    if (!row) return;
+    lastFocused.current = key;
+    row.focus({ preventScroll: true });
+    row.scrollIntoView({ block: "nearest" });
+  }, [activeTarget, cartId, target]);
+  return {
+    visible: items.slice(offset, offset + cartPageSize),
+    page, pageCount, activeTarget, missingTarget: Boolean(cartId && target && targetIndex === -1),
+    change: (next: number) => setView({ cartId, target, page: next }),
+  };
+}
+
+function CartPages({ page, pageCount, change }: { page: number; pageCount: number; change: (page: number) => void }) {
+  if (pageCount < 2) return null;
+  return <Pagination aria-label="Shopping bag pages" className="mt-4"><PaginationContent>
+    <PaginationItem><Button type="button" variant="customer-secondary" size="customer-icon" aria-label="Previous page" disabled={page === 1}
+      onClick={() => change(page - 1)}><ArrowLeft aria-hidden /></Button></PaginationItem>
+    {designPageNumbers(page, pageCount).map((number) => <PaginationItem key={number} className={number === page ? undefined : "hidden sm:block"}>
+      {typeof number === "string" ? <PaginationEllipsis /> : <Button type="button" variant={number === page ? "customer-primary" : "customer-secondary"}
+        size="customer-icon" aria-label={`Page ${number}`} aria-current={number === page ? "page" : undefined}
+        onClick={() => change(number)}>{number}</Button>}
+    </PaginationItem>)}
+    <PaginationItem><Button type="button" variant="customer-secondary" size="customer-icon" aria-label="Next page" disabled={page === pageCount}
+      onClick={() => change(page + 1)}><ArrowRight aria-hidden /></Button></PaginationItem>
+  </PaginationContent></Pagination>;
+}
 
 const subscribeToHydration = () => () => {};
 
@@ -48,9 +97,10 @@ export function CartPage({ phonePreview, multiRingEnabled }: { phonePreview: boo
   const { state, refresh, refreshing, claim, claiming, changeRing, changing, feedback, selected,
     toggleSelection, selectAll, clearSelection, removeRings, previewPrice } = useAccountCart();
   const items = state.phase === "ready" ? state.account.cart.items : [];
+  const pages = useCartPage(items, state.phase === "ready" ? state.account.cart.id : undefined);
   const bagCount = state.phase === "ready" && bag.value?.scope === "account" && bag.value.cart.cart.id === state.account.cart.id
-    ? bag.ids?.length : undefined;
-  const { prices, pending: priceRequests } = useCartPrices(items.filter(({ reviewKey }) => reviewKey).map(({ draftId }) => draftId), previewPrice);
+    ? bag.ids?.length ?? items.length : items.length;
+  const { prices, pending: priceRequests, retry } = useCartPrices(items.filter(({ reviewKey }) => reviewKey).map(({ draftId }) => draftId), previewPrice);
   const feedbackRef = useRef<HTMLParagraphElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const moveTrigger = useRef<HTMLButtonElement>(null);
@@ -124,11 +174,11 @@ export function CartPage({ phonePreview, multiRingEnabled }: { phonePreview: boo
               event.preventDefault();
               (feedback?.error ? feedbackRef.current : moveTrigger.current ?? headingRef.current)?.focus({ preventScroll: true });
             }} />
-          {items.length ? items.map((item) => {
+          {items.length ? pages.visible.map((item) => {
             const selectedItem = selected.includes(item.draftId);
             const price = prices[item.draftId];
-            return <CartItemCard key={item.draftId} name={item.templateName} preview={item.preview}
-              price={displayedCartEstimate(item.estimatedPrice, price?.totalEstimatedPrice)}
+            return <CartItemCard key={item.draftId} draftId={item.draftId} targeted={item.draftId === pages.activeTarget} name={item.templateName} preview={item.preview}
+              price={cartItemEstimate(item, price)}
               selected={selectedItem} onToggle={canSelectAccountRing(item) ? () => toggleSelection(item.draftId) : undefined}
               disableToggle={cartLocked} checkoutUnavailable={!item.reviewKey}
               physical={ringPhysicalDetails(item.materialName, item.targetSize, item.gemstoneCount)}
@@ -145,11 +195,14 @@ export function CartPage({ phonePreview, multiRingEnabled }: { phonePreview: boo
               <CartPriceNote price={price} inStock={item.inStock} />
             </CartItemCard>;
           }) : !guest?.revision && <EmptyCart />}
+          <CartPages {...pages} />
+          {pages.missingTarget && <p role="status" className="mt-3 text-sm">This ring is no longer available in your bag.</p>}
           {!items.length && <div className="mx-auto max-w-96">{ticket}</div>}
         </>}
       </>}
       summary={state.phase === "ready" && items.length > 0 && <>
         <CartSummary selected={selected} items={billItems} total={selectedTotal} preview={phonePreview} blocker={blocker} disabled={Boolean(estimateBlocked)} bagCount={bagCount}
+          retryPrices={retry}
           savedEstimate={selected.some((id) => prices[id]?.unavailable)}
           checking={selected.some((id) => priceRequests.includes(id))} />
         {ticket}
@@ -167,10 +220,11 @@ function LiveCart({ canSignIn = false, phonePreview, multiRingEnabled }: {
     previewPrice, toggleSelection, selectAll, clearSelection, removeRings,
   } = useGuestCart(true);
   const items = state.phase === "ready" ? state.cart.items : [];
+  const pages = useCartPage(items, state.phase === "ready" ? state.cart.id : undefined);
   const bagCount = state.phase === "ready" && bag.value?.scope === "guest" && bag.value.cart.id === state.cart.id
-    ? bag.ids?.length : undefined;
+    ? bag.ids?.length ?? items.length : items.length;
   const expiresAt = state.phase === "ready" ? state.cart.expiresAt : undefined;
-  const { prices, pending: priceRequests } = useCartPrices(items.map(({ draftId }) => draftId), previewPrice);
+  const { prices, pending: priceRequests, retry } = useCartPrices(items.map(({ draftId }) => draftId), previewPrice);
   const feedbackRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (feedback?.focus && document.activeElement === document.body) feedbackRef.current?.focus({ preventScroll: true });
@@ -191,7 +245,7 @@ function LiveCart({ canSignIn = false, phonePreview, multiRingEnabled }: {
     <CartLayout
       count={bagCount}
       busy={cartLocked}
-      notice={items.length > 0 && (canSignIn || expiresAt) && <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5 rounded-md border border-customer-border/25 bg-ring-background-warm/60 px-3 py-2 text-sm sm:px-4">
+      notice={items.length > 0 && (canSignIn || expiresAt) && <div className={styles.guestNotice}>
         <div className="flex min-w-0 items-start gap-3 py-1">
           <Bookmark aria-hidden className="mt-0.5 size-4 shrink-0 text-customer-warning" />
           <div className="min-w-0 space-y-0.5">
@@ -226,7 +280,7 @@ function LiveCart({ canSignIn = false, phonePreview, multiRingEnabled }: {
           role={feedback.error ? "alert" : "status"} className={cn("text-sm", feedback.error && "text-customer-error")}>{feedback.text}</p>}
         {state.phase === "ready" && stale && <button type="button" className={cartAction} disabled={cartLocked}
           onClick={() => void load("current")}>Retry cart check</button>}
-        {state.phase === "ready" && (items.length ? items.map((item) => {
+        {state.phase === "ready" && (items.length ? pages.visible.map((item) => {
           const selectedItem = selected.includes(item.draftId);
           const price = prices[item.draftId];
           const editor = sizeEditor?.draftId === item.draftId ? sizeEditor : null;
@@ -237,9 +291,10 @@ function LiveCart({ canSignIn = false, phonePreview, multiRingEnabled }: {
           return (
             <CartItemCard
               key={item.draftId}
+              draftId={item.draftId} targeted={item.draftId === pages.activeTarget}
               name={item.templateName}
               preview={item.preview}
-              price={displayedCartEstimate(item.estimatedPrice, price?.totalEstimatedPrice)}
+              price={cartItemEstimate(item, price)}
               selected={selectedItem}
               disableToggle={cartLocked}
               onToggle={() => toggleSelection(item.draftId)}
@@ -291,10 +346,13 @@ function LiveCart({ canSignIn = false, phonePreview, multiRingEnabled }: {
             </CartItemCard>
           );
         }) : <EmptyCart />)}
+        <CartPages {...pages} />
+        {pages.missingTarget && <p role="status" className="mt-3 text-sm">This ring is no longer available in your bag.</p>}
         {!items.length && ticket && <div className="mx-auto max-w-96">{ticket}</div>}
       </>}
       summary={state.phase === "ready" && items.length > 0 && (<>
         <CartSummary selected={selected} items={billItems} total={total} preview={phonePreview} blocker={blocker} disabled={cartLocked || stale} bagCount={bagCount}
+          retryPrices={retry}
           savedEstimate={selected.some((id) => prices[id]?.unavailable)}
           checking={selected.some((id) => priceRequests.includes(id))} />
         {ticket}
@@ -320,7 +378,7 @@ function CartPriceNote({ price, inStock }: { price?: CartPrice; inStock?: boolea
   if (!outOfStock && (!price || price.isValid)) return null;
   return <p className={cn("mt-2 text-sm", outOfStock ? "text-customer-error" : "text-customer-warning")} role="status">
     {outOfStock ? "The saved material or gemstone is out of stock. Edit your design to choose another one."
-      : price?.unavailable ? "Couldn’t check the latest estimate. We’ll check again at checkout."
+      : price?.unavailable ? "Couldn’t check the latest estimate. Check the price again or deselect this ring."
         : price?.issues?.some(({ code }) => code === "PRICE_CHANGED") ? "The estimate changed. Open Edit design to review it."
           : "This ring’s current estimate is unavailable."}
   </p>;

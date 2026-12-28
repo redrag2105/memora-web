@@ -11,7 +11,7 @@ export function InlineDesignTitle({ title, onRename }: { title: string; onRename
   const input = useRef<HTMLInputElement>(null);
   const restore = useRef(false);
   const isEditing = editing !== undefined;
-  const name = title.trim() || untitledOriginalDesign;
+  const name = title.normalize("NFC").trim() || untitledOriginalDesign;
 
   useLayoutEffect(() => {
     if (isEditing) {
@@ -31,7 +31,7 @@ export function InlineDesignTitle({ title, onRename }: { title: string; onRename
 
   function confirm() {
     if (editing === undefined) return;
-    const next = editing.trim();
+    const next = editing.normalize("NFC").trim();
     if (next !== title) onRename?.(next);
     close();
   }

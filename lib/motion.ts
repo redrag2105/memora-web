@@ -69,8 +69,3 @@ export const motionEasing = {
   precise: "cubic-bezier(.2,.72,.24,1)",
   settle: "cubic-bezier(.22,.83,.31,1)",
 } as const;
-
-// Coordinate the composer adjustment and the submitted message.
-export const studioDialogueMotion = {
-  composer: motionTiming.fast, message: motionTiming.normal, easing: motionEasing.enter,
-} as const;

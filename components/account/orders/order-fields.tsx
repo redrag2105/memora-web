@@ -6,26 +6,28 @@ import { useState, type ReactNode } from "react";
 import { DayPicker } from "react-day-picker";
 import { orderTimeZone } from "@/lib/orders/order-gallery-query";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
+import { cn } from "@/lib/utils";
 import s from "./order-fields.module.css";
 
-export function OrderSelect<T extends string>({ label, value, options, onChange, children }: {
+export function OrderSelect<T extends string>({ label, value, options, onChange, children, classNames }: {
   label: string;
   value: T;
   options: readonly (readonly [T, string])[];
   onChange: (value: T) => void;
   children?: ReactNode;
+  classNames?: Partial<Record<"field" | "control" | "menu" | "item", string>>;
 }) {
   const control = <Select.Root value={value} onValueChange={next => onChange(next as T)}>
-    <Select.Trigger className={children ? s.ring : s.control} aria-label={label} data-value={value}>
+    <Select.Trigger className={cn(children ? s.ring : s.control, classNames?.control)} aria-label={label} data-value={value}>
       <span key={value} className={s.value}>{children ?? options.find(([key]) => key === value)?.[1]}</span>
       <Select.Icon asChild><ChevronDown size={16} aria-hidden /></Select.Icon>
     </Select.Trigger>
     <Select.Portal>
       <Select.Content position="popper" align={children ? "center" : "start"} sideOffset={6} collisionPadding={12}
-        className={s.menu} data-rings={children ? "" : undefined} data-lenis-prevent>
+        className={cn(s.menu, classNames?.menu)} data-rings={children ? "" : undefined} data-lenis-prevent>
         <Select.Viewport className={s.options}>
           {options.map(([key, text]) =>
-            <Select.Item key={key} value={key} textValue={text} className={s.item}>
+            <Select.Item key={key} value={key} textValue={text} className={cn(s.item, classNames?.item)}>
               <Select.ItemText>{text}</Select.ItemText>
               <Select.ItemIndicator><Check size={16} aria-hidden /></Select.ItemIndicator>
             </Select.Item>)}
@@ -33,7 +35,7 @@ export function OrderSelect<T extends string>({ label, value, options, onChange,
       </Select.Content>
     </Select.Portal>
   </Select.Root>;
-  return children ? control : <div className={s.field}>{label}{control}</div>;
+  return children ? control : <div className={cn(s.field, classNames?.field)}>{label}{control}</div>;
 }
 
 // DayPicker works with local calendar days. Keep the API's date-only values independent of the browser offset.

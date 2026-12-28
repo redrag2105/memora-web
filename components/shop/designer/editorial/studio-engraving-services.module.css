@@ -4,18 +4,19 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  border: 1px solid var(--studio-line);
+  border: 1px solid var(--studio-control-line);
   border-radius: .85rem;
   background: color-mix(in srgb, var(--studio-field) 62%, transparent);
 }
-.service[data-selected] { border-color: var(--studio-accent); background: var(--studio-wall); }
+.service[data-selected] { border-color: var(--studio-accent); box-shadow: inset 0 0 0 1px var(--studio-accent); background: var(--studio-wall); }
 .choice {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: clamp(.6rem, 1vw, .9rem);
   min-width: 0;
-  padding: .85rem;
+  min-height: 44px;
+  padding: .65rem .8rem;
   cursor: pointer;
 }
 .choice:has(input:disabled) { cursor: default; }

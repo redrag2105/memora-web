@@ -162,7 +162,8 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
   return <section aria-label="Pricing and review" data-studio-review-actions="" className="bg-white/65 px-4 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))] sm:px-5">
     {showEstimate && !(review && customQuote) && <StudioEstimate price={price} total={total} showTotal={showTotal} updatingTotal={updatingTotal}
       progress={progress} customQuote={customQuote} />}
-    {error && error !== customQuote && !checkCart && <p id="studio-action-reason" role="status" className={cn("mt-1.5 text-sm leading-relaxed text-(--luminous-muted)", quietBlocker && "sr-only")}>{error}</p>}
+    {error && error !== customQuote && !checkCart && <p id="studio-action-reason" role="status" data-studio-feedback={quietBlocker ? undefined : "info"}
+      className={cn("mt-1.5 text-sm leading-relaxed text-(--luminous-muted)", quietBlocker && "sr-only")}>{error}</p>}
     {progress?.estimateError && progress.retryEstimate && !review &&
       <button type="button" className="min-h-11 text-sm font-semibold underline underline-offset-4" onClick={progress.retryEstimate}>Retry estimate</button>}
     <StudioActionRow className="mt-2.5">
@@ -236,13 +237,14 @@ export function StudioQuoteActions({ onSave, onEdit, disabled, request = unavail
     }
   }
   if (!request.available) return <>
-    <p id={reasonId} className="basis-full text-sm text-customer-muted">{request.reason}</p>
+    <p id={reasonId} data-studio-feedback="info" className="basis-full text-sm text-customer-muted">{request.reason}</p>
     {onEdit && <StudioActionButton intent="secondary" disabled={disabled} onClick={onEdit}>Edit design</StudioActionButton>}
     <StudioActionButton disabled={disabled || !onSave} aria-describedby={reasonId} onClick={onSave}>Save design</StudioActionButton>
   </>;
   return <>
-    {!request.ready && <p id={reasonId} className="basis-full text-sm text-customer-muted">{request.reason}</p>}
-    {outcome && <p className="basis-full text-sm" role={outcome.status === "submitted" ? "status" : "alert"}>{outcome.message}</p>}
+    {!request.ready && <p id={reasonId} data-studio-feedback="info" className="basis-full text-sm text-customer-muted">{request.reason}</p>}
+    {outcome && <p className="basis-full text-sm" data-studio-feedback={outcome.status === "submitted" ? "success" : "error"}
+      role={outcome.status === "submitted" ? "status" : "alert"}>{outcome.message}</p>}
     {onSave && <StudioActionButton intent="secondary" disabled={disabled || pending} onClick={onSave}>Save design</StudioActionButton>}
     <StudioActionButton disabled={disabled || pending || locked || !request.available || !request.ready}
       aria-describedby={!request.available || !request.ready ? reasonId : undefined}

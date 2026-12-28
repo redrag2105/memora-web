@@ -2,6 +2,7 @@ export const storefrontLinks = {
   home: { href: "/", label: "Home" },
   collection: { href: "/collection", label: "Collection" },
   studio: { href: "/design", label: "Studio" },
+  designs: { href: "/account/designs", label: "My Designs" },
   orders: { href: "/orders", label: "Orders" },
   bag: { href: "/cart", label: "Shopping bag" },
   about: { href: "/about", label: "About" },
@@ -13,7 +14,8 @@ export const storefrontLinks = {
   privacyRequests: { href: "/privacy/requests", label: "Privacy requests" },
 } as const;
 
-export const primaryNavigation = [storefrontLinks.collection, storefrontLinks.studio, storefrontLinks.orders, storefrontLinks.about];
+export const primaryNavigation = [storefrontLinks.collection, storefrontLinks.studio, storefrontLinks.designs,
+  storefrontLinks.orders, storefrontLinks.about];
 export const menuNavigation = [
   storefrontLinks.home, storefrontLinks.collection, storefrontLinks.studio,
   storefrontLinks.orders, storefrontLinks.bag, storefrontLinks.about,

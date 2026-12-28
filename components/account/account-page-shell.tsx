@@ -22,11 +22,11 @@ export function AccountBreadcrumb({ current, parent }: { current: string; parent
   );
 }
 
-export function AccountPageShell({ children, detail = false, loading, className }: {
-  children: ReactNode; detail?: boolean; loading?: string; className?: string;
+export function AccountPageShell({ children, detail = false, loading, className, pageClassName }: {
+  children: ReactNode; detail?: boolean; loading?: string; className?: string; pageClassName?: string;
 }) {
   return (
-    <main className={cn(customerUi.page, "pb-14 sm:pb-16")} data-route-loading={loading} aria-busy={loading ? true : undefined}>
+    <main className={cn(customerUi.page, "pb-14 sm:pb-16", pageClassName)} data-route-loading={loading} aria-busy={loading ? true : undefined}>
       <div className={cn(customerUi.container, detail ? "max-w-4xl" : "max-w-[1180px]", "pt-3 sm:pt-5", className)}>{children}</div>
     </main>
   );

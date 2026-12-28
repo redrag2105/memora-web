@@ -111,7 +111,7 @@ export function StudioProgress<Step extends string>({ current, steps, values, st
       destination = next;
       Object.assign(indicator.style, next);
       if (animate && start.transform !== "none" && !reduced.matches) {
-        movement = indicator.animate([start, next], { duration: 320, easing: motionEasing.enter });
+        movement = indicator.animate([start, next], { duration: architectural ? 220 : 320, easing: motionEasing.enter });
       }
     }
 
@@ -123,10 +123,17 @@ export function StudioProgress<Step extends string>({ current, steps, values, st
     };
     positionMarker(true);
     containActive(true);
+    const indicateOverflow = () => {
+      if (!architectural) return;
+      rail.toggleAttribute("data-overflow-end", rail.scrollLeft + rail.clientWidth + 2 < rail.scrollWidth);
+    };
+    indicateOverflow();
+    rail.addEventListener("scroll", indicateOverflow, { passive: true });
     const realign = () => positionMarker(false);
     let railWidth = rail.clientWidth;
     const resize = new ResizeObserver(() => {
       realign();
+      indicateOverflow();
       if (railWidth !== rail.clientWidth) {
         railWidth = rail.clientWidth;
         containActive(false);
@@ -140,6 +147,7 @@ export function StudioProgress<Step extends string>({ current, steps, values, st
     vertical.addEventListener("change", realign);
     return () => {
       resize.disconnect();
+      rail.removeEventListener("scroll", indicateOverflow);
       reduced.removeEventListener("change", realign);
       vertical.removeEventListener("change", realign);
       if (movement?.playState === "running") {

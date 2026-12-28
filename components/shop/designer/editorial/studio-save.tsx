@@ -24,7 +24,7 @@ export function acknowledgeStudioDraft(toastId: string, onViewDesigns?: () => vo
 export function StudioMutationNotice({ text, checkCart, needsGuestSync, reviewCartHref }: {
   text?: string; checkCart: boolean; needsGuestSync?: boolean; reviewCartHref?: string;
 }) {
-  return <p id={checkCart ? "studio-action-reason" : undefined} role="alert" className="mb-3 text-sm leading-snug text-customer-error">
+  return <p id={checkCart ? "studio-action-reason" : undefined} role="alert" data-studio-feedback="error" className="mb-3 text-sm leading-snug text-customer-error">
     {checkCart ? <>Check your <Link href="/cart" className="font-semibold underline">cart</Link> to confirm the last save.</> : text}
     {!checkCart && reviewCartHref && <> <Link href={reviewCartHref} className="font-semibold underline underline-offset-2">Review rings in Cart</Link></>}
     {needsGuestSync && <> <Link href={guestOrderSyncPath} target="_blank" rel="noopener"

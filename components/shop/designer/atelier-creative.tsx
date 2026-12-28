@@ -87,7 +87,7 @@ export function AtelierInspiration({ selected, onInspire }: {
 
 export function OriginalDesignLoading({ message = "Opening your design…", children }: { message?: string; children?: ReactNode }) {
   return <StudioShell data-luminous-atelier="" data-atelier-scene="creation" className={creation.root}
-    header={<AtelierHeader back={{ href: "/design", label: "Studio entry" }} />}
+    header={<AtelierHeader back={{ href: "/design", label: "Studio entry" }} loading />}
     progress={<StudioProgress architectural variant="workbench" current="shape" steps={originalStudioSteps} />}>
     <StudioScene scene="entry">
       <IdeationLayout><p role={children ? "alert" : "status"} className="text-sm font-semibold">{message}</p>{children}</IdeationLayout>

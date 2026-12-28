@@ -1,0 +1,19 @@
+# My Jewelry · Phase 01
+
+The base checkout was `dev` at `b165bd584cd37c0cd14731df3de54ffb1abb5e4b`. Phase 01 adds `/account/jewelry`, `/account/jewelry/[physicalId]`, the signed-in account destination and an immediate loading shell. The ring detail uses `#care` to focus the care heading on the same protected item. The browser checks the account session before reading jewelry, aborts replaced requests, and clears private records and selection on account changes.
+
+The storefront shell, account navigation, account destination validation, customer state illustrations and route loading feedback are shared. Claims remain at `/account/claims`, and permitted individual links use the existing exact claim, status and page. Original purchase and Digital Memory links require independent authorization. A gift grant does not reveal the original order.
+
+## Business evidence and contract gate
+
+The [BM04 commitment](https://docs.google.com/document/d/1YOhWSWpjXaP-XGR-DxVmhNug6MzMc8WW/edit) and [MF03 handover flow](https://drive.google.com/file/d/1aeB_wnmgKqfQSYIwA1FgWkOzAmuNDYy7/view) confirm full payment and verified whole-order handover. [MF04 after-sales](https://drive.google.com/file/d/1_EhVbEpt_zvyGbvEykIj0ciifSo15WXS/view) treats care and service per physical ring, admits verified gifts, reserves replacement serials until real handback, and keeps Memory and purchase access independent. The current deployment is legacy per `AGENTS.md`. Phase 01 applies no warranty duration or policy changes.
+
+The web BFF at `/api/account/jewelry` is read-only and responds with a private, no-store access or unavailable response. It has no production upstream reader yet. The contract needs an account-authenticated inventory and exact item read, a proof of complete enumeration or documented pagination, the current physical ID and revision, active serial and lineage, verified ownership or gift grant, settlement and handover proofs, and current disposition. The same slice needs independent permissions for coverage, maintenance, case eligibility and history, purchase and Memory. Confirm the shape at the real Gateway before enabling the upstream adapter. The normalized frontend model is exercised using isolated tests.
+
+The accessible fallback distinguishes signed-out, verified empty, malformed or denied details, and unavailable collection data. Active warranty, expired warranty, suspended care and unavailable coverage come from the authorized snapshot. Collection membership remains independent of warranty expiry. The detail placeholder only opens a canonical existing case when the scope is known. Service submission and payment are deferred to their approved phase and verified capabilities.
+
+## Review gate
+
+The Phase 01 scope is routes, access and ownership projection. Theatre, reel and visual parity belong to Phase 02. Search, refinements and full browsing navigation are Phase 03. Canonical detail and care presentation are expanded in Phase 04. Signed-in production ownership and actual ring-specific rights stay blocked until the new backend is verified.
+
+Edge verified the account entry, sign-in return, verified empty and unavailable states, same-name physical rings, the gift detail, the care anchor, invalid and denied items, Back/Forward, and cross-tab account switching with a delayed response. The browser used synthetic records at 1440 × 900, 390 × 844 and 320 × 700. Direct local BFF requests returned 401 for missing account access, 404 for invalid identifiers and 405 for a write attempt. The read responses were private and no-store. Focused ESLint passed and `npm test` passed 752 of 753 checks with Node 22 type stripping. The existing Guest Session test expects `{ ready: true }` at `lib/guest-session.test.mjs:72` and the implementation returns `cartSession` as well. The standard production build was blocked by network access to Google Fonts in the shared layout.

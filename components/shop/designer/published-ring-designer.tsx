@@ -126,6 +126,7 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
   const [activeId, setActiveId] = useState(initialId);
   const initialChapter = signatureDemo ? "package" : edit ? "material" : presetHandoff?.initialChapter ?? "shape";
   const [stepsByRing, setStepsByRing] = useState<Record<string, PresetChapter>>(() => ({ [initialId]: initialChapter }));
+  const [savedTitle, setSavedTitle] = useState<string>();
   const [confirmedHandoff, setConfirmedHandoff] = useState<StudioDraftWorkspace["confirmedHandoff"]>();
   const [creativeByRing, setCreativeByRing] = useState<Record<string, AtelierCreativeState>>({});
   const [catalogConfirmation, setCatalogConfirmation] = useState<{ proceed: () => void }>();
@@ -247,7 +248,7 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
   const editRevision = confirmedEdit?.revision ?? edit?.seed.revision;
   const workspace: StudioDraftWorkspace = {
     templateId: initialRing.templateId,
-    title: initialRing.name.trim().slice(0, 160) || undefined,
+    title: savedTitle ?? (initialRing.name.trim().slice(0, 160) || undefined),
     mode,
     confirmedHandoff,
     creativeByRing: Object.keys(creativeByRing).length ? creativeByRing : undefined,
@@ -581,6 +582,7 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
         studioConfigurationKey(candidate.rings[0].configuration, true) === studioConfigurationKey(initialStudioConfiguration(initialRing, edit.seed), true);
       liveIds.current = new Set(restored.items.map(({ id }) => id));
       setItems(restored.items);
+      setSavedTitle(candidate.title);
       setActiveId(restored.active);
       const restoredCreative = restoreCreativeByRing(candidate, initialId);
       const topic = restoredCreative[restored.active]?.topic;
@@ -1078,7 +1080,7 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
         ring: active.id, revision: workspace.editing?.revision }} />} editing={atelier.active}>
       {!edit && chapter === "shape" && !editingShape && !waitingForDraft && <AtelierPanel title="Refine the silhouette." headingId="atelier-creative-title" editorial eyebrow="Shape design">
         <LockedPresetReference name={activeReview.name} photos={photos ?? []} />
-        <p className="my-4 text-sm text-shop-muted">The original shape is selected. Shape generation is currently unavailable for this preset, but you can save a refinement direction for review.</p>
+        <p className="my-4 text-sm text-shop-muted">Keep the original shape or write a shape refinement for your jeweler. This preset has no live shape generation.</p>
         {canRefine ? <Button type="button" variant="customer-secondary" size="customer" onClick={openShapeDialogue}>
           Write a refinement request
         </Button> : <Button type="button" variant="customer-secondary" size="customer" onClick={() => signInToStudio("customize")}>

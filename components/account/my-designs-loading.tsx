@@ -1,34 +1,54 @@
-import { AccountListHeader, AccountPageShell } from "./account-page-shell";
+import { AccountBreadcrumb, AccountPageShell } from "./account-page-shell";
+import { CustomerPageHeading } from "@/components/ui/customer-page";
+import { Plus } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import styles from "./my-designs.module.css";
+import commerce from "@/components/ui/luminous-commerce.module.css";
 
-export const myDesignsWidth = "max-w-[96rem] lg:px-12 xl:px-14";
+export const myDesignsWidth = `${commerce.container} ${styles.container}`;
 
 export function MyDesignsHeader() {
-  return <div className={styles.header}><AccountListHeader title="My Designs" description="Your design drafts are saved on this device for your account."
-    action={<Button asChild variant="customer-primary" size="customer" className="w-fit shrink-0">
-      <StorefrontLink href="/design">Start a design</StorefrontLink>
-    </Button>} /></div>;
+  return <div className={styles.header}>
+    <div className={commerce.crumb}><AccountBreadcrumb current="My Designs" /></div>
+    <header>
+      <CustomerPageHeading className={commerce.title}>My Designs</CustomerPageHeading>
+      <Button asChild variant="customer-primary" size="customer" className={styles.start}>
+        <StorefrontLink href="/design">Start a design <Plus aria-hidden /></StorefrontLink>
+      </Button>
+    </header>
+  </div>;
 }
 
 export function MyDesignsSkeleton() {
   return <div role="status" aria-busy="true">
     <span className="sr-only">Loading your designs…</span>
-    <div className="flex h-12 items-center gap-5 border-b border-customer-border">
-      {[1, 2, 3, 4].map((row) => <Skeleton key={row} className="h-3 w-14" />)}
+    <div className={styles.toolbar} aria-hidden>
+      <div className="flex h-12 items-center gap-5">
+        {[1, 2, 3].map((row) => <Skeleton key={row} className="h-3 w-20 max-w-[26%]" />)}
+      </div>
+      <div className={styles.tools}><Skeleton className="h-11 w-60 max-w-full" /><Skeleton className="h-11 w-20 shrink-0" /></div>
     </div>
-    {[1, 2, 3].map((row) => <div key={row} className="flex items-center gap-4 border-b border-customer-border py-4 sm:gap-6">
-      <Skeleton className="aspect-square w-16 shrink-0 sm:w-24" />
-      <div className="grid min-w-0 flex-1 gap-3"><Skeleton className="h-6 w-full max-w-56" /><Skeleton className="h-3 w-32 max-w-full" /></div>
-      <Skeleton className="hidden h-9 w-36 sm:block" />
-    </div>)}
+    <div className={styles.loadingList} aria-hidden>
+      <div className={styles.resultsHeading}><Skeleton className="h-4 w-28" /></div>
+      <div className={styles.list}>
+        {[1, 2, 3].map((row) => <div key={row} className={styles.row}>
+          <div className={styles.rowOpen}>
+            <Skeleton className="aspect-square w-full" />
+            <div className="grid min-w-0 gap-3">
+              <Skeleton className="h-5 w-full max-w-56" /><Skeleton className="h-3 w-32 max-w-full" />
+            </div>
+          </div>
+          <Skeleton className={styles.loadingAction} />
+        </div>)}
+      </div>
+    </div>
   </div>;
 }
 
 export function MyDesignsLoading() {
-  return <AccountPageShell loading="My Designs" className={myDesignsWidth}>
+  return <AccountPageShell loading="My Designs" className={myDesignsWidth} pageClassName={commerce.page}>
     <MyDesignsHeader />
     <MyDesignsSkeleton />
   </AccountPageShell>;

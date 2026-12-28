@@ -228,8 +228,8 @@
   .settingsFooter { position: sticky; bottom: 0; z-index: 2; background: var(--luminous-porcelain); }
   .panelBody :focus { scroll-margin-bottom: 7rem; }
 }
-.toolBody { display: grid; gap: clamp(1.25rem, 1.6vw, 1.5rem); font-size: .9375rem; }
-.stage[data-shape-reveal="true"] canvas { animation: stage-reveal var(--motion-cinematic) var(--motion-enter) both; }
+.toolBody { display: grid; gap: clamp(1rem, 1.3vw, 1.25rem); font-size: .9375rem; }
+.stage[data-shape-reveal="true"] canvas { animation: stage-reveal 180ms var(--motion-enter) both; }
 .toolBody h2 { font-size: clamp(1.75rem, 2.5vw, 2.25rem); }
 .toolBody p, .shapeActions p { font-size: var(--pavilion-copy-size); font-weight: 500; line-height: 1.5; color: var(--pavilion-secondary); overflow-wrap: anywhere; }
 .toolBody p[role="status"], .shapeActions .statusNote { font-weight: 600; color: var(--pavilion-ink); }
@@ -280,8 +280,8 @@
   .gemDirections > button { transition: none; }
 }
 .gemField legend, .sizeCaption label, .gemScene h3 { color: var(--pavilion-ink); font-weight: 650; }
-.gemField legend { margin-bottom: 6px; }
-.gemGrid, .cutGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.gemField legend { margin-bottom: .5rem; }
+.gemGrid, .cutGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
 .cutGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .gemCard { position: relative; display: grid; gap: 4px; text-align: center; min-width: 0; padding: 4px 4px 8px;
   border: 1px solid rgb(20 43 59 / .15); border-radius: var(--radius-action); background: #f6f2eb; color: var(--pavilion-ink);
@@ -292,6 +292,18 @@
   background: var(--luminous-porcelain);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--luminous-solid-gold) 55%, transparent);
   font-weight: 650;
+}
+.root[data-studio-theme] .gemCard {
+  border-color: var(--studio-control-line);
+  background: color-mix(in srgb, var(--studio-field) 72%, var(--studio-wall));
+}
+.root[data-studio-theme] .gemCard[aria-pressed="true"] {
+  border-color: var(--studio-accent);
+  box-shadow: inset 0 0 0 1px var(--studio-accent);
+}
+.root[data-studio-theme] .gemCheck { color: var(--studio-accent); background: var(--studio-field); }
+.root[data-studio-theme] .gemDirections > button:not(:hover, [aria-pressed="true"]) {
+  border-color: var(--studio-control-line);
 }
 .gemCard:focus-visible { outline: 2px solid var(--luminous-ocean); outline-offset: 2px; }
 .gemCard:disabled { cursor: default; }
@@ -382,7 +394,7 @@
 .settingSample[data-setting="rim"] { border-radius: 50%; box-shadow: inset 0 0 0 2px #d2ba93; }
 .settingSample[data-setting="prongs"] { border-style: dashed; border-width: 2px; }
 .settingSample[data-setting="flush"] { box-shadow: inset 0 2px 4px #bcab90; }
-.materialLibrary { display: grid; gap: clamp(1rem, 2.45dvh, 1.9rem); container-type: inline-size; }
+.materialLibrary { display: grid; gap: clamp(.75rem, 1.65dvh, 1.25rem); container-type: inline-size; }
 .materialChoices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .45rem; }
 @container (min-width: 29rem) {
   .materialChoices { grid-template-columns: repeat(6, minmax(0, 1fr)); }
@@ -409,6 +421,7 @@
   background: color-mix(in srgb, var(--studio-field) 88%, var(--studio-wall));
 }
 .materialChoices button[aria-pressed="true"] { box-shadow: var(--studio-option-shadow); font-weight: 700; }
+.materialChoices button { transition: background-color var(--motion-micro), border-color var(--motion-micro); }
 .materialChoices button:focus-visible { outline: 2px solid var(--studio-accent); outline-offset: -2px; }
 .materialChoices small, .materialProfile small { color: var(--studio-muted); font-size: .875rem; }
 .metalSwatch {
@@ -429,7 +442,7 @@
 .materialProfile {
   display: grid;
   gap: .85rem;
-  padding: clamp(1rem, 2.2vw, 1.85rem);
+  padding: clamp(.9rem, 1.55vw, 1.5rem);
   border-radius: 1.15rem;
   background: color-mix(in srgb, var(--studio-field) 87%, var(--studio-wall));
   box-shadow: var(--studio-option-shadow);
@@ -460,7 +473,7 @@
 .stoneSwatch { width: 26px; height: 26px; background: radial-gradient(circle at 36% 29%, #abe4bf, #187358 64%, #0e452f); }
 .stoneSwatch[data-stone="1"] { background: radial-gradient(circle at 36% 29%, #f5a7bd, #a32248 64%, #681632); }
 .stoneSwatch[data-stone="2"] { background: radial-gradient(circle at 36% 29%, #b1d5f1, #316bb2 64%, #164174); }
-.fitForm { display: grid; gap: clamp(.9rem, 2.3dvh, 1.35rem); }
+.fitForm { display: grid; gap: clamp(.75rem, 1.6dvh, 1rem); }
 .fitEntry {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
@@ -502,12 +515,12 @@
   min-height: 44px;
   aspect-ratio: 1;
   place-items: center;
-  border: 1px solid var(--studio-line);
+  border: 1px solid var(--studio-control-line);
   border-radius: 50%;
   background: color-mix(in srgb, var(--studio-field) 45%, transparent);
   color: var(--studio-ink);
 }
-.fitStep:disabled { opacity: .55; }
+.fitStep:disabled { color: var(--studio-disabled-ink); background: var(--studio-disabled); border-color: var(--studio-control-line); }
 .fitStep:enabled:hover { border-color: var(--studio-accent); background: var(--studio-field); }
 .fitStep:focus-visible, .sizeRuler button:focus-visible { outline: 2px solid var(--studio-accent); outline-offset: -3px; }
 .sizeRuler {
@@ -579,15 +592,68 @@
   .sizeRuler button[aria-pressed="true"] { border: 2px solid Highlight; }
   .sizeRuler button[aria-pressed="true"]::before { border-color: Highlight; }
 }
-.sizeGuideTable { max-block-size: clamp(8rem, calc(100dvh - 19rem), 28rem); overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
-:global([data-slot="dialog-content"]):has(.sizeGuideTable) { scrollbar-width: none; }
-:global([data-slot="dialog-content"]):has(.sizeGuideTable)::-webkit-scrollbar { display: none; }
-.sizeGuideTable:focus-visible { outline: 2px solid var(--studio-accent); outline-offset: -2px; }
-.sizeGuideTable table { width: 100%; border-collapse: collapse; text-align: start; font-variant-numeric: tabular-nums; }
-.sizeGuideTable thead { position: sticky; inset-block-start: 0; background: var(--folio-ivory); }
-.sizeGuideLink { display: inline-flex; justify-self: start; align-items: center; gap: .5rem; min-height: 44px; font-weight: 650; text-decoration: underline; text-underline-offset: .24em; }
-.sizeGuideTable :is(th, td) { padding: 8px 5px; border-bottom: 1px solid rgb(21 40 52 / .12); text-align: left; }
-.sizeGuideTable [data-selected] { background: var(--luminous-glacier); font-weight: 650; }
+.sizeGuideDialog[data-slot="dialog-content"] {
+  --salon-inset: clamp(14px, 4vw, 28px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  border-color: var(--studio-solid-line);
+  overflow: clip;
+}
+.sizeGuideDialog[data-slot] [data-folio-section="header"] {
+  padding: var(--salon-inset) max(var(--salon-inset), 60px) 0 var(--salon-inset);
+  gap: .5rem;
+}
+.sizeGuideDialog [data-folio-section="body"] { display: grid; min-block-size: 0; padding-block-start: .9rem; }
+.sizeGuideDialog [data-folio-section="footer"] { padding-block: .65rem .9rem; }
+.sizeGuideDialog[data-slot] [data-folio-close] {
+  inset: 8px 8px auto auto;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  color: var(--studio-ink);
+  background: var(--studio-field);
+  border: 1px solid var(--studio-control-line);
+}
+.sizeGuideDialog :is([data-folio-close], .sizeGuideLink):focus-visible { outline: 2px solid var(--studio-accent); outline-offset: 2px; }
+.sizeGuideTable {
+  --scroll-thumb: var(--studio-control-line);
+  min-block-size: 0;
+  max-block-size: 28rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  border: 1px solid var(--studio-control-line);
+  border-radius: .55rem;
+  background: var(--studio-field);
+  color: var(--studio-ink);
+}
+.sizeGuideTable:focus-visible { outline: 2px solid var(--studio-accent); outline-offset: 2px; }
+.sizeGuideTable table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .9375rem; font-variant-numeric: tabular-nums; }
+.sizeGuideTable thead { position: sticky; z-index: 1; inset-block-start: 0; background: var(--studio-cta); color: var(--studio-cta-text); }
+.sizeGuideTable :is(th, td) { padding: .55rem clamp(.35rem, 1.5vw, .85rem); text-align: start; }
+.sizeGuideTable thead th { font-weight: 700; }
+.sizeGuideTable tbody tr:not(:last-child) > * { border-block-end: 1px solid var(--studio-line); }
+.sizeGuideTable tbody td { white-space: nowrap; }
+.sizeGuideTable [data-selected] {
+  background: color-mix(in srgb, var(--studio-accent) 16%, var(--studio-field));
+  color: var(--studio-ink);
+  font-weight: 700;
+}
+.sizeGuideTable [data-selected] th { box-shadow: inset 3px 0 var(--studio-accent); }
+.sizeGuideLink {
+  display: inline-flex;
+  justify-self: start;
+  align-items: center;
+  gap: .5rem;
+  min-height: 44px;
+  color: var(--studio-accent);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: .24em;
+}
+.sizeGuideLink svg { flex: none; }
+@media (max-height: 360px) {
+  .sizeGuideDialog[data-slot="dialog-content"] { grid-template-rows: auto minmax(9rem, 1fr) auto; overflow-y: auto; }
+}
 .panelBody { composes: scrollArea from "../../ui/atelier-interaction.module.css"; }
 .sizeRuler { scrollbar-width: none; }
 .sizeRuler::-webkit-scrollbar { display: none; }
@@ -602,7 +668,7 @@
 .revisions button[aria-pressed="true"] { border-color: var(--luminous-ocean); background: var(--luminous-glacier); font-weight: 650; }
 @keyframes reveal { from { opacity: .52; transform: translateY(5px); } to { opacity: 1; transform: none; } }
 @keyframes panel-reveal { from { opacity: .55; transform: translateY(9px); } to { opacity: 1; transform: none; } }
-@keyframes stage-reveal { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes stage-reveal { from { opacity: 0; } to { opacity: 1; } }
 @keyframes study-breathe { to { opacity: .55; transform: rotate(22deg) scale(1.07); } }
 @media (min-width: 768px) and (min-height: 640px) {
   .toolPanel { max-height: calc(100dvh - 6rem); }
@@ -631,5 +697,6 @@
   .generationStatus strong, .generationSeal::before, .generationSeal::after { animation: none; }
   .revisions button, .prompt { transition: none; }
   .gemCard, .gemArtwork img { transition: none; }
+  .materialChoices button { transition: none; }
   .gemCard:enabled:hover .gemArtwork img { transform: none; }
 }

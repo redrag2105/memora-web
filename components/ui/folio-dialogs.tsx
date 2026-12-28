@@ -31,6 +31,7 @@ type OperationalProps = DialogState & {
   dismissible?: boolean;
   size?: ComponentProps<typeof DialogContent>["salonSize"];
   titleRef?: Ref<HTMLHeadingElement>;
+  contentClassName?: string;
 };
 
 function useFolioDialogState(open: DialogState["open"], onOpenChange: DialogState["onOpenChange"], pending?: boolean) {
@@ -46,12 +47,12 @@ function useFolioDialogState(open: DialogState["open"], onOpenChange: DialogStat
 }
 
 export function OperationalDialog({ trigger, open, onOpenChange, pending, title, description, dismissible = true,
-  children, actions, document, branded, size, titleRef, onCloseAutoFocus, onOpenAutoFocus, atelierMotion }: OperationalProps) {
+  children, actions, document, branded, size, titleRef, contentClassName, onCloseAutoFocus, onOpenAutoFocus, atelierMotion }: OperationalProps) {
   const state = useFolioDialogState(open, onOpenChange, pending);
   const opener = useRef<HTMLElement>(null);
   return <Dialog {...state}>
     {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
-    <DialogContent appearance="private-salon" folioDocument={document} salonSize={size} atelierMotion={atelierMotion}
+    <DialogContent appearance="private-salon" folioDocument={document} salonSize={size} atelierMotion={atelierMotion} className={contentClassName}
       showCloseButton={dismissible && !pending} aria-busy={pending || undefined}
       onOpenAutoFocus={(event) => {
         const active = window.document.activeElement;
@@ -67,14 +68,14 @@ export function OperationalDialog({ trigger, open, onOpenChange, pending, title,
           opener.current.focus({ preventScroll: true });
         }
       }}>
-      <div className={styles.dialogHeader}>
+      <div className={styles.dialogHeader} data-folio-section="header">
         {branded && <MemoraBrandLogo variant="ocean" className={styles.dialogSignature} />}
         <DialogTitle ref={titleRef} tabIndex={titleRef ? -1 : undefined} className={styles.dialogTitle}>{title}</DialogTitle>
         <DialogDescription className={styles.description}>{description}</DialogDescription>
       </div>
-      {children && <div className={styles.body} tabIndex={document ? 0 : undefined} role={document ? "region" : undefined}
+      {children && <div className={styles.body} data-folio-section="body" tabIndex={document ? 0 : undefined} role={document ? "region" : undefined}
         aria-label={document ? "Document details" : undefined}>{children}</div>}
-      {actions && <div className={styles.footer}>{actions}</div>}
+      {actions && <div className={styles.footer} data-folio-section="footer">{actions}</div>}
     </DialogContent>
   </Dialog>;
 }

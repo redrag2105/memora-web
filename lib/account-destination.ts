@@ -1,5 +1,6 @@
 import { presetStudioPath, presetStudioSignInLimit, safePresetProductDestination, safePresetStudioDestination } from "./catalog/preset-studio-handoff.ts";
 import { cartDestinationLimit, cartDraftReturnDestination, exactOrderDraftIds } from "./catalog/order-selection.ts";
+import { isMyJewelryRoute, myJewelryHref, myJewelryPath, physicalRingHref, physicalRingId } from "./my-jewelry-location.ts";
 
 const routes = new Map<string, readonly string[]>([
   ["/cart", ["ring"]],
@@ -29,6 +30,16 @@ export function accountDestination(value: unknown): string | undefined {
   const question = value.indexOf("?");
   const path = question === -1 ? value : value.slice(0, question);
   const pathname = path === "/order-status" ? "/orders" : path;
+  if (isMyJewelryRoute(pathname)) {
+    if (pathname === myJewelryPath) {
+      const selection = new URLSearchParams(question === -1 ? "" : value.slice(question + 1));
+      if (!selection.size) return myJewelryPath;
+      const id = physicalRingId.safeParse(selection.get("selected")).data;
+      return selection.size === 1 && id ? myJewelryHref(id) : undefined;
+    }
+    const id = physicalRingId.safeParse(pathname.slice(myJewelryPath.length + 1)).data;
+    return id && question === -1 ? physicalRingHref(id) : undefined;
+  }
   const cartRoute = pathname === "/checkout" || pathname === "/cart";
   const cartEdit = /^\/design\/edit\/[\da-f-]{36}$/i.test(pathname);
   if (!cartRoute && !cartEdit && pathname !== "/profile/guest-orders" && value.length > 512) return;
