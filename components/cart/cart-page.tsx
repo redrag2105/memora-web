@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { Bookmark, Pencil } from "lucide-react";
 import { retailCarePlanLabel } from "@/lib/catalog/retail-care-plan";
-import { canSelectAccountRing, cartCheckoutBlock, displayedCartEstimate, selectAllState, selectedCartEstimate } from "@/lib/catalog/cart-selection";
+import { canSelectAccountRing, cartCheckoutBlock, cartItemEstimate, selectAllState, selectedCartEstimate } from "@/lib/catalog/cart-selection";
 import { CartError, CartLayout, CartSkeleton, CartSummary, EmptyCart, cartAction } from "@/components/cart/cart-layout";
 import { CartItemOptions, CartSelection } from "@/components/cart/cart-controls";
 import { CartItemCard } from "@/components/cart/cart-item-card";
@@ -28,10 +28,9 @@ import { largeCartEditReturnHref, orderCheckoutCapabilityIssue, orderSelectionLi
 import { rememberLargeCartEditSelection } from "@/lib/catalog/cart-edit-selection";
 import { selectedCartBillItems } from "./cart-bill-items";
 import { GuestCartTransfer } from "./guest-cart-transfer";
-import { useCartSnapshot } from "@/components/ui/use-cart-badge";
 
 const cartButton = buttonVariants({ variant: "customer-secondary", size: "customer" });
-const editButton = buttonVariants({ variant: "customer-secondary", size: "customer", className: "rounded-lg bg-transparent px-3" });
+const editButton = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" });
 
 const subscribeToHydration = () => () => {};
 
@@ -41,15 +40,13 @@ function ringServices(personalization?: string, memory?: boolean, care?: string)
   return [personalization, memory ? "Digital Memory and WebAR" : "", care].filter((label): label is string => Boolean(label));
 }
 
-export function CartPage({ phonePreview, multiRingEnabled }: { phonePreview: boolean; multiRingEnabled: boolean }) {
-  const bag = useCartSnapshot();
+export function CartPage({ multiRingEnabled }: { multiRingEnabled: boolean }) {
   // Studio can warm the client Cart cache before this route hydrates.
   const hydrated = useSyncExternalStore(subscribeToHydration, () => true, () => false);
   const { state, refresh, refreshing, claim, claiming, changeRing, changing, feedback, selected,
     toggleSelection, selectAll, clearSelection, removeRings, previewPrice } = useAccountCart();
   const items = state.phase === "ready" ? state.account.cart.items : [];
-  const bagCount = state.phase === "ready" && bag.value?.scope === "account" && bag.value.cart.cart.id === state.account.cart.id
-    ? bag.ids?.length : undefined;
+  const bagCount = state.phase === "ready" ? items.length : undefined;
   const { prices, pending: priceRequests } = useCartPrices(items.filter(({ reviewKey }) => reviewKey).map(({ draftId }) => draftId), previewPrice);
   const feedbackRef = useRef<HTMLParagraphElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -59,7 +56,7 @@ export function CartPage({ phonePreview, multiRingEnabled }: { phonePreview: boo
     if (feedback?.focus && document.activeElement === document.body) feedbackRef.current?.focus({ preventScroll: true });
   }, [feedback]);
   if (!hydrated || state.phase === "loading") return <CartSkeleton />;
-  if (state.phase === "signed-out") return <LiveCart canSignIn phonePreview={phonePreview} multiRingEnabled={multiRingEnabled} />;
+  if (state.phase === "signed-out") return <LiveCart canSignIn multiRingEnabled={multiRingEnabled} />;
 
   const guest = state.phase === "ready" ? state.guest : null;
   const cartLocked = refreshing || claiming || changing !== null;
@@ -128,9 +125,10 @@ export function CartPage({ phonePreview, multiRingEnabled }: { phonePreview: boo
             const selectedItem = selected.includes(item.draftId);
             const price = prices[item.draftId];
             return <CartItemCard key={item.draftId} name={item.templateName} preview={item.preview}
-              price={displayedCartEstimate(item.estimatedPrice, price?.totalEstimatedPrice)}
+              price={cartItemEstimate(item, price)}
               selected={selectedItem} onToggle={canSelectAccountRing(item) ? () => toggleSelection(item.draftId) : undefined}
-              disableToggle={cartLocked} checkoutUnavailable={!item.reviewKey}
+              disableToggle={cartLocked}
+              status={<CartPriceNote price={price} inStock={item.inStock} checkoutUnavailable={!item.reviewKey} />}
               physical={ringPhysicalDetails(item.materialName, item.targetSize, item.gemstoneCount)}
               services={ringServices(accountPackageName[item.personalizationPackage], item.memoryEnabled,
                 item.hasMaintenance ? (item.maintenancePlan ? retailCarePlanLabel : "Care plan included") : undefined)}
@@ -141,16 +139,14 @@ export function CartPage({ phonePreview, multiRingEnabled }: { phonePreview: boo
                   duplicate={item.duplicateKey ? () => void changeRing("copy", item.draftId) : undefined}
                   remove={item.removeKey ? () => changeRing("remove", item.draftId) : undefined} />
               </>}
-            >
-              <CartPriceNote price={price} inStock={item.inStock} />
-            </CartItemCard>;
+            />;
           }) : !guest?.revision && <EmptyCart />}
           {!items.length && <div className="mx-auto max-w-96">{ticket}</div>}
         </>}
       </>}
       summary={state.phase === "ready" && items.length > 0 && <>
-        <CartSummary selected={selected} items={billItems} total={selectedTotal} preview={phonePreview} blocker={blocker} disabled={Boolean(estimateBlocked)} bagCount={bagCount}
-          savedEstimate={selected.some((id) => prices[id]?.unavailable)}
+        <CartSummary selected={selected} items={billItems} total={selectedTotal} blocker={blocker} disabled={Boolean(estimateBlocked)} bagCount={bagCount}
+          retryPrices={selected.some((id) => prices[id]?.unavailable) ? () => void refresh() : undefined}
           checking={selected.some((id) => priceRequests.includes(id))} />
         {ticket}
       </>}
@@ -158,17 +154,15 @@ export function CartPage({ phonePreview, multiRingEnabled }: { phonePreview: boo
   );
 }
 
-function LiveCart({ canSignIn = false, phonePreview, multiRingEnabled }: {
-  canSignIn?: boolean; phonePreview: boolean; multiRingEnabled: boolean;
+function LiveCart({ canSignIn = false, multiRingEnabled }: {
+  canSignIn?: boolean; multiRingEnabled: boolean;
 }) {
-  const bag = useCartSnapshot();
   const {
     state, pending, feedback, selected, sizeEditor, load, refreshing, refreshFailed, change, openSize, closeSize, saveSize,
     previewPrice, toggleSelection, selectAll, clearSelection, removeRings,
   } = useGuestCart(true);
   const items = state.phase === "ready" ? state.cart.items : [];
-  const bagCount = state.phase === "ready" && bag.value?.scope === "guest" && bag.value.cart.id === state.cart.id
-    ? bag.ids?.length : undefined;
+  const bagCount = state.phase === "ready" ? items.length : undefined;
   const expiresAt = state.phase === "ready" ? state.cart.expiresAt : undefined;
   const { prices, pending: priceRequests } = useCartPrices(items.map(({ draftId }) => draftId), previewPrice);
   const feedbackRef = useRef<HTMLParagraphElement>(null);
@@ -231,7 +225,7 @@ function LiveCart({ canSignIn = false, phonePreview, multiRingEnabled }: {
           const price = prices[item.draftId];
           const editor = sizeEditor?.draftId === item.draftId ? sizeEditor : null;
           const editorId = `size-editor-${item.draftId}`;
-          const packageName = accountPackageName[item.configuration?.personalizationPackage ?? "NONE"];
+          const packageName = item.configuration && accountPackageName[item.configuration.personalizationPackage];
           const gemstoneCount = item.configuration?.gemstoneSelections.length ?? 0;
           const canEdit = canEditPlainGuestDraft(item);
           return (
@@ -239,9 +233,10 @@ function LiveCart({ canSignIn = false, phonePreview, multiRingEnabled }: {
               key={item.draftId}
               name={item.templateName}
               preview={item.preview}
-              price={displayedCartEstimate(item.estimatedPrice, price?.totalEstimatedPrice)}
+              price={cartItemEstimate(item, price)}
               selected={selectedItem}
               disableToggle={cartLocked}
+              status={<CartPriceNote price={price} inStock={item.inStock} />}
               onToggle={() => toggleSelection(item.draftId)}
               physical={ringPhysicalDetails(item.materialName, item.targetSize, gemstoneCount)}
               services={ringServices(packageName, item.configuration?.memoryEnabled, item.maintenancePlan ? retailCarePlanLabel : undefined)}
@@ -258,7 +253,6 @@ function LiveCart({ canSignIn = false, phonePreview, multiRingEnabled }: {
                   remove={() => change({ kind: "remove", item })} />
               </>}
             >
-              <CartPriceNote price={price} inStock={item.inStock} />
               {editor && (
                 <div id={editorId} className="mt-4">
                   {editor.phase === "loading" && <p role="status" className="text-sm">Loading current size…</p>}
@@ -294,8 +288,8 @@ function LiveCart({ canSignIn = false, phonePreview, multiRingEnabled }: {
         {!items.length && ticket && <div className="mx-auto max-w-96">{ticket}</div>}
       </>}
       summary={state.phase === "ready" && items.length > 0 && (<>
-        <CartSummary selected={selected} items={billItems} total={total} preview={phonePreview} blocker={blocker} disabled={cartLocked || stale} bagCount={bagCount}
-          savedEstimate={selected.some((id) => prices[id]?.unavailable)}
+        <CartSummary selected={selected} items={billItems} total={total} blocker={blocker} disabled={cartLocked || stale} bagCount={bagCount}
+          retryPrices={selected.some((id) => prices[id]?.unavailable) ? () => void load("current") : undefined}
           checking={selected.some((id) => priceRequests.includes(id))} />
         {ticket}
       </>)}
@@ -315,12 +309,14 @@ function EditCartLink({ draftId, scope, cartId, selected, disabled }: {
     </Link>;
 }
 
-function CartPriceNote({ price, inStock }: { price?: CartPrice; inStock?: boolean }) {
+function CartPriceNote({ price, inStock, checkoutUnavailable }: { price?: CartPrice; inStock?: boolean; checkoutUnavailable?: boolean }) {
   const outOfStock = price?.issues?.some(({ code }) => code === "OUT_OF_STOCK") || (inStock === false && !price?.isValid);
-  if (!outOfStock && (!price || price.isValid)) return null;
+  if (!outOfStock && (!price || price.isValid)) {
+    return checkoutUnavailable ? <p className="mt-2 text-sm text-customer-muted">Unavailable for checkout</p> : null;
+  }
   return <p className={cn("mt-2 text-sm", outOfStock ? "text-customer-error" : "text-customer-warning")} role="status">
     {outOfStock ? "The saved material or gemstone is out of stock. Edit your design to choose another one."
-      : price?.unavailable ? "Couldn’t check the latest estimate. We’ll check again at checkout."
+      : price?.unavailable ? "Couldn’t verify the latest estimate."
         : price?.issues?.some(({ code }) => code === "PRICE_CHANGED") ? "The estimate changed. Open Edit design to review it."
           : "This ring’s current estimate is unavailable."}
   </p>;

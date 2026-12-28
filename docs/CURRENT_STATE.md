@@ -1,5 +1,19 @@
 # Memora web handoff
 
+Commerce V4 Phase 00 đã ghi nhận baseline My Designs và Shopping Bag trên `beccc86`. Phase 00 chỉ audit. Xem [authority map và gate từng phase](mf01/COMMERCE_V4_PHASE_00.md) trước khi triển khai tiếp.
+
+Commerce V4 Phase 01 đưa draft Original và Preset hiện có vào cùng lớp dữ liệu My Designs, giữ scope chủ tài khoản, phân biệt bản phục hồi với bản đã lưu và ràng buộc lịch sử order với đúng revision ở tầng projection. Kiểm tra [kết quả và giới hạn Phase 01](mf01/COMMERCE_V4_PHASE_01.md) trước khi duyệt Phase 02.
+
+Commerce V4 Phase 02 cập nhật ba phạm vi My Designs và preview thích ứng desktop/mobile trên cùng dữ liệu draft. Xem [báo cáo Phase 02](mf01/COMMERCE_V4_PHASE_02.md) trước khi duyệt Phase 03.
+
+Commerce V4 Phase 03 bổ sung tìm kiếm, lọc, sắp xếp, phân trang và khôi phục trạng thái My Designs theo tài khoản. Xem [báo cáo Phase 03](mf01/COMMERCE_V4_PHASE_03.md) trước khi duyệt Phase 04.
+
+Commerce V4 Phase 04 cập nhật bố cục Shopping Bag, hàng sản phẩm, Folio và checkout dock trên dữ liệu Cart hiện có. Xem [báo cáo Phase 04](mf01/COMMERCE_V4_PHASE_04.md) trước khi duyệt Phase 05.
+
+Commerce V4 Final hoàn thiện các phần có thể triển khai của master Phase 01–06 trong cùng một lượt. Xem [kết quả QA, bảng acceptance và hợp đồng còn thiếu](mf01/COMMERCE_V4_FINAL_HANDOFF.md).
+
+Theo yêu cầu tiếp theo, navbar desktop hiển thị My Designs giữa Studio và Orders. Menu thu gọn vẫn dẫn đến cùng thư viện và đánh dấu mục đang mở.
+
 ## MF01 · Studio pending edits and My Designs
 
 My Designs now uses an adaptive Private Collection layout with full-width browsing, a desktop preview pane and a dedicated narrow-screen detail view. The same account-scoped selection and scroll are available on return from Studio or browser history. See the [workspace verification](mf01/CUSTOMER_JOURNEY_COMPLETION.md#my-designs-adaptive-workspace).

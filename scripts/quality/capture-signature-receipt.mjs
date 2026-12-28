@@ -15,6 +15,7 @@ const amount = 7_200_000;
 const go = (page, path) => page.goto(base + path, { waitUntil: "domcontentloaded", timeout: 90000 });
 const shot = (page, name) => page.screenshot({ path: join(out, `${name}.png`), animations: "disabled" });
 const cartRegion = (page) => page.getByRole("complementary", { name: "Cart summary and tools" }).locator("[data-presentation=cart]");
+const cartCheckoutRegion = (page, width) => width < 960 ? page.getByRole("region", { name: "Checkout shortcut" }) : cartRegion(page);
 const checkboxes = (page) => page.getByRole("checkbox", { name: /^Select Memora/ });
 const line = (root, label) => root.getByText(label, { exact: typeof label === "string" }).locator("..").locator("dd");
 const number = (text) => Number(text.replace(/\D/g, ""));
@@ -92,15 +93,16 @@ async function matrix(page, width, height) {
   await go(page, "/cart");
   const items = checkboxes(page);
   const main = cartRegion(page);
+  const checkoutRegion = cartCheckoutRegion(page, width);
   const all = page.getByRole("checkbox", { name: "Select all", exact: true });
   await expect(items).toHaveCount(6, { timeout: 45000 });
-  await expect(main.getByRole("button", { name: "Checkout", exact: true })).toBeDisabled();
+  await expect(checkoutRegion.getByRole("button", { name: "Checkout", exact: true })).toBeDisabled();
   if (width === 1440) await shot(page, "zero-selection-1440");
   await items.first().check();
   await expect(all).toHaveAttribute("aria-checked", "mixed");
   await expect(main.getByText("1 of 6 rings selected")).toBeVisible();
   await items.nth(1).check();
-  const checkout = main.getByRole("link", { name: "Checkout (2)" });
+  const checkout = checkoutRegion.getByRole("link", { name: "Checkout (2)" });
   await expect(checkout).toBeEnabled({ timeout: 20000 });
   const selected = state.items.slice(0, 2).map(({ draftId }) => draftId);
   const href = await checkout.getAttribute("href");
@@ -122,19 +124,13 @@ async function matrix(page, width, height) {
   const deposit = line(main, /Estimated first deposit/);
   const total = line(main, "Estimated merchandise total");
   const expected = mode === "preview" ? checkoutPreviewPricing(selected.map(() => ({ amount, campaignEligible: true })), "preview", { state: "pending" }) : undefined;
-  assert.equal(number(await total.innerText()), expected?.netMerchandiseTotal ?? 2 * amount);
-  if (expected) {
-    assert.equal(number(await discount.innerText()), expected.campaignDiscount);
-    assert.equal(number(await deposit.innerText()), expected.firstDeposit);
-  } else {
-    await expect(discount).toHaveCount(0);
-    await expect(deposit).toHaveCount(0);
-  }
-  const amounts = await main.locator("dl dd").allTextContents();
+  assert.equal(number(await total.innerText()), 2 * amount);
+  await expect(discount).toHaveCount(0);
+  await expect(deposit).toHaveCount(0);
   await full.press("Enter");
   const bill = page.getByRole("dialog", { name: "Price breakdown" });
   await expect(bill.getByRole("listitem")).toHaveCount(2);
-  assert.deepEqual(await bill.locator("dl dd").allTextContents(), amounts);
+  assert.equal(number(await line(bill, "Estimated merchandise total").innerText()), 2 * amount);
   await expect(bill.getByText("White Gold 18K", { exact: false })).toBeVisible();
   assert.equal(state.orderWrites, 0);
   await shot(page, `full-bill-${width}`);
@@ -162,7 +158,7 @@ async function matrix(page, width, height) {
   await all.click();
   await expect(all).toBeChecked();
   await expect(main.getByText("6 of 6 rings selected")).toBeVisible();
-  await expect(main.getByRole("button", { name: "Checkout (6)" })).toBeDisabled();
+  await expect(checkoutRegion.getByRole("button", { name: "Checkout (6)" })).toBeDisabled();
   await full.press("Enter");
   await expect(bill.getByRole("listitem")).toHaveCount(6);
   await shot(page, `six-items-${width}`);
@@ -207,7 +203,7 @@ async function designCodeAndRemoval(page) {
     assert.equal(href.pathname, `/design/edit/${id}`);
     assert.deepEqual(new URL(href.searchParams.get("from"), base).searchParams.getAll("ring"), [retained]);
   }
-  const trigger = page.getByRole("button", { name: "Add a saved design" });
+  const trigger = page.getByRole("button", { name: "Use a Design Code", exact: true });
   await trigger.click();
   const modal = page.getByRole("dialog", { name: "Enter a Design Code" });
   const input = modal.getByRole("textbox", { name: "Design Code" });

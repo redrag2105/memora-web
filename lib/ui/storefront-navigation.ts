@@ -102,6 +102,7 @@ export function storefrontNavSection(pathname: string) {
   pathname = normalize(pathname);
   if (pathname.startsWith("/collection/")) return "/collection";
   if (pathname.startsWith("/design/") && pathname !== "/design/shared") return "/design";
+  if (pathname === "/account/designs") return pathname;
   if (pathname.startsWith("/account/") || pathname.startsWith("/privacy/") || pathname === "/consultation") return "/profile";
   return pathname;
 }

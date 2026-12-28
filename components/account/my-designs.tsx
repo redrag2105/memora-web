@@ -1,24 +1,31 @@
 "use client";
 
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, Ellipsis, Gem, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown, Ellipsis, Gem, Search, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Pagination, PaginationContent, PaginationEllipsis, PaginationItem } from "@/components/ui/pagination";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Input } from "@/components/ui/input";
 import { ConfiguredDesignThumbnail, type DesignThumbnailFrame } from "@/components/cart/configured-design-thumbnail";
-import { StandardConfirmation } from "@/components/ui/folio-dialogs";
+import { OperationalDialog, StandardConfirmation } from "@/components/ui/folio-dialogs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { StorefrontLink } from "@/components/ui/storefront-link";
-import { useStudioOwner, verifyStudioAccount } from "@/components/shop/designer/use-studio-owner";
+import { sameStudioOwner, useStudioOwner, type StudioOwner } from "@/components/shop/designer/use-studio-owner";
+import { withCurrentAccountSession } from "@/lib/account-client";
 import { accountSignInHref } from "@/lib/account-destination";
-import { deleteOriginalDesign, listOriginalDesigns, originalDesignDisplayTitle } from "@/lib/catalog/original-design-draft";
+import { canDuplicateDeviceDesign, canManageDeviceDesign, deleteDeviceDesign, designInScope, designOrderHref, deviceDesignPresentation,
+  duplicateDeviceDesign, readDeviceDesignLibrary, renameDeviceDesign } from "@/lib/catalog/design-library";
+import { designPageNumbers, designPageSize, designResultsPage, searchableDesignText } from "@/lib/catalog/design-library-results";
+import { originalDesignDisplayTitle, originalDesignTitleLimit } from "@/lib/catalog/original-design-draft";
 import { originalMaterialLabel, selectedOriginalEngravings } from "@/lib/catalog/original-shape-session";
 import { originalShapeModelPath } from "@/lib/catalog/shape-generation";
 import { metalPreviewColor } from "@/lib/catalog/ring-model-options";
 import { publicRingPackageNames } from "@/lib/catalog/public-catalog";
 import { describeCartDesign, designCatalogUrl, designPreviewKey, type DesignPreviewDescriptor } from "@/lib/catalog/design-thumbnail";
-import { creativeTopics, emptyCreative, presetDesignRequests } from "@/lib/catalog/atelier-creative-state";
-import { deleteSavedPresetDesign, initialRingId, listSavedPresetDesigns } from "@/lib/catalog/studio-draft";
+import { creativeTopics } from "@/lib/catalog/atelier-creative-state";
+import { initialRingId } from "@/lib/catalog/studio-draft";
 import { useCatalogRequest } from "@/components/collection/use-catalog-request";
 import { studioRingSchema } from "@/lib/catalog/studio-retail";
 import { useCollectionEntry } from "@/components/page-transition-layer";
@@ -32,13 +39,17 @@ import styles from "./my-designs.module.css";
 
 const date = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
 const href = "/account/designs";
-const filters = ["All designs", "Drafts", "Requests", "Quoted"] as const;
-type Filter = typeof filters[number];
+const scopes = { "All designs": "all", "In progress": "in-progress", "Ordered designs": "ordered" } as const;
+type Filter = keyof typeof scopes;
+const filters = Object.keys(scopes) as Filter[];
 const filterOptions = filters.map((filter) => [filter, filter] as const);
 const viewKey = (owner: string) => `memora:my-designs-view:${owner}`;
 const historyKey = "memoraDesignLibrary";
-const singlePane = "(width < 64rem)";
-type LibraryView = { owner: string; filter: Filter; scroll: number; id?: string; detail?: boolean; detailScroll?: number };
+const singlePane = "(width < 80rem)";
+const sortOptions = { recent: "Recently updated", oldest: "Oldest updated", name: "Name A–Z" } as const;
+const nameOrder = new Intl.Collator(["vi", "en"], { sensitivity: "base", numeric: true });
+type LibraryView = { owner: string; filter: Filter; scroll: number; search?: string; sort?: keyof typeof sortOptions;
+  type?: "Preset" | "Custom"; status?: Draft["presentation"]["status"]; page?: number; id?: string; detail?: boolean; detailScroll?: number };
 
 function readLibraryView(owner: string, restore: boolean, explicitReturn: boolean): LibraryView {
   const empty = { owner, filter: "All designs", scroll: 0 } as const;
@@ -47,9 +58,14 @@ function readLibraryView(owner: string, restore: boolean, explicitReturn: boolea
     const entry = history.state?.[historyKey];
     const value = restore && !explicitReturn && entry?.owner === owner ? entry : local;
     const filter = filters.find((filter) => filter === value?.filter) ?? empty.filter;
-    if (!restore) return { ...empty, filter };
+    if (!restore) return empty;
     return {
       owner, filter, scroll: Number.isFinite(value?.scroll) ? Math.max(0, value.scroll) : 0,
+      search: typeof value?.search === "string" ? value.search.slice(0, 160) : undefined,
+      sort: Object.keys(sortOptions).find((sort) => sort === value?.sort) as LibraryView["sort"],
+      type: value?.type === "Preset" || value?.type === "Custom" ? value.type : undefined,
+      status: designStatuses.find((status) => status === value?.status),
+      page: Number.isSafeInteger(value?.page) && value.page > 0 ? value.page : 1,
       id: typeof value?.id === "string" ? value.id : undefined,
       detail: value?.detail === true,
       detailScroll: Number.isFinite(value?.detailScroll) ? Math.max(0, value.detailScroll) : undefined,
@@ -73,71 +89,72 @@ function subscribeToPane(change: () => void) {
 }
 
 const readSinglePane = () => window.matchMedia(singlePane).matches;
-const isLocalFilter = (filter: Filter) => filter === "All designs" || filter === "Drafts";
 
 type Draft = {
-  lifecycle: "draft";
+  source: ReturnType<typeof readDeviceDesignLibrary>[number];
+  presentation: ReturnType<typeof deviceDesignPresentation>;
   id: string;
   title: string;
   origin: "From idea" | "From preset";
   designType: "Custom" | "Preset";
   updatedAt: number;
-  saved: boolean;
   preview?: DesignPreviewDescriptor;
   privateShape?: { key: string; modelUrl: string; metalColor: string };
   referencePreview?: boolean;
   references?: { label: string; design: DesignPreviewDescriptor }[];
   href: string;
   details: { label: string; value: string }[];
-  remove: () => boolean;
 };
+const designStatuses = ["Draft", "Recovered draft", "Review options"] as const satisfies readonly Draft["presentation"]["status"][];
+const newestFirst = (a: Draft, b: Draft) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id);
+const designOrigin = (draft: Draft) => draft.designType === "Preset" ? "Preset configuration"
+  : draft.origin === "From preset" ? "Custom from preset" : "Original design";
 
 function readDesigns(storage: Storage, owner: string): Draft[] {
-  const original = listOriginalDesigns(storage, owner).map(({ id, draft, updatedAt, savedAt }): Draft => {
-    const session = draft.shapeSession;
-    const revisionIndex = session?.attempts.findIndex((attempt) => attempt.id === session.selectedId) ?? -1;
-    const selected = session?.attempts[revisionIndex];
-    const configuration = session?.selectedId ? session.configurations[session.selectedId] : undefined;
-    const material = (configuration && originalMaterialLabel(configuration)) || draft.material;
-    const stones = configuration?.placements.map(({ stone }) => stone.label) ?? [];
-    const requestedStone = configuration?.gemstonePreference?.stone.label;
-    const modelUrl = selected?.designId === id && selected.artifact?.kind === "generated-glb" ? originalShapeModelPath(selected) : undefined;
-    const services = configuration && selectedOriginalEngravings(configuration);
-    return {
-      id: `original:${id}`, title: originalDesignDisplayTitle(draft), origin: "From idea", designType: "Custom", lifecycle: "draft",
-      updatedAt, href: `/design/new/${id}?entry=designs`, saved: Boolean(savedAt),
-      privateShape: modelUrl && selected ? { key: JSON.stringify([owner, id, selected.artifact, material]), modelUrl,
-        metalColor: metalPreviewColor(material ?? "White Gold") } : undefined,
-      details: [
-        { label: "Shape", value: selected ? `Revision ${revisionIndex + 1} · ${selected.artifact?.kind === "fixture-glb" ? "Sample shape" : "Selected shape"}` : "No shape selected" },
-        { label: "Material", value: material || "Open decision" },
-        { label: "Gemstones", value: [stones.length > 0 && `${stones.join(", ")} · Placed in preview`,
-          requestedStone && `${requestedStone} · Requested for jeweler review`].filter(Boolean).join("\n") ||
-          (configuration?.gemstoneChoice === "none" ? "None" : "Open decision") },
-        { label: "Ring size", value: configuration?.size || draft.size || "Open decision" },
-        { label: "Personalization", value: services?.map((service) => ({ FINGERPRINT: "Fingerprint", SOUNDWAVE: "SoundWave", TEXT: "Text" })[service]).join(", ") ||
-          (services ? "None" : "Open decision") },
-      ],
-      remove: () => deleteOriginalDesign(storage, owner, id, updatedAt),
-    };
-  });
-  const preset = listSavedPresetDesigns(storage, owner).map(({ design, scope, record }): Draft => {
-    const { updatedAt, workspace, savedAt } = record;
+  return readDeviceDesignLibrary(storage, owner).map((source): Draft => {
+    const { identity, origin, businessType: designType, deviceVersion: { updatedAt } } = source;
+    const common = { source, id: identity.key, origin, designType, updatedAt, presentation: deviceDesignPresentation(source) };
+    if (source.origin === "From idea") {
+      const { id, draft } = source.record;
+      const session = draft.shapeSession;
+      const selectedId = source.deviceVersion.selectedShapeId;
+      const revisionIndex = session?.attempts.findIndex((attempt) => attempt.id === selectedId) ?? -1;
+      const selected = session?.attempts[revisionIndex];
+      const configuration = selectedId ? session?.configurations[selectedId] : undefined;
+      const material = (configuration && originalMaterialLabel(configuration)) || draft.material;
+      const stones = configuration?.placements.map(({ stone }) => stone.label) ?? [];
+      const requestedStone = configuration?.gemstonePreference?.stone.label;
+      const modelUrl = selected?.designId === id && selected.artifact?.kind === "generated-glb" ? originalShapeModelPath(selected) : undefined;
+      const services = configuration && selectedOriginalEngravings(configuration);
+      return {
+        ...common, title: originalDesignDisplayTitle(draft), href: `/design/new/${id}?entry=designs`,
+        privateShape: modelUrl && selected ? { key: JSON.stringify([owner, id, selected.artifact, material]), modelUrl,
+          metalColor: metalPreviewColor(material ?? "White Gold") } : undefined,
+        details: [
+          { label: "Shape", value: selected ? `Revision ${revisionIndex + 1} · ${selected.artifact?.kind === "fixture-glb" ? "Sample shape" : "Selected shape"}` : "No shape selected" },
+          { label: "Material", value: material || "Open decision" },
+          { label: "Gemstones", value: [stones.length > 0 && `${stones.join(", ")} · Placed in preview`,
+            requestedStone && `${requestedStone} · Requested for jeweler review`].filter(Boolean).join("\n") ||
+            (configuration?.gemstoneChoice === "none" ? "None" : "Open decision") },
+          { label: "Ring size", value: configuration?.size || draft.size || "Open decision" },
+          { label: "Personalization", value: services?.map((service) => ({ FINGERPRINT: "Fingerprint", SOUNDWAVE: "SoundWave", TEXT: "Text" })[service]).join(", ") ||
+            (services ? "None" : "Open decision") },
+        ],
+      };
+    }
+    const { design, scope, record: { workspace } } = source.record;
     const reference = workspace.rings.find(({ id }) => id === initialRingId);
     const active = workspace.rings.find(({ id }) => id === workspace.active) ?? reference;
     const query = new URLSearchParams({ preset: "1", design, entry: "designs", ...(reference?.chapter && { collection: reference.chapter }) });
-    const requests = (id: string) => presetDesignRequests(workspace.creativeByRing?.[id] ?? emptyCreative).applied;
-    const custom = workspace.rings.some((ring) => ring.kind === "design" && requests(ring.id).length > 0);
+    const custom = designType === "Custom";
     const descriptors = workspace.rings.flatMap((ring, index) => {
       const design = ring.templateId && ring.configuration && describeCartDesign({ templateId: ring.templateId }, ring.configuration.variantId,
         ring.configuration.stones.map(({ optionId, ...stone }) => ({ ...stone, gemstoneOptionId: optionId })));
       return design ? [{ id: ring.id, label: workspace.rings.length > 1 ? `Ring ${index + 1} · ` : "", design }] : [];
     });
     return {
-      id: `preset:${scope.templateId}:${design}`, title: workspace.title ?? "Preset ring design", origin: "From preset", updatedAt, lifecycle: "draft",
-      designType: custom ? "Custom" : "Preset",
+      ...common, title: workspace.title ?? "Preset ring design",
       href: `/design/${scope.templateId}?${query}`,
-      saved: Boolean(savedAt),
       preview: descriptors.find(({ id }) => id === active?.id)?.design,
       referencePreview: custom,
       references: descriptors,
@@ -149,25 +166,43 @@ function readDesigns(storage: Storage, owner: string): Draft[] {
           { label: label + (custom ? "Reference ring size" : "Ring size"), value: size || "Open decision" },
           { label: label + "Personalization", value: [engraving && (engraving !== "NONE" || !textEngraving) && publicRingPackageNames[engraving], textEngraving && "Text engraving", includeMemory && "Digital Memory preview"]
             .filter(Boolean).join(" · ") || "Open decision" },
-          ...requests(ring.id).map((note, index) => ({ label: `${label}Request ${index + 1} · ${note.topic ? creativeTopics[note.topic] : "Custom"}`,
+          ...(source.requestsByRing.get(ring.id) ?? []).map((note, index) => ({ label: `${label}Request ${index + 1} · ${note.topic ? creativeTopics[note.topic] : "Custom"}`,
             value: [note.text, note.size && note.text !== `Requested size: ${note.size}` && `Requested size ${note.size}`, note.placement].filter(Boolean).join(" · ") })),
         ];
       }),
-      remove: () => deleteSavedPresetDesign(storage, scope, updatedAt),
     };
   });
-  return [...original, ...preset].sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
 export function MyDesigns() {
+  const { owner, checking, failed, retry } = useStudioOwner(true);
+  if (checking) return <MyDesignsSkeleton />;
+  if (failed) return <div className="grid justify-items-start gap-3 py-6">
+    <p role="alert">Your account couldn’t be verified.</p>
+    <Button type="button" variant="customer-secondary" size="customer" onClick={retry}>Try again</Button>
+  </div>;
+  if (!owner?.accountId) return <div className="grid justify-items-start gap-3 py-6">
+    <p className="text-customer-muted">Sign in to view designs saved for your account on this device.</p>
+    <Button asChild variant="customer-primary" size="customer"><StorefrontLink href={accountSignInHref(href)}>Sign in</StorefrontLink></Button>
+  </div>;
+  return <OwnedDesignLibrary key={owner.key} owner={owner} />;
+}
+
+function draftInFilter(draft: Draft, filter: Filter) {
+  return designInScope(draft.source.lifecycle, scopes[filter]);
+}
+
+function OwnedDesignLibrary({ owner }: { owner: StudioOwner }) {
   const entry = useCollectionEntry();
   const query = useSearchParams().toString();
   const explicitReturn = new URLSearchParams(query).get("resume") === "1";
-  const { owner, checking, failed, retry } = useStudioOwner(true);
-  const accountOwner = owner?.accountId && owner.key;
+  const accountOwner = owner.key;
   const compact = useSyncExternalStore(subscribeToPane, readSinglePane, () => false);
-  const [deleting, setDeleting] = useState<{ owner: string; id: string; updatedAt: number }>();
-  const [data, setData] = useState<{ owner: string; drafts: Draft[] | null }>();
+  const [deleting, setDeleting] = useState<Draft>();
+  const [rename, setRename] = useState<{ draft: Draft; name: string; error?: string }>();
+  const [mutationPending, setMutationPending] = useState(false);
+  const [feedback, setFeedback] = useState<{ message: string; error?: boolean; id?: string }>();
+  const [drafts, setDrafts] = useState<Draft[] | null>();
   const [refresh, setRefresh] = useState(0);
   const [view, setView] = useState<LibraryView>();
   const [frames, setFrames] = useState<Record<string, DesignThumbnailFrame>>({});
@@ -176,19 +211,84 @@ export function MyDesigns() {
   const panel = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const filtersRef = useRef<HTMLDivElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const resultsRef = useRef<HTMLParagraphElement>(null);
   const listScroll = useRef(0);
   const lastScroll = useRef({ list: 0, detail: undefined as number | undefined });
   const initialized = useRef<{ owner: string; query: string }>(undefined);
+  const openedDeepLink = useRef<string>(undefined);
   const restored = useRef<LibraryView>(undefined);
   const lastPane = useRef({ compact, selected: undefined as string | undefined });
   const queuedAction = useRef<{ row?: string; focus?: "detail" | "row"; scroll?: "detail" | "list" }>(undefined);
-  const ready = Boolean(!checking && !failed && accountOwner && view?.owner === accountOwner && data?.owner === accountOwner && data.drafts);
+  const mutation = useRef<AbortController>(undefined);
+  useLayoutEffect(() => () => mutation.current?.abort(), []);
+  const ready = Boolean(view && drafts);
   const filter = view?.filter ?? "All designs";
-  const previewDraft = ready && view?.id ? data?.drafts?.find(({ id }) => id === view.id) : undefined;
-  const selected = view?.detail && isLocalFilter(filter) ? previewDraft : undefined;
+  const deepLink = new URLSearchParams(query).get("design");
+  const search = view?.search ?? "";
+  const statusFilter = view?.status;
+  const typeFilter = view?.type;
+  const sort = view?.sort;
+  const matches = useMemo(() => {
+    const words = searchableDesignText(search).trim().split(/\s+/);
+    return (drafts ?? []).filter((draft) => {
+    const text = searchableDesignText([draft.title, draft.origin, draft.designType, draft.presentation.status,
+      ...draft.details.filter(({ label }) => ["Material", "Gemstones", "Ring size", "Personalization"].includes(label))
+        .map(({ value }) => value)].join(" "));
+      return draftInFilter(draft, filter) && (!typeFilter || draft.designType === typeFilter) &&
+        (!statusFilter || draft.presentation.status === statusFilter) && words.every((word) => text.includes(word));
+    }).sort((a, b) => sort === "name" ? nameOrder.compare(a.title, b.title) || a.id.localeCompare(b.id)
+      : sort === "oldest" ? a.updatedAt - b.updatedAt || a.id.localeCompare(b.id) : newestFirst(a, b));
+  }, [drafts, filter, search, sort, statusFilter, typeFilter]);
+  const selectedIndex = view?.detail ? matches.findIndex(({ id }) => id === view.id) : -1;
+  const { pageCount, page, offset, visibleDrafts } = designResultsPage(matches,
+    selectedIndex < 0 ? view?.page : Math.floor(selectedIndex / designPageSize) + 1);
+  const previewDraft = ready && view?.id ? visibleDrafts.find((draft) => draft.id === view.id) : undefined;
+  const selected = view?.detail ? previewDraft : undefined;
+
+  useLayoutEffect(() => {
+    const preview = panel.current;
+    const rail = preview?.parentElement;
+    if (compact || !selected || !preview || !rail) return;
+    const measure = () => {
+      const offset = parseFloat(getComputedStyle(preview).scrollMarginTop) || 0;
+      rail.toggleAttribute("data-fits", preview.offsetHeight + offset + 16 <= window.innerHeight);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(preview);
+    window.addEventListener("resize", measure);
+    measure();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+      rail.removeAttribute("data-fits");
+    };
+  }, [compact, selected]);
 
   useEffect(() => {
-    if (!accountOwner || checking || failed || (initialized.current?.owner === accountOwner && initialized.current.query === query)) return;
+    if (!deepLink) { openedDeepLink.current = undefined; return; }
+    if (!drafts || !view || initialized.current?.query !== query || openedDeepLink.current === query) return;
+    const target = drafts.find(({ id }) => id === deepLink);
+    if (!target) return;
+    const frame = requestAnimationFrame(() => {
+      const sorted = drafts.filter((draft) => draftInFilter(draft, "All designs"))
+        .sort(newestFirst);
+      const index = sorted.indexOf(target);
+      if (index < 0) return;
+      openedDeepLink.current = query;
+      setView({ owner: accountOwner, filter: "All designs", scroll: 0, page: Math.floor(index / designPageSize) + 1, id: target.id, detail: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [deepLink, drafts, view, query, accountOwner]);
+
+  useEffect(() => {
+    if (!drafts || !view?.page || view.page <= page) return;
+    const frame = requestAnimationFrame(() => setView((current) => current === view ? { ...current, page } : current));
+    return () => cancelAnimationFrame(frame);
+  }, [drafts, view, page]);
+
+  useEffect(() => {
+    if (initialized.current?.owner === accountOwner && initialized.current.query === query) return;
     const frame = requestAnimationFrame(() => {
       const startedFromHistory = performance.getEntriesByType("navigation").some((navigation) => {
         const { type } = navigation as PerformanceNavigationTiming;
@@ -199,13 +299,12 @@ export function MyDesigns() {
       setView(readLibraryView(accountOwner, explicitReturn || restoreEntry, explicitReturn));
     });
     return () => cancelAnimationFrame(frame);
-  }, [accountOwner, checking, failed, query, explicitReturn, entry]);
+  }, [accountOwner, query, explicitReturn, entry]);
 
   useEffect(() => {
-    if (!accountOwner || checking || failed) return;
     const sync = () => {
-      try { setData({ owner: accountOwner, drafts: readDesigns(localStorage, accountOwner) }); }
-      catch { setData({ owner: accountOwner, drafts: null }); }
+      try { setDrafts(readDesigns(localStorage, accountOwner)); }
+      catch { setDrafts(null); }
     };
     const frame = requestAnimationFrame(sync);
     window.addEventListener("storage", sync);
@@ -217,7 +316,7 @@ export function MyDesigns() {
       window.removeEventListener("pageshow", sync);
       window.removeEventListener("focus", sync);
     };
-  }, [accountOwner, checking, failed, refresh]);
+  }, [accountOwner, refresh]);
 
   function scrollToPreview() {
     if (!panel.current) return;
@@ -247,7 +346,10 @@ export function MyDesigns() {
     const action = queuedAction.current;
     queuedAction.current = undefined;
     restored.current = view;
-    if (action?.scroll === "detail" && compact && selected) scrollToPreview();
+    if (action?.scroll === "detail" && selected && panel.current) {
+      const bounds = panel.current.getBoundingClientRect();
+      if (compact || bounds.bottom <= 0 || bounds.top >= window.innerHeight) scrollToPreview();
+    }
     if (action?.scroll === "list") restorePageScroll(listScroll.current);
     if (action?.focus === "detail") heading.current?.focus({ preventScroll: true });
     if (action?.focus === "row") {
@@ -263,7 +365,7 @@ export function MyDesigns() {
       const top = window.scrollY;
       lastScroll.current = scrollingDetail ? { list: listScroll.current, detail: top } : { list: top, detail: undefined };
     }
-    rememberLibraryView({ owner: view.owner, filter: view.filter, id: selected?.id, detail: Boolean(selected),
+    rememberLibraryView({ ...view, page, id: selected?.id, detail: Boolean(selected),
       scroll: lastScroll.current.list, detailScroll: lastScroll.current.detail }, currentEntry);
   }
 
@@ -303,14 +405,14 @@ export function MyDesigns() {
 
   function closePreview() {
     if (!selected || !view) return;
-    queuedAction.current = { row: selected.id, focus: "row", scroll: compact ? "list" : undefined };
+    queuedAction.current = { row: selected.id, focus: "row", scroll: "list" };
     setOutgoing(undefined);
-    setView({ ...view, detail: false });
+    setView({ ...view, page, detail: false });
   }
 
   const closeOnEscape = useEffectEvent((event: KeyboardEvent) => {
-    if (event.key !== "Escape" || event.defaultPrevented || deleting ||
-        (event.target instanceof HTMLElement && event.target.closest('[role="menu"], [role="alertdialog"]'))) return;
+    if (event.key !== "Escape" || event.defaultPrevented || deleting || rename ||
+        (event.target instanceof HTMLElement && event.target.closest('[role="menu"], [role="dialog"], [role="alertdialog"]'))) return;
     event.preventDefault();
     closePreview();
   });
@@ -321,27 +423,53 @@ export function MyDesigns() {
     return () => document.removeEventListener("keydown", keydown);
   }, [selected]);
 
-  if (checking) return <MyDesignsSkeleton />;
-  if (failed) return <div className="grid justify-items-start gap-3 py-6">
-    <p role="alert">Your account couldn’t be verified.</p>
-    <Button type="button" variant="customer-secondary" size="customer" onClick={retry}>Try again</Button>
-  </div>;
-  if (!owner?.accountId) return <div className="grid justify-items-start gap-3 py-6">
-    <p className="text-customer-muted">Sign in to view designs saved for your account on this device.</p>
-    <Button asChild variant="customer-primary" size="customer"><StorefrontLink href={accountSignInHref(href)}>Sign in</StorefrontLink></Button>
-  </div>;
-  if (data?.owner !== owner.key || view?.owner !== owner.key) return <MyDesignsSkeleton />;
-  if (!data.drafts) return <div className="grid justify-items-start gap-3 py-6">
+  if (!view || drafts === undefined) return <MyDesignsSkeleton />;
+  if (!drafts) return <div className="grid justify-items-start gap-3 py-6">
     <p role="alert">Designs saved on this device couldn’t be read.</p>
     <Button type="button" variant="customer-secondary" size="customer" onClick={() => setRefresh((value) => value + 1)}>Try again</Button>
   </div>;
 
-  const drafts = filter === "Drafts" ? data.drafts.filter(({ lifecycle }) => lifecycle === "draft") : data.drafts;
-  const removal = deleting?.owner === owner.key ? data.drafts.find(({ id, updatedAt }) => id === deleting.id && updatedAt === deleting.updatedAt) : undefined;
   const previewExpanded = Boolean(selected);
   const fading = outgoing?.owner === owner.key && selected ? outgoing : undefined;
   const remember = () => checkpoint();
-  const askToDelete = (draft: Draft) => setDeleting({ owner: owner.key, id: draft.id, updatedAt: draft.updatedAt });
+  const askToDelete = (draft: Draft) => setDeleting(draft);
+  function askToRename(draft: Draft) {
+    setRename({ draft, name: draft.title });
+  }
+  async function updateLibrary<T>(run: () => T) {
+    if (mutation.current) return;
+    const controller = new AbortController();
+    mutation.current = controller;
+    setMutationPending(true);
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
+    try {
+      return await withCurrentAccountSession(async (session) => {
+        signal.throwIfAborted();
+        return sameStudioOwner(owner, session) ? run() : undefined;
+      });
+    } catch {
+      return undefined;
+    } finally {
+      mutation.current = undefined;
+      if (!controller.signal.aborted) {
+        setMutationPending(false);
+        setRefresh((value) => value + 1);
+      }
+    }
+  }
+  async function copyDraft(draft: Draft) {
+    if (mutation.current) return;
+    const id = await updateLibrary(() => duplicateDeviceDesign(localStorage, draft.source, owner.key, crypto.randomUUID()));
+    setFeedback(id ? { message: "Copy saved on this device.", id } : { message: "Couldn’t copy this design. Review the current draft and try again.", error: true });
+  }
+  function draftMenu(draft: Draft, className?: string, onView?: () => void) {
+    const editable = canManageDeviceDesign(draft.source);
+    if (!editable && !onView) return null;
+    return <DraftMenu title={draft.title} className={className} onView={onView} disabled={mutationPending}
+      onRename={editable ? () => askToRename(draft) : undefined}
+      onCopy={canDuplicateDeviceDesign(draft.source) ? () => void copyDraft(draft) : undefined}
+      onDelete={editable ? () => askToDelete(draft) : undefined} />;
+  }
   function openPreview(id: string, keyboard = false) {
     if (!view || selected?.id === id) return;
     if (!selected) listScroll.current = window.scrollY;
@@ -350,63 +478,137 @@ export function MyDesigns() {
     queuedAction.current = { focus: compact || keyboard ? "detail" : undefined, scroll: "detail" };
     setView({ ...view, id, detail: true });
   }
-  function changeFilter(next: Filter) {
-    if (!view || next === filter) return;
-    const keep = isLocalFilter(next) && Boolean(selected);
-    if (!keep) listScroll.current = 0;
-    if (!keep) setOutgoing(undefined);
-    queuedAction.current = { scroll: keep ? undefined : "list" };
-    setView({ ...view, filter: next, detail: keep });
+  function changeResults(changes: Partial<LibraryView>, focus = false) {
+    if (!view) return;
+    setOutgoing(undefined);
+    setView({ ...view, scroll: window.scrollY, page: 1, ...changes, id: undefined, detail: false, detailScroll: undefined });
+    if (focus) requestAnimationFrame(() => resultsRef.current?.focus());
   }
   return <>
-    <div ref={filtersRef} className={cn(styles.filters, "mb-4 border-b border-customer-border/60")}>
-      <AccountLineTabs label="Filter designs" options={filterOptions} value={filter} onChange={changeFilter} />
+    {feedback && <p role={feedback.error ? "alert" : "status"} className={cn("mb-3 text-sm", feedback.error && "text-customer-error")}>
+      {feedback.message} {feedback.id && <StorefrontLink href={`${href}?${new URLSearchParams({ design: feedback.id })}`}
+        className="underline underline-offset-4">View copy</StorefrontLink>}
+    </p>}
+    <div ref={filtersRef} className={styles.filters}>
+      <div className={styles.toolbar}>
+        <AccountLineTabs label="Design scope" options={filterOptions} value={filter} onChange={(next) => {
+          if (next !== filter) changeResults({ filter: next });
+        }} />
+        <div className={styles.tools}>
+          <div className={styles.search}>
+            <Search aria-hidden className="size-4 shrink-0" />
+            <Input ref={searchInput} type="search" aria-label="Search designs" placeholder="Search designs" value={search}
+              maxLength={160} onChange={(event) => changeResults({ search: event.target.value })} />
+            {search && <Button type="button" aria-label="Clear search" variant="customer-icon" size="customer-icon"
+              onClick={() => { searchInput.current?.focus(); changeResults({ search: "" }); }}><X aria-hidden /></Button>}
+          </div>
+          <Popover>
+            <PopoverTrigger asChild><Button variant="customer-secondary" size="customer" className="shrink-0">
+              <SlidersHorizontal aria-hidden /> Filter{(statusFilter || typeFilter) ? ` (${Number(Boolean(statusFilter)) + Number(Boolean(typeFilter))})` : ""}
+            </Button></PopoverTrigger>
+            <PopoverContent align="end" collisionPadding={16} aria-label="Design filters" className={styles.filterPopover}>
+              <div className={customerUi.label}><label htmlFor="design-filter-status">Status</label>
+                <select id="design-filter-status" value={statusFilter ?? ""} className={customerUi.control}
+                  onChange={(event) => changeResults({ status: designStatuses.find((status) => status === event.target.value) })}>
+                  <option value="">All statuses</option>{designStatuses.map((status) => <option key={status}>{status}</option>)}
+                </select>
+              </div>
+              <div className={customerUi.label}><label htmlFor="design-filter-type">Design type</label>
+                <select id="design-filter-type" value={typeFilter ?? ""} className={customerUi.control}
+                  onChange={({ target: { value } }) => changeResults({ type: value === "Preset" || value === "Custom" ? value : undefined })}>
+                  <option value="">All types</option><option>Preset</option><option>Custom</option>
+                </select>
+              </div>
+              <div className={customerUi.label}><label htmlFor="design-filter-sort">Sort by</label>
+                <select id="design-filter-sort" value={sort ?? "recent"} className={customerUi.control}
+                  onChange={(event) => changeResults({ sort: event.target.value as LibraryView["sort"] })}>
+                  {Object.entries(sortOptions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </div>
+            </PopoverContent>
+          </Popover>
+        </div>
+      </div>
+      {deepLink && !drafts.some(({ id }) => id === deepLink) && <p role="status" className="pb-3">This design is unavailable. You can still browse your designs below.</p>}
+      {matches.length > 0 && <div className={styles.resultsHeading}>
+        <h2>{filter === "All designs" ? "Your collection" : filter === "In progress" ? "Designs in progress" : filter}</h2>
+        <p ref={resultsRef} tabIndex={-1} role="status">
+          {pageCount > 1 ? `Showing ${offset + 1}–${offset + visibleDrafts.length} of ${matches.length} designs`
+            : `${matches.length} ${matches.length === 1 ? "design" : "designs"}`}
+        </p>
+      </div>}
     </div>
-    {!isLocalFilter(filter) ? <p role="status" className="py-8 text-customer-muted">
-      {filter === "Requests" ? "Online quotation requests are currently unavailable." : "Online quotation records are currently unavailable."}
-    </p> : !drafts.length ? <p className="py-8 text-customer-muted">You don’t have any drafts on this device yet.</p> :
+    {!visibleDrafts.length ? <div className={styles.empty}>
+      <h2>{filter === "Ordered designs" ? "Ordered designs are unavailable" : search || typeFilter || statusFilter ? "No matching designs"
+        : filter === "In progress" ? "No designs in progress" : "Your collection starts here"}</h2>
+      <p role="status">{filter === "Ordered designs" ? "Orders are available in Orders. Links to the associated designs aren’t available here."
+        : search || typeFilter || statusFilter ? "Try a different name or clear your filters."
+          : filter === "In progress" ? "Browse your other designs in All designs." : "Start a design in Studio. Drafts you save here are kept on this device."}</p>
+      {(filter !== "All designs" || search || typeFilter || statusFilter) ? <Button type="button" variant="customer-secondary" size="customer" onClick={() => {
+        changeResults({ filter: "All designs", search: "", type: undefined, status: undefined });
+        filtersRef.current?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
+      }}>{filter === "All designs" ? "Clear filters" : "View all designs"}</Button>
+        : <Button asChild variant="customer-primary" size="customer"><StorefrontLink href="/design">Start a design</StorefrontLink></Button>}
+    </div> :
       <div className={styles.workspace} data-my-designs-workspace="" data-open={previewExpanded || undefined}>
         <ul ref={list} className={cn(styles.list, "divide-y divide-customer-border/50")} aria-label="Design drafts" inert={compact && previewExpanded}>
-          {drafts.map((draft) => {
+          {visibleDrafts.map((draft) => {
             const active = selected?.id === draft.id;
             const frameKey = thumbnailKey(draft);
-            return <li key={draft.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1.5 gap-y-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:gap-x-4 sm:py-4">
+            return <li key={draft.id} className={cn(styles.row, "grid min-w-0 items-center gap-x-2 py-2.5 sm:gap-x-4")}>
               <button data-draft-select={draft.id} type="button" aria-expanded={active} aria-controls={active ? "design-preview" : undefined}
                 aria-label={`Preview ${draft.title}`} className={cn(customerUi.focus, "flex w-full min-w-0 items-center gap-3 rounded-(--radius-action) px-1.5 py-1.5 text-left hover:bg-customer-disabled/35 sm:gap-5 sm:px-2",
-                  "sm:min-h-28", active && "bg-customer-disabled/60 shadow-[inset_2px_0_0_var(--memora-navy)]")}
+                  styles.rowOpen, active && styles.selected)}
                 onClick={(event) => openPreview(draft.id, event.detail === 0)}>
                 <ConfiguredDesignThumbnail key={frameKey} design={draft.preview} privateShape={draft.privateShape} priority={view.id === draft.id}
-                  className="w-16 rounded-(--radius-action) sm:w-24" onFrame={(frame) => {
+                    className={styles.thumbnail} onFrame={(frame) => {
                     setFrames((previous) => previous[frameKey]?.url === frame.url && previous[frameKey]?.pending === frame.pending
                       ? previous : { ...previous, [frameKey]: frame });
                   }} />
                 <span className="grid min-w-0 gap-1">
-                  <span className="line-clamp-2 font-serif text-xl leading-tight font-medium wrap-anywhere sm:text-2xl lg:text-[1.75rem]">{draft.title}</span>
-                  <span className="text-xs leading-tight text-customer-muted sm:text-sm">{draft.designType} · {draft.origin}</span>
-                  <span className="flex flex-wrap items-baseline gap-x-2 text-xs leading-tight">
-                    <span className="font-semibold">{draftStatus(draft)}</span>
-                    <time className="text-customer-muted" dateTime={new Date(draft.updatedAt).toISOString()}>{date.format(draft.updatedAt)}</time>
+                  <span className={styles.rowTitle}>{draft.title}</span>
+                  <span className={styles.origin}>{designOrigin(draft)}
+                    {(!draft.preview && !draft.privateShape || frames[frameKey]?.pending === false && !frames[frameKey]?.url)
+                      ? " · Preview unavailable" : draft.referencePreview ? " · Catalog reference" : ""}
                   </span>
+                  <span className={styles.statusLine}>
+                    <span className="font-semibold">{draft.presentation.status}</span>
+                    <time dateTime={new Date(draft.updatedAt).toISOString()}>{date.format(draft.updatedAt)}</time>
+                  </span>
+                  {draft.source.lifecycle.currentWork && draft.source.lifecycle.orders.length > 0 &&
+                    <span className={styles.origin}>Earlier version ordered</span>}
                 </span>
               </button>
-              <Button asChild variant="customer-secondary" size="customer-sm" className={cn(styles.resume, touchTarget, "col-start-1 row-start-2 ml-[4.875rem] w-fit sm:col-start-2 sm:row-start-1 sm:ml-0")}>
-                <StorefrontLink href={draft.href} onNavigate={remember}>Continue designing</StorefrontLink>
+              <Button asChild variant="customer-tertiary" size="customer-sm" className={cn(styles.resume, touchTarget, "w-fit")}>
+                <StorefrontLink href={draft.href} onNavigate={remember}>{draft.presentation.action} <ArrowRight aria-hidden /></StorefrontLink>
               </Button>
-              <DraftMenu title={draft.title} className="col-start-2 row-start-1 sm:col-start-3"
-                onView={() => openPreview(draft.id)} onDelete={() => askToDelete(draft)} />
+              {draftMenu(draft, styles.rowMenu, () => openPreview(draft.id))}
             </li>;
           })}
+          {pageCount > 1 && <li className={cn(styles.pages, "py-4")}>
+            <Pagination aria-label="Design pages"><PaginationContent>
+              <PaginationItem><Button type="button" variant="customer-secondary" size="customer-icon" aria-label="Previous page" disabled={page === 1}
+                onClick={() => changeResults({ page: page - 1 }, true)}><ArrowLeft aria-hidden /></Button></PaginationItem>
+              {designPageNumbers(page, pageCount).map((number) =>
+                <PaginationItem key={number} className={number === page ? undefined : "hidden sm:block"}>
+                  {typeof number === "string" ? <PaginationEllipsis /> : <Button type="button" size="customer-icon" variant={page === number ? "customer-primary" : "customer-secondary"}
+                  aria-label={`Page ${number}`} aria-current={page === number ? "page" : undefined}
+                  onClick={() => { if (number !== page) changeResults({ page: number }, true); }}>{number}</Button>}</PaginationItem>)}
+              <PaginationItem><Button type="button" variant="customer-secondary" size="customer-icon" aria-label="Next page" disabled={page === pageCount}
+                onClick={() => changeResults({ page: page + 1 }, true)}><ArrowRight aria-hidden /></Button></PaginationItem>
+            </PaginationContent></Pagination>
+          </li>}
         </ul>
         <div className={styles.rail} inert={!previewExpanded}>
           {previewDraft && <aside ref={panel} className={styles.preview} id="design-preview" aria-labelledby="design-preview-title" data-lenis-prevent>
-            <div className="mb-4 flex items-center justify-between gap-2 lg:hidden">
+            <div className="mb-4 flex items-center justify-between gap-2 xl:hidden">
               <Button type="button" variant="customer-secondary" size="customer" className="w-fit" onClick={closePreview}>
                 <ArrowLeft aria-hidden /> Back to My Designs
               </Button>
-              <DraftMenu title={previewDraft.title} onDelete={() => askToDelete(previewDraft)} />
+              {draftMenu(previewDraft)}
             </div>
             <div className="relative border border-customer-border/55 bg-customer-elevated">
-              <Button type="button" variant="customer-icon" size="customer-icon-sm" className={cn(touchTarget, "absolute top-2 right-2 z-10 hidden lg:inline-flex")}
+              <Button type="button" variant="customer-icon" size="customer-icon" className="absolute top-2 right-2 z-10 hidden bg-customer-elevated/90 xl:inline-flex"
                 aria-label="Close preview" onClick={closePreview}><X aria-hidden /></Button>
               <DesignPreview key={previewDraft.id} draft={previewDraft} frame={frames[thumbnailKey(previewDraft)]} heading={heading} remember={remember} />
               {fading && <div key={fading.draft.id} className={styles.outgoing} aria-hidden="true" inert
@@ -419,41 +621,74 @@ export function MyDesigns() {
           </aside>}
         </div>
       </div>}
-    <StandardConfirmation open={Boolean(removal)} onOpenChange={(open) => { if (!open) setDeleting(undefined); }}
+    <StandardConfirmation open={Boolean(deleting)} onOpenChange={(open) => { if (!open) setDeleting(undefined); }}
       title="Delete this draft?" description="This removes the saved Studio draft from this device. Your shopping bag and orders stay as they are."
       cancelLabel="Keep draft" confirmLabel="Delete draft" destructive cancelVariant="customer-secondary" confirmVariant="customer-destructive"
       failureMessage="This draft may have changed or couldn’t be deleted. Try again."
       onCloseAutoFocus={(event) => {
-        if (removal && !list.current?.querySelector(`[data-draft-select="${CSS.escape(removal.id)}"]`)) {
+        if (deleting && !list.current?.querySelector(`[data-draft-select="${CSS.escape(deleting.id)}"]`)) {
           event.preventDefault();
           filtersRef.current?.querySelector<HTMLElement>("[aria-pressed=true]")?.focus({ preventScroll: true });
         }
       }}
       onConfirm={async () => {
-        if (!removal) return false;
-        await verifyStudioAccount(owner, AbortSignal.timeout(10_000));
-        const removed = removal.remove();
-        if (removed && selected?.id === removal.id) closePreview();
-        setRefresh((value) => value + 1);
+        if (!deleting) return false;
+        const result = await updateLibrary(() => deleteDeviceDesign(localStorage, deleting.source, owner.key));
+        const removed = result?.state === "confirmed";
+        if (removed) {
+          setFeedback({ message: "Draft deleted from this device." });
+          if (selected?.id === deleting.id) closePreview();
+        }
         return removed;
       }} />
+    <OperationalDialog open={Boolean(rename)} onOpenChange={(open) => { if (!open) setRename(undefined); }}
+      pending={mutationPending} title="Rename design" description="The new name will appear in My Designs on this device."
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        const row = rename && list.current?.querySelector<HTMLElement>(`[data-draft-select="${CSS.escape(rename.draft.id)}"]`);
+        (row || resultsRef.current || heading.current)?.focus({ preventScroll: true });
+      }}>
+      {rename && <form className="grid gap-4" onSubmit={async (event) => {
+        event.preventDefault();
+        const renamed = await updateLibrary(() => renameDeviceDesign(localStorage, rename.draft.source, owner.key, rename.name));
+        if (renamed) {
+          setRename(undefined);
+          setFeedback({ message: "Design renamed." });
+        } else setRename({ ...rename, error: "The design couldn’t be renamed. Close this dialog and open the latest draft to try again." });
+      }}>
+        <label className={customerUi.label}>Design name
+          <Input required className={customerUi.control} value={rename.name}
+            maxLength={rename.draft.source.origin === "From idea" ? originalDesignTitleLimit : 160}
+            disabled={mutationPending} onChange={(event) => setRename({ ...rename, name: event.target.value, error: undefined })} />
+        </label>
+        {rename.error && <p role="alert" className="text-sm text-customer-error">{rename.error}</p>}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="customer-secondary" size="customer" disabled={mutationPending} onClick={() => setRename(undefined)}>Cancel</Button>
+          <Button type="submit" variant="customer-primary" size="customer" disabled={!rename.name.trim() || rename.name.trim() === rename.draft.title}
+            pending={mutationPending} pendingLabel="Saving…">Save name</Button>
+        </div>
+      </form>}
+    </OperationalDialog>
   </>;
 }
 
 const touchTarget = "pointer-coarse:min-h-11 pointer-coarse:min-w-11";
-const draftStatus = (draft: Draft) => draft.saved ? "Saved draft" : "Recovery draft";
 const thumbnailKey = (draft: Draft) => draft.privateShape?.key ??
   JSON.stringify([draft.id, draft.preview ? designPreviewKey(draft.preview) : null]);
 
-function DraftMenu({ title, className, onView, onDelete }: { title: string; className?: string; onView?: () => void; onDelete: () => void }) {
+function DraftMenu({ title, className, onView, onRename, onCopy, onDelete, disabled }: {
+  title: string; className?: string; onView?: () => void; onRename?: () => void; onCopy?: () => void; onDelete?: () => void; disabled?: boolean;
+}) {
   return <DropdownMenu>
     <DropdownMenuTrigger asChild>
-      <Button type="button" variant="customer-icon" size="customer-icon-sm" className={cn(touchTarget, className)}
+      <Button type="button" variant="customer-icon" size="customer-icon-sm" className={cn(touchTarget, className)} disabled={disabled}
         aria-label={`Options for ${title}`}><Ellipsis aria-hidden /></Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end">
       {onView && <DropdownMenuItem onSelect={onView}>View design</DropdownMenuItem>}
-      <DropdownMenuItem variant="destructive" onSelect={onDelete}>Delete draft</DropdownMenuItem>
+      {onRename && <DropdownMenuItem onSelect={onRename}>Rename</DropdownMenuItem>}
+      {onCopy && <DropdownMenuItem onSelect={onCopy}>Duplicate design</DropdownMenuItem>}
+      {onDelete && <DropdownMenuItem variant="destructive" onSelect={onDelete}>Delete draft</DropdownMenuItem>}
     </DropdownMenuContent>
   </DropdownMenu>;
 }
@@ -464,30 +699,38 @@ function DesignPreview({ draft, frame, heading, remember, leaving = false }: {
   const caption = draft.privateShape ? "Selected shape study" : draft.referencePreview ? "Preset reference" : "Selected configuration";
   const pending = frame?.pending ?? Boolean(draft.privateShape || draft.preview);
   return <div className={leaving ? undefined : styles.previewContent} data-design-preview-content={leaving ? undefined : ""}>
-    <figure className="grid min-h-42 place-items-center gap-1 bg-(--memora-ivory) px-6 pt-4 pb-3 sm:min-h-52 lg:min-h-58">
-      <div className="relative grid aspect-square w-36 max-w-full place-items-center sm:w-44 lg:w-48">
+    <figure className={cn(styles.previewPhoto, "grid min-h-56 place-items-center content-center gap-2 px-6 py-4 xl:min-h-[clamp(14.5rem,29vh,20rem)]")}>
+      <div className="relative grid aspect-square w-36 max-w-full place-items-center xl:w-[clamp(11rem,23vh,16rem)]">
         {frame?.url ? <Image src={frame.url} alt={caption} fill unoptimized sizes="192px" className="object-contain mix-blend-multiply" />
           : pending ? <Skeleton className="size-3/4 rounded-(--radius-action)" />
             : <Gem className="size-8 text-customer-muted" strokeWidth={1.2} aria-hidden />}
       </div>
-      <figcaption className="text-center text-xs text-customer-muted">{frame?.url ? caption : pending ? "Loading preview…" : "Preview unavailable"}</figcaption>
+      <figcaption className="text-center text-sm text-customer-muted">{frame?.url ? caption : pending ? "Loading preview…" : "Preview unavailable"}</figcaption>
     </figure>
     <section className="bg-(--memora-navy) px-5 py-5 text-txt-inverse sm:px-7 sm:py-6">
-      <p className="mb-2 text-sm text-txt-inverse/85">{draft.designType} · {draft.origin}</p>
-      <h2 ref={heading} id={leaving ? undefined : "design-preview-title"} tabIndex={leaving ? undefined : -1} className="font-serif text-3xl leading-tight font-medium wrap-anywhere sm:text-4xl">
+      <p className="mb-2 text-sm text-txt-inverse/90">{designOrigin(draft)}</p>
+      <h2 ref={heading} id={leaving ? undefined : "design-preview-title"} tabIndex={leaving ? undefined : -1} className={styles.previewTitle}>
         {draft.title}
       </h2>
       <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
-        <span className="font-semibold">{draftStatus(draft)}</span>
+        <span className={cn(styles.previewStatus,"font-semibold")}>{draft.presentation.status}</span>
         <time className="text-txt-inverse/80" dateTime={new Date(draft.updatedAt).toISOString()}>{date.format(draft.updatedAt)}</time>
       </div>
       {leaving ? <span className="mt-5 inline-block h-11" /> :
         <Button asChild variant="customer-inverse" size="customer" className="mt-5 w-fit">
-          <StorefrontLink href={draft.href} onNavigate={remember}>Continue designing</StorefrontLink>
+          <StorefrontLink href={draft.href} onNavigate={remember}>{draft.presentation.action} <ArrowRight aria-hidden /></StorefrontLink>
         </Button>}
+      {!leaving && draft.source.lifecycle.orders.length > 0 && <ul aria-label="Related orders" className="mt-4 grid gap-2 text-sm">
+        {draft.source.lifecycle.orders.map((order, index) =>
+          <li key={`${order.orderId}:${order.ringId}:${order.configurationRevision}`}>
+            <StorefrontLink href={designOrderHref(order)} onNavigate={remember} className="underline underline-offset-4">
+              View linked order{draft.source.lifecycle.orders.length > 1 ? ` ${index + 1}` : ""}
+            </StorefrontLink>
+          </li>)}
+      </ul>}
     </section>
-    {!leaving && <details className="bg-customer-surface px-5 py-1 sm:px-7">
-      <summary className={cn(customerUi.disclosure, customerUi.focus)}>Design details</summary>
+    {!leaving && <details className={cn(styles.previewDetails,"bg-customer-elevated px-5 py-1 sm:px-7")}>
+      <summary className={cn(customerUi.disclosure, customerUi.focus)}>Design details <ChevronDown aria-hidden className="size-4" /></summary>
       <dl className="divide-y divide-customer-border pb-4 text-left">
         {draft.references?.map(({ label, design }) => <CatalogReferenceDetails key={label} label={label} design={design} reference={draft.referencePreview} />)}
         {draft.details.map(({ label, value }) => <DesignDetailRow key={label} label={label} value={value} />)}
