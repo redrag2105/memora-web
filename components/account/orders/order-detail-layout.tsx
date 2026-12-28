@@ -81,13 +81,13 @@ function JourneyArc({ progress = 0 }: { progress?: number }) {
   const gold = useId();
   const curve = "M80 70.56 Q500 -70.56 920 70.56";
   return <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden className={styles.arc}>
-    <defs>
+    {progress > 0 && <defs>
       <linearGradient id={gold}>
         <stop stopColor="#97612b" /><stop offset=".24" stopColor="#db9f48" />
         <stop offset=".5" stopColor="#98612b" /><stop offset=".78" stopColor="#e5b664" />
         <stop offset="1" stopColor="#925722" />
       </linearGradient>
-    </defs>
+    </defs>}
     <path d={curve} vectorEffect="non-scaling-stroke" stroke="#50728b" strokeWidth="1.5" opacity=".6" />
     {progress > 0 && <path d={curve} vectorEffect="non-scaling-stroke" stroke={`url(#${gold})`}
       strokeWidth="2.5" className={styles.reached} style={{clipPath:`inset(-6% ${(1-progress)*100}% -6% 0)`}} />}

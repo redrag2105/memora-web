@@ -1,5 +1,13 @@
 # Memora web handoff
 
+## Order timeline · 2026-12-29
+
+The detail skeleton omits the unused SVG gradient until the progress path is visible. When refreshing the silk timeline, include Guest Tracking and both quote states in Order Documents. Run the customer gallery's `tools/verify-gallery.cjs` from `memora-web` before repackaging.
+
+## Customer gallery · 2026-12-28
+
+Use [Memora-Customer-QA](../../.workspace-artifacts/customer/galleries/Memora-Customer-QA/README.md) as the only gallery source. Keep new captures in its `images/<group>/` folders. Run `Cap-nhat.cmd` to update the offline viewer and `Dong-goi.cmd` to regenerate the matching ZIP beside the folder. Studio and Landing can add their own groups without running the Orders preview.
+
 ## Customer recovery states · 2026-12-28
 
 Orders uses the same light stage for account and verified Guest access, empty lists and blocking failures. Keep the selected order in view when search returns no matches. Refresh and document failures stay near the affected content when a verified overview is available. An empty filtered page must be checked against the first unfiltered page before showing a first-purchase message. An empty verified Guest list offers a change of email and skips the invitation to link orders.
