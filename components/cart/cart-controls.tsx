@@ -7,6 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { OperationalDialog, StandardConfirmation } from "@/components/ui/folio-dialogs";
 import { cn } from "@/lib/utils";
 import { DesignCodeActions, useDesignCodeAction } from "./design-code-actions";
+import styles from "./cart.module.css";
 
 type CartDestructiveAction = { label: string; title: string; description: string; run: () => boolean | void | Promise<boolean | void> };
 
@@ -57,7 +58,7 @@ function CartOptions({ label, disabled, duplicate, share, destructive, destructi
       failureMessage="The change could not be confirmed. Review your cart before trying again."
       onCloseAutoFocus={removeLabel ? undefined : restore} onConfirm={destructive.run}
       trigger={removeLabel ? (
-        <Button type="button" variant="customer-danger-link" size="customer" className="px-2"
+        <Button type="button" variant="customer-danger-link" size="customer" className={cn("px-2", styles.remove)}
           disabled={disabled || destructiveDisabled} aria-label={removeLabel}>Remove</Button>
       ) : undefined} />}
   </>;
@@ -92,7 +93,7 @@ export function CartSelection({ selected, selectable, checked, toggleAll, remove
   const count = selected.length;
   const confirmedCount = confirmation.length;
   const selectionChanged = confirmedCount !== count || confirmation.some((id, index) => id !== selected[index]);
-  return <div className="flex flex-wrap items-center justify-between gap-x-2 border-y border-customer-border/45 py-1">
+  return <div className={cn("flex flex-wrap items-center justify-between gap-x-2 py-1", styles.selection)}>
     <label className="inline-flex min-h-11 items-center gap-2 rounded-md px-1 text-sm font-medium has-focus-visible:outline-2 has-focus-visible:outline-customer-ink">
       <input type="checkbox" className="size-5 accent-customer-ink" disabled={locked || !selectable} checked={checked === true}
         ref={(input) => { if (input) input.indeterminate = checked === "mixed"; }}
@@ -113,7 +114,7 @@ export function CartSelection({ selected, selectable, checked, toggleAll, remove
         onConfirm={() => remove(confirmation)} trigger={
           <Button type="button" variant="customer-danger-link" size="customer"
             aria-label={`Remove ${count} selected ${count === 1 ? "ring" : "rings"}`} disabled={locked || stale || count === 0 || count !== removableCount}
-            className={cn("w-full gap-1 px-1 text-xs whitespace-nowrap sm:text-sm",
+            className={cn("w-full gap-1 px-1 text-xs whitespace-nowrap sm:text-sm", styles.remove,
               !count && !removing && "invisible opacity-0")}>
             <Trash2 aria-hidden className="size-3.5 shrink-0" />
             <span>{removing ? "Removing…" : <>Remove<span className="max-sm:hidden"> selected</span></>}</span>

@@ -6,7 +6,8 @@ import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CustomerPageHeading } from "@/components/ui/customer-page";
 import { CustomerState } from "@/components/ui/customer-feedback";
-import { FolioBill, FolioPaper } from "@/components/ui/folio";
+import { FolioBillHeader, FolioBillItems, FolioPaper } from "@/components/ui/folio";
+import { ArrowRight, ArrowUpRight, ChevronDown } from "lucide-react";
 import { FolioBillDialog } from "@/components/ui/folio-dialogs";
 import { PriceAmount } from "@/components/ui/price-amount";
 import { useLunarCampaign } from "@/components/ui/lunar-campaign";
@@ -21,6 +22,7 @@ import { useCheckoutMotion } from "./use-checkout-motion";
 import { CheckoutRingThumbnail, checkoutBillItems } from "./checkout-summary";
 import type { CartBillItem } from "./cart-bill-items";
 import styles from "./cart.module.css";
+import commerce from "@/components/ui/luminous-commerce.module.css";
 
 export const cartAction = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" });
 
@@ -33,16 +35,18 @@ export function CartLayout({ count, notice, toolbar, items, busy, loading, summa
   const search = useSearchParams();
   const studio = studioReturnDestination(studioReturn ?? search.get("studio"));
   return (
-    <main id="top" className={cn(customerUi.page, styles.page)} data-route-loading={loading ? "Cart" : undefined}>
-      <div className={styles.container}>
+    <main id="top" className={cn(customerUi.page, commerce.page, styles.page)} data-route-loading={loading ? "Cart" : undefined}>
+      <div className={cn(commerce.container, styles.container)}>
+        <nav className={commerce.crumb} aria-label="Breadcrumb"><Link href="/collection" className="hover:underline">Collection</Link> / <span aria-current="page">Shopping bag</span></nav>
         <header ref={motion} className={styles.header}>
           <div className="min-w-0">
-            <p className="mb-2 text-xs text-customer-muted"><Link href="/collection" className="hover:underline">Collection</Link> / Shopping bag</p>
-            <CustomerPageHeading className={styles.title} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>Your shopping bag</CustomerPageHeading>
-            {count !== undefined && count > 0 && <p className="mt-2 text-sm text-customer-muted">{count} {count === 1 ? "ring" : "rings"} in your bag</p>}
+            <CustomerPageHeading className={commerce.title} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>Your shopping bag</CustomerPageHeading>
+            {count !== undefined && count > 0 && <p className={styles.bagCount}>{count} {count === 1 ? "ring" : "rings"} in your bag</p>}
             {loading && <Skeleton className="mt-2 h-5 w-24" />}
           </div>
-          {(studio || count !== 0) && <Link href={studio ?? "/collection"} className={cartAction}>{studio ? "Continue designing" : "Continue shopping"}</Link>}
+          {(studio || count !== 0) && <Button asChild variant="customer-secondary" size="customer" className={styles.continueShopping}>
+            <Link href={studio ?? "/collection"}>{studio ? "Continue designing" : "Continue shopping"} <ArrowRight aria-hidden /></Link>
+          </Button>}
         </header>
         <div className={styles.workspace}>
           <div className={styles.layout} data-summary={summary ? "" : undefined}>
@@ -50,6 +54,10 @@ export function CartLayout({ count, notice, toolbar, items, busy, loading, summa
               {notice && <div className={styles.notice}>{notice}</div>}
               {toolbar}
               <div className="min-w-0 [&>[role=alert]]:mt-3 [&>[role=status]]:mt-3">{items}</div>
+              {!loading && <div className={styles.libraryLink}>
+                <div><h2>My Designs</h2><p>Find the designs you’ve saved in Studio.</p></div>
+                <Button asChild variant="customer-secondary" size="customer"><Link href="/account/designs">View designs <ArrowRight aria-hidden /></Link></Button>
+              </div>}
             </section>
             {summary && <aside aria-label="Cart summary and tools" className={styles.sidebar}>
               {summary}
@@ -105,19 +113,19 @@ export function CartError({ message, children }: { message?: string; children: R
   </CustomerState>;
 }
 
-export function CartSummary({ selected, items, total, preview, disabled, checking, savedEstimate, blocker, bagCount }: {
+export function CartSummary({ selected, items, total, preview, disabled, checking, savedEstimate, blocker, bagCount, retryPrices }: {
   selected: string[]; items: readonly CartBillItem[]; total: number | null; preview: boolean; disabled: boolean; checking: boolean;
-  savedEstimate: boolean; blocker?: string; bagCount?: number;
+  savedEstimate: boolean; blocker?: string; bagCount?: number; retryPrices: () => void;
 }) {
   const lunar = useLunarCampaign();
   const hintId = useId();
   const dockHintId = useId();
-  const helper = !selected.length ? "Select a ring to continue." : blocker ??
-    (checking ? "Checking the latest prices. The bill shows your last known estimates."
-      : disabled ? "Checkout will be available when your cart is ready." : savedEstimate
-        ? "The bill shows your last known estimates. We’ll check the latest prices at checkout."
-        : "Delivery and final prices are confirmed at checkout.");
-  const destination = selected.length > 0 && !blocker && !disabled && !checking ? cartCheckoutHref(selected) : undefined;
+  const helper = !selected.length ? "Select a ring to continue."
+    : (checking ? "Checking the latest prices."
+      : savedEstimate ? "The latest estimate couldn’t be verified. Check prices again or deselect the affected ring."
+        : blocker ?? (disabled ? "Checkout will be available when your cart is ready."
+        : "Delivery and final prices are confirmed at checkout."));
+  const destination = selected.length > 0 && !blocker && !disabled && !checking && !savedEstimate ? cartCheckoutHref(selected) : undefined;
   const action = { count: selected.length, href: destination === "/cart" ? undefined : destination, hintId,
     rememberSelection() {
       const current = new URL(window.location.href);
@@ -126,24 +134,37 @@ export function CartSummary({ selected, items, total, preview, disabled, checkin
       window.history.replaceState(window.history.state, "", current);
     },
   };
-  const pricing = preview && total !== null && items.length === selected.length
+  const currentTotal = blocker || checking || savedEstimate ? null : total;
+  const pricing = preview && currentTotal !== null && items.length === selected.length
     ? checkoutPreviewPricing(items.flatMap(({ estimatedPrice }) => estimatedPrice === null ? []
       : [{ amount: estimatedPrice, campaignEligible: true }]), lunar, { state: "pending" })
     : undefined;
-  const document: FolioDocument = { kind: "cart-estimate", merchandise: pricing?.netMerchandiseTotal ?? total, preview: pricing };
+  const document: FolioDocument = { kind: "cart-estimate", merchandise: pricing?.netMerchandiseTotal ?? currentTotal, preview: pricing };
   const byId = new Map(items.map((item) => [item.draftId, item]));
   const bill = { document, items: checkoutBillItems(items), thumbnail: ({ id }: { id: string }) => {
     const item = byId.get(id);
     return <CheckoutRingThumbnail design={item?.preview} materialName={item?.materialName} />;
   } };
   return <>
-    <FolioBill {...bill} compact presentation="cart" title="Order summary" bagCount={bagCount}
-      previewAction={<FolioBillDialog {...bill} title="Price breakdown"
-        trigger={<Button variant="customer-tertiary" size="customer" className={styles.billLink}>View full bill</Button>} />}
-      actions={<div className={styles.receiptActions}>
-      <CartCheckoutAction {...action} />
-      <p id={hintId} className={styles.receiptHint} role="status">{helper}</p>
-    </div>} />
+    <div className={styles.receipt}><FolioPaper presentation="cart">
+      <FolioBillHeader title="Order summary" count={selected.length} presentation="cart" bagCount={bagCount} />
+      {items.length > 0 && <details className={styles.receiptItems}>
+        <summary>Selected items <span>{items.length} <ChevronDown size={14} aria-hidden /></span></summary>
+        <FolioBillItems {...bill} />
+      </details>}
+      <div className={styles.receiptTotal}>
+        <span>Merchandise estimate</span>
+        <PriceAmount amount={document.merchandise} fallback={selected.length && !checking ? "Estimate unavailable" : "—"} variant="display" compactCurrency />
+      </div>
+      <div className={styles.receiptActions}>
+        {items.length > 0 && <FolioBillDialog {...bill} title="Price breakdown"
+          trigger={<Button variant="customer-tertiary" size="customer" className={styles.billLink}>View full bill <ArrowRight aria-hidden /></Button>} />}
+        {pricing && <small className={styles.receiptHint}>Development pricing preview</small>}
+        <CartCheckoutAction {...action} />
+        <p id={hintId} className={styles.receiptHint} role="status">{helper}</p>
+        {savedEstimate && !checking && <Button type="button" variant="customer-tertiary" size="customer" className={styles.billLink} onClick={retryPrices}>Check prices again</Button>}
+      </div>
+    </FolioPaper></div>
     <div className={styles.dock} data-cart-dock="" role="region" aria-label="Checkout shortcut">
       <div className={styles.dockTotals}>
         <p>{selected.length} selected · Merchandise estimate</p>
@@ -160,7 +181,7 @@ function CartCheckoutAction({ count, href, hintId, rememberSelection }: { count:
   const label = count > 0 ? `Checkout (${count})` : "Checkout";
   return href
     ? <Button asChild variant="customer-purchase" size="customer-lg" className={styles.checkoutAction}>
-      <Link href={href} aria-describedby={hintId} onNavigate={rememberSelection}>{label}</Link>
+      <Link href={href} aria-describedby={hintId} onNavigate={rememberSelection}>{label}<ArrowUpRight aria-hidden /></Link>
     </Button>
-    : <Button type="button" disabled aria-describedby={hintId} variant="customer-purchase" size="customer-lg" className={styles.checkoutAction}>{label}</Button>;
+    : <Button type="button" disabled aria-describedby={hintId} variant="customer-purchase" size="customer-lg" className={styles.checkoutAction}>{label}<ArrowUpRight aria-hidden /></Button>;
 }

@@ -1,5 +1,11 @@
 # Memora web handoff
 
+## Luminous Commerce Final
+
+The follow-up [My Designs interaction refinement](mf01/MY_DESIGNS_INTERACTION_HANDOFF.md) records the approved compact list, shared Orders filter, full-row hover and Studio return checks.
+
+My Designs and Shopping Bag use the scoped Luminous Commerce layout. See the [implementation and acceptance handoff](mf01/LUMINOUS_COMMERCE_HANDOFF.md) for the HTML reference, browser evidence and unavailable commerce states.
+
 ## Commerce V4 implementation history and navigation
 Commerce V4 Phase 00 đã ghi nhận baseline My Designs và Shopping Bag trên `beccc86`. Phase 00 chỉ audit. Xem [authority map và gate từng phase](mf01/COMMERCE_V4_PHASE_00.md) trước khi triển khai tiếp.
 
