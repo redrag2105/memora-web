@@ -1,5 +1,13 @@
 # Renaissance milestone QA
 
+## Order timeline · 2026-12-29
+
+The saved-image check initially flagged eight outdated quote screenshots. After recapture, all 42 timeline images passed the navy ribbon check. Edge verified quote history and final confirmation with isolated data at 1920, 1440, 390 and 320 px, with no hydration errors. The mobile error and retry-to-empty states were also recaptured at 390 px. All six offline viewer widths passed with 203 screenshots. All 216 ZIP entries matched the folder by SHA-256. TypeScript and focused ESLint passed.
+
+## Offline gallery handoff · 2026-12-28
+
+The extracted ZIP matched all 216 source files byte for byte. Edge verified the 203 captures and viewer at six widths from 320 to 1920 px. An isolated copy retained all original screenshots after adding three Studio and Landing test images. The Orders preview check passed against localhost with isolated fixtures.
+
 ## Customer recovery states · 2026-12-28
 
 Edge with isolated fixtures covered 12 Orders scenarios at 1920, 390 and 320 px. The gallery includes list and detail errors for both audiences, network failure, account access and sync issues, empty lists, malformed links and a search with no matches. The customer-states group covers 17 additional scenarios at 1920 and 390 px across Claims, Memories, Consultation, Cart and Edit Design.
@@ -168,7 +176,7 @@ The browser verified the lead order and all ring portraits at desktop and mobile
 
 Order Details checks include the active production milestone, both ring images, the itemized summary, document navigation, the initial payment action and guest OTP entry. The local responses use test records and involve no production payment. Focused ESLint and 28 order, timeline, guest and payment tests passed. TypeScript reports the four pre-existing diagnostics documented above.
 
-The initial gallery included 26 desktop and mobile images for Orders, Order Details and Guest Tracking. Edge verified the image paths, filters, dialog navigation and keyboard focus at 1440 and 390 px. [Initial Orders capture](../../../.workspace-artifacts/customer/galleries/Memora-Customer-Orders-QA/images/orders-1440.png)
+The initial gallery included 26 desktop and mobile images for Orders, Order Details and Guest Tracking. Edge verified the image paths, filters, dialog navigation and keyboard focus at 1440 and 390 px. [Initial Orders capture](../../../.workspace-artifacts/customer/orders-exhibition-2026-12-26/milestones/orders-1440.png)
 
 ## Customer rebrand · Product-first Orders
 
@@ -178,19 +186,19 @@ Edge checked test orders at 320, 390, 1440 and 1920 px. The five- and six-order 
 
 ## Order Details · Status and payment hierarchy
 
-Edge rendered test orders at 320, 390, 1440 and 1920 px. The financial summary precedes the ring list at every width. The checks covered the current milestone, the first payment action, the paid completed state, document navigation and the price breakdown. Guest verification and order details passed at 390 and 1440 px. The local gallery verified 11 captures plus keyboard navigation. [Order Details review capture](../../../.workspace-artifacts/customer/galleries/Memora-Order-Details-Review/images/order-detail-1440.png)
+Edge rendered test orders at 320, 390, 1440 and 1920 px. The financial summary precedes the ring list at every width. The checks covered the current milestone, the first payment action, the paid completed state, document navigation and the price breakdown. Guest verification and order details passed at 390 and 1440 px. The local gallery verified 11 captures plus keyboard navigation. [Order Details review capture](../../../.workspace-artifacts/customer/orders-exhibition-2026-12-26/milestones/review-1440.png)
 
 Focused ESLint and the 28 existing order, guest, timeline and payment tests passed. Rendering used local fixture responses.
 
 ## Order Details · Glacier journey
 
-The order status remains the lead. The illustrated, connected journey uses the currently recorded stage. At 320, 390, 1440 and 1920 px, browser checks verified that all visible connectors meet their neighboring settings, the production step is marked current, and both ring thumbnails follow the financial summary. The first-payment and completed examples cover the start and end of the journey. The paid indicator uses fixture invoice and quote amounts. Guest detail and document navigation were also exercised. [Glacier order detail capture](../../../.workspace-artifacts/customer/galleries/Memora-Order-Details-Glacier/images/order-detail-1440.png)
+The order status remains the lead. The illustrated, connected journey uses the currently recorded stage. At 320, 390, 1440 and 1920 px, browser checks verified that all visible connectors meet their neighboring settings, the production step is marked current, and both ring thumbnails follow the financial summary. The first-payment and completed examples cover the start and end of the journey. The paid indicator uses fixture invoice and quote amounts. Guest detail and document navigation were also exercised. [Glacier order detail capture](../../../.workspace-artifacts/customer/orders-exhibition-2026-12-26/milestones/glacier-1440.png)
 
 Focused ESLint and 28 existing order, timeline, guest and payment tests passed. The browser used local fixture responses.
 
 ## Order Details typography
 
-Edge checked Order Details at 320, 390, 1440 and 1920 px with local order fixtures. The financial summary labels and values stayed aligned, and the connected milestones met at their centers. At 320 px the Receiving label fit on one line. The captures cover initial payment, production, completed and guest examples. Focused ESLint and all 28 order-related tests passed. TypeScript reported the same four existing diagnostics listed above. [Typography capture](../../../.workspace-artifacts/customer/galleries/Memora-Order-Details-Typeset/images/order-detail-1440.png)
+Edge checked Order Details at 320, 390, 1440 and 1920 px with local order fixtures. The financial summary labels and values stayed aligned, and the connected milestones met at their centers. At 320 px the Receiving label fit on one line. The captures cover initial payment, production, completed and guest examples. Focused ESLint and all 28 order-related tests passed. TypeScript reported the same four existing diagnostics listed above. [Typography capture](../../../.workspace-artifacts/customer/orders-exhibition-2026-12-26/milestones/typeset-1440.png)
 
 ## Order Details · Midnight opening and full-page review
 

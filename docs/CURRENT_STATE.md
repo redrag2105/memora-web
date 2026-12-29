@@ -27,6 +27,7 @@ The follow-up [My Designs interaction refinement](mf01/MY_DESIGNS_INTERACTION_HA
 My Designs and Shopping Bag use the scoped Luminous Commerce layout. See the [implementation and acceptance handoff](mf01/LUMINOUS_COMMERCE_HANDOFF.md) for the HTML reference, browser evidence and unavailable commerce states.
 
 ## Commerce V4 implementation history and navigation
+
 Commerce V4 Phase 00 đã ghi nhận baseline My Designs và Shopping Bag trên `beccc86`. Phase 00 chỉ audit. Xem [authority map và gate từng phase](mf01/COMMERCE_V4_PHASE_00.md) trước khi triển khai tiếp.
 
 Commerce V4 Phase 01 đưa draft Original và Preset hiện có vào cùng lớp dữ liệu My Designs, giữ scope chủ tài khoản, phân biệt bản phục hồi với bản đã lưu và ràng buộc lịch sử order với đúng revision ở tầng projection. Kiểm tra [kết quả và giới hạn Phase 01](mf01/COMMERCE_V4_PHASE_01.md) trước khi duyệt Phase 02.
@@ -1217,6 +1218,7 @@ Updated 2026-12-11. Scope `memora-web`. Use [Portal main flows](../../memora-por
 - The Customer Web notification badge uses a red background and white count. Edge verified regular counts, 99+ and the hidden zero state.
 - Both Next servers sign IP for request-bound Gateway calls when `TRUSTED_CLIENT_IP_SECRET` and the verified Cloudflare ingress header are present. Keep the key server-side and prevent direct public ingress. Shared public catalog cache fills have no per-customer IP context.
 - Verification for this release covers all 489 unit and contract tests, TypeScript, affected-file ESLint and a production Webpack build. Edge against an isolated Gateway covered the notification badge while the inbox was closed, the D-1 link, mark read and the empty Unread filter. Live protected orders and PayOS acceptance remain open.
+
 ## Studio and shared actions
 
 - Studio Review uses matched Commerce estimates for current rings and authoritative receipts for saved rings. Single-ring price appears in the footer. Two rings show individual estimates and the combined total. [Studio handoff](RING_STUDIO_REFINEMENT_REPORT.md)

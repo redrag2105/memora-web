@@ -37,6 +37,8 @@ Start with [the current handoff](docs/CURRENT_STATE.md). Renaissance work follow
 
 ## Verification
 
+- When centering an animated element, keep the centering offset and motion in one `transform` in every state, or give positioning and animation separate wrappers. The Orders preview lost its independent `translate` during CSS optimization. For positioning or CSS pipeline changes, check the rendered target against its stage in dev and the production build before, during and after navigation. Inspect the actual canvas image as well as its box. Use the centering regression in `tests/orders-reel.spec.ts` at 1920, 1534, 390 and 320 px as a reference.
+
 - Render changed routes in a real browser at desktop and 390 px, plus 320 px for tight controls and wrap-sensitive copy. Check real glyphs with Vietnamese stacked accents and `₫`. Inspect screenshots, check focus and input states, and verify reduced motion, slow data and Back/Forward when applicable.
 - Run focused ESLint and TypeScript for code edits. Use `npm.cmd test` for domain changes, and a Webpack production build when warranted. Record verification with the environment and data source. Repo-wide lint has existing legacy findings.
 - Apply relevant installed motion and design skills. Verify interruption, stop and reverse, keyboard and touch, and reduced motion against rendered desktop and mobile pages. For new scroll choreography, capture intermediate frames or recordings and check trigger/resource cleanup across navigation.
