@@ -1,6 +1,7 @@
 "use client";
 
-import { useContext, useSyncExternalStore, type ComponentPropsWithRef, type ComponentPropsWithoutRef, type ReactNode } from "react";
+import { useContext, useRef, useSyncExternalStore, type ComponentPropsWithRef, type ComponentPropsWithoutRef, type ReactNode } from "react";
+import { useStudioArrival } from "../editorial/use-studio-content-reveal";
 import { Moon, Sun } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { StudioTheme, type StudioAppearance } from "@/lib/ui/studio-theme";
@@ -60,16 +61,18 @@ export function StudioShell({ header, progress, children, className, ...props }:
 export function StudioThemeToggle() {
   const theme = useContext(StudioTheme);
   if (!theme) return null;
-  return <div role="group" aria-label="Studio appearance" className="flex shrink-0 rounded-full border border-(--studio-line) p-0.5">
+  return <div role="group" aria-label="Studio appearance" data-studio-appearance-switch={theme} className="flex shrink-0 rounded-full border border-(--studio-line) p-0.5">
     {([["light", Sun, "Light"], ["dark", Moon, "Dark"]] as const).map(([value, Icon, label]) =>
       <button key={value} type="button" aria-label={label} aria-pressed={theme === value} title={label}
-        className="grid size-9 place-items-center rounded-full transition-colors hover:bg-(--studio-field) aria-pressed:bg-(--studio-cta) aria-pressed:text-(--studio-cta-text) motion-reduce:transition-none"
+        className="grid size-9 place-items-center rounded-full"
         onClick={() => setTheme(value)}><Icon size={16} aria-hidden /></button>)}
   </div>;
 }
 
 export function StudioScene({ scene, children }: { scene: StudioSceneName; children: ReactNode }) {
-  return <div data-studio-scene={scene} className="relative isolate flex min-w-0 flex-1 flex-col bg-(--studio-paper)">
+  const root = useRef<HTMLDivElement>(null);
+  useStudioArrival(root, scene, "scene");
+  return <div ref={root} data-studio-scene={scene} className={cn("relative isolate flex min-w-0 flex-1 flex-col bg-(--studio-paper)", styles.scene)}>
     {scene !== "workbench" && <StudioArtwork scene={scene} />}
     {children}
   </div>;
@@ -78,8 +81,12 @@ export function StudioScene({ scene, children }: { scene: StudioSceneName; child
 function StudioArtwork({ scene }: { scene: StudioSceneName }) {
   const theme = useContext(StudioTheme) ?? "light";
   return <div aria-hidden="true" data-studio-artwork={scene} className={cn(styles.artwork, "pointer-events-none absolute inset-0 -z-10 overflow-hidden")}>
-    {/* eslint-disable-next-line @next/next/no-img-element */}
-    <img src={STUDIO_BACKGROUNDS[scene][theme]} alt="" draggable={false} className="size-full select-none object-cover" />
+    {(["light", "dark"] as const).map(appearance =>
+      // eslint-disable-next-line @next/next/no-img-element
+      <img key={appearance} src={STUDIO_BACKGROUNDS[scene][appearance]} alt="" draggable={false}
+        data-artwork-appearance={appearance} fetchPriority={theme === appearance ? "auto" : "low"}
+        className="size-full select-none object-cover" />,
+    )}
   </div>;
 }
 
@@ -117,15 +124,17 @@ export function StudioPanelHeading({ eyebrow, sequence, children, accent, accent
   as?: "h1" | "h2";
 }) {
   const Element = as ?? (compact ? "h2" : "h1");
+  const heading = useRef<HTMLHeadingElement>(null);
+  useStudioArrival(heading, typeof children === "string" ? children : id ?? "", "title");
   const splitAt = accentLastWord && typeof children === "string" ? children.lastIndexOf(" ") : -1;
   const lastWord = splitAt > 0 && typeof children === "string" ? children.slice(splitAt + 1) : accent;
   const title = splitAt > 0 && typeof children === "string" ? children.slice(0, splitAt) : children;
   return <>
     {eyebrow && (sequence ? <div className="mb-2 flex items-baseline justify-between gap-3 text-sm">
       <p className="font-semibold tracking-[.14em] text-(--studio-accent) uppercase">{eyebrow}</p>
-      <span aria-hidden="true" className="text-(--studio-muted) tabular-nums">{sequence}</span>
+      <span aria-hidden="true" className="text-(--studio-ink) font-semibold tabular-nums">{sequence}</span>
     </div> : <p data-studio-panel-eyebrow="" className="mb-2 text-xs font-bold tracking-[.14em] text-(--studio-accent) uppercase">{eyebrow}</p>)}
-    <Element id={id} tabIndex={-1} data-studio-editorial={compact ? "panel" : "display"} data-studio-numbered={Boolean(sequence) || undefined}>{title}
+    <Element ref={heading} id={id} tabIndex={-1} data-studio-editorial={compact ? "panel" : "display"} data-studio-numbered={Boolean(sequence) || undefined}>{title}
       {lastWord && <> <em className="font-medium text-(--studio-accent) [font-family:var(--luminous-emphasis)]">{lastWord}</em></>}
     </Element>
   </>;

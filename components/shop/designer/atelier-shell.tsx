@@ -1,8 +1,10 @@
 "use client";
 
+import { StudioSoundSwitch } from "@/components/shop/designer/studio/studio-sound";
+
 import Image from "next/image";
-import { useContext, useId, useRef, type ReactNode, type Ref } from "react";
-import { ArrowLeft, CircleAlert, CircleCheck, Ellipsis, FolderOpen, Plus, Save } from "lucide-react";
+import { useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
+import { ArrowLeft, CircleAlert, CircleCheck, Ellipsis, FolderOpen, Plus, RotateCcw, Save } from "lucide-react";
 import { ShoppingBagBadge } from "@/components/ui/shopping-bag-badge";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { Button } from "@/components/ui/button";
@@ -10,13 +12,15 @@ import { StandardConfirmation } from "@/components/ui/folio-dialogs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ModelPreviewSkeleton } from "@/components/shop-3d/model-preview-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
+import { originalStudioSteps } from "@/lib/catalog/original-shape-session";
+import { StudioProgress } from "./editorial/studio-navigation";
 import ivory from "./ivory-atelier.module.css";
 import { cn } from "@/lib/utils";
 import { StudioTheme } from "@/lib/ui/studio-theme";
 import styles from "./atelier-context.module.css";
 import workspace from "./editorial/studio-workspace.module.css";
 import { studioPanelTitle } from "./editorial/studio-controls";
-import { RingStage, RingWorkbenchLayout, StudioPanelHeading, StudioScene, StudioShell, StudioThemeToggle } from "./studio/studio-shell";
+import { RingStage, RingWorkbenchLayout, SettingPanel, StudioPanelHeading, StudioScene, StudioShell, StudioThemeToggle } from "./studio/studio-shell";
 import type { StudioDraftState } from "./editorial/studio-save";
 
 const shell = "min-h-dvh bg-(--luminous-porcelain) text-(--luminous-ocean) [font-family:var(--luminous-sans)] [&_button]:font-inherit [&_:is(h1,h2,h3):not([data-atelier-editorial])]:[font-family:var(--luminous-sans)] [&_[data-atelier-editorial]]:[font-family:var(--luminous-emphasis)]";
@@ -25,19 +29,45 @@ const control = "inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm
 export const previewFrame = `relative isolate min-w-0 overflow-hidden rounded-2xl ${ivory.exhibition}`;
 
 const draftLabels: Partial<Record<StudioDraftState, string>> = {
-  saving: "Saving…", failed: "Draft save failed",
+  saving: "Saving…", failed: "Save failed · Retry", saved: "Saved on device",
 };
 
-export type AtelierHeaderActions = { status?: string; draftState?: StudioDraftState; onSave?: () => void; onNew?: () => void;
-  onNewPreset?: () => void; busy?: boolean; saveDisabled?: boolean };
+function observeNetwork(refresh: () => void) {
+  window.addEventListener("online", refresh);
+  window.addEventListener("offline", refresh);
+  return () => {
+    window.removeEventListener("online", refresh);
+    window.removeEventListener("offline", refresh);
+  };
+}
 
-export function AtelierHeader({ back, cart, cartRef, status, draftState, onSave, onNew, onNewPreset, busy, saveDisabled, designTitle, loading }: {
+export type AtelierHeaderActions = { status?: string; draftState?: StudioDraftState; onSave?: () => void; onNew?: () => void;
+  onNewPreset?: () => void; busy?: boolean; saveDisabled?: boolean; onRestore?: () => boolean | Promise<boolean> };
+
+export function AtelierHeader({ back, cart, cartRef, status, draftState, onSave, onRestore, onNew, onNewPreset, busy, saveDisabled, designTitle, loading }: {
   back: { href: string; label: string }; cart?: string; cartRef?: Ref<HTMLAnchorElement>; designTitle?: ReactNode; loading?: boolean;
 } & AtelierHeaderActions) {
   const statusId = useId();
+  const [restoreOpen, setRestoreOpen] = useState(false);
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const canSave = Boolean(onSave);
+  useEffect(() => {
+    if (!canSave) return;
+    function shortcut(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey ||
+          !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s") return;
+      event.preventDefault();
+      if (event.repeat || document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], dialog[open]')) return;
+      saveButton.current?.click();
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, [canSave]);
   const studio = useContext(StudioTheme);
   const iconBack = Boolean(studio || designTitle);
-  const statusText = status ?? (draftState && draftLabels[draftState]);
+  const offline = useSyncExternalStore(observeNetwork, () => !navigator.onLine, () => false);
+  const message = status ?? (draftState && draftLabels[draftState]);
+  const statusText = offline && canSave && draftState !== "failed" ? ["Offline", message].filter(Boolean).join(" · ") : message;
   const SaveIcon = draftState === "failed" ? CircleAlert : Save;
   const backLink = <Link href={back.href} aria-label={back.label}
     className={cn(control, "shrink-0 justify-self-start", iconBack && "min-w-11 justify-center")}>
@@ -64,8 +94,8 @@ export function AtelierHeader({ back, cart, cartRef, status, draftState, onSave,
         (onSave || statusText) && "xl:not-sr-only xl:grid xl:h-8 xl:w-32 xl:shrink-0 xl:items-center xl:overflow-hidden")}>
         <span className="line-clamp-2 wrap-anywhere">{statusText}</span>
       </span>}
-      {onSave && <Button type="button" variant="sculptural-inverse" size="customer" data-atelier-save-draft disabled={busy || saveDisabled}
-        aria-label="Save draft" aria-describedby={statusText ? statusId : undefined} pending={draftState === "saving"} pendingLabel={<span className="hidden md:inline">Saving…</span>}
+      {onSave && <Button ref={saveButton} aria-keyshortcuts="Control+s Meta+s" type="button" variant="sculptural-inverse" size="customer" data-atelier-save-draft disabled={busy || saveDisabled}
+        aria-label="Save draft" title={saveDisabled ? statusText ?? "Make a change to save a draft" : "Save a draft on this device"} aria-describedby={statusText ? statusId : undefined} pending={draftState === "saving"} pendingLabel={<span className="hidden md:inline">Saving…</span>}
         onClick={onSave} className="min-w-11 border-white/35 px-2.5 disabled:opacity-55">
         <SaveIcon size={15} className="md:hidden" aria-hidden /><span className="hidden whitespace-nowrap md:inline">Save draft</span>
       </Button>}
@@ -80,6 +110,9 @@ export function AtelierHeader({ back, cart, cartRef, status, draftState, onSave,
           <DropdownMenuItem asChild className="min-h-11">
             <Link href="/account/designs"><FolderOpen size={15} aria-hidden /> My Designs</Link>
           </DropdownMenuItem>
+          {onRestore && <DropdownMenuItem className="min-h-11" disabled={busy} onSelect={() => setRestoreOpen(true)}>
+            <RotateCcw size={15} aria-hidden /> Restore last saved draft
+          </DropdownMenuItem>}
           {onNew && <DropdownMenuItem className="min-h-11" disabled={busy} onSelect={onNew}>
             <Plus size={15} aria-hidden /> Start an original design
           </DropdownMenuItem>}
@@ -88,6 +121,11 @@ export function AtelierHeader({ back, cart, cartRef, status, draftState, onSave,
           </DropdownMenuItem>}
         </DropdownMenuContent>
       </DropdownMenu>}
+      <StandardConfirmation atelierMotion destructive open={restoreOpen} onOpenChange={setRestoreOpen}
+        title="Restore the last saved draft?" description="This replaces your changes in this tab with the version saved on this device. Your shopping bag stays unchanged."
+        cancelLabel="Keep editing" confirmLabel="Restore draft" onConfirm={() => onRestore?.() ?? false}
+        failureMessage="Couldn’t restore this version. Your changes are still here. Check My Designs for the latest draft." />
+      {studio && (loading ? <span aria-hidden className="size-11 shrink-0" /> : <StudioSoundSwitch />)}
       <StudioThemeToggle />
       </div>
     </div>
@@ -196,9 +234,32 @@ export function AtelierShell({ back, cart, cartRef, header, context, stage, rule
   </main>;
 }
 
-export function AtelierLoading({ back, message = "Loading Studio…", actions }: {
-  back: { href: string; label: string }; message?: string; actions?: ReactNode;
+export function AtelierLoading({ back, message = "Loading Studio…", actions, editing }: {
+  back: { href: string; label: string }; message?: string; actions?: ReactNode; editing?: boolean;
 }) {
+  if (!editing) return <StudioShell data-luminous-atelier="" data-catalog-loading={actions ? undefined : "studio"}
+    header={<AtelierHeader back={back} cart="/cart" loading designTitle={<Skeleton className="h-5 w-[min(23vw,14rem)]" />} />}
+    progress={<StudioProgress architectural chapters variant="workbench" steps={originalStudioSteps} />}>
+    <StudioScene scene="workbench">
+      <RingWorkbenchLayout>
+        <RingStage aria-hidden>
+          {!actions && <div className="relative min-h-[32svh] flex-1"><ModelPreviewSkeleton /></div>}
+          {!actions && <Skeleton tone="inverse" className="mx-auto h-11 w-52 max-w-full rounded-full" />}
+        </RingStage>
+        <SettingPanel>
+          <div data-atelier-panel-body className="grid gap-5 overflow-auto py-4">
+            <p role={actions ? "alert" : "status"} className="text-sm font-semibold">{message}</p>
+            {actions || <>
+              <Skeleton className="h-12 w-4/5" />
+              <Skeleton className="h-5 w-2/3" />
+              {[1, 2, 3].map((row) => <Skeleton key={row} className="h-12 rounded-lg" />)}
+              <Skeleton className="mt-4 h-12 w-1/2 justify-self-end rounded-full" />
+            </>}
+          </div>
+        </SettingPanel>
+      </RingWorkbenchLayout>
+    </StudioScene>
+  </StudioShell>;
   return <AtelierShell back={back} cart="/cart" loading
     ruler={<div aria-hidden data-studio-ruler-placeholder="" className="grid grid-cols-5 gap-1 min-[1120px]:grid-cols-1 min-[1120px]:gap-3">
       {[1, 2, 3, 4, 5].map((slot) => <Skeleton key={slot} className="h-11 rounded-lg bg-ring-primary/8 min-[1120px]:h-14" />)}

@@ -42,6 +42,10 @@ export const customRequestReceiptSchema = z.strictObject({
   binding: requestBinding, design: customRequestInputSchema, submittedAt: timestamp,
 }).refine(({ binding, design }) => sameCustomHead(binding, design.head));
 export type CustomRequestReceipt = z.infer<typeof customRequestReceiptSchema>;
+export const customRequestSubmissionSchema = z.strictObject({
+  receipt: customRequestReceiptSchema,
+  trackingOrderId: z.uuid().optional(),
+});
 
 const issue = z.strictObject({
   feature: z.enum(["shape", "material", "gemstone", "size", "package"]), message: z.string().trim().min(1).max(500),

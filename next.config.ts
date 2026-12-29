@@ -15,6 +15,12 @@ const nextConfig: NextConfig = {
   logging: { incomingRequests: { ignore: [
     /^\/reset-password\/?\?/, /^\/design\/shared\/?\?/, /^\/memory\/redeem(?:\/|\?|$)/, /^\/api\/account\/google\/callback(?:\/|\?|$)/,
   ] } },
+  async redirects() {
+    return [
+      { source: "/account/jewelry", destination: "/account/rings", permanent: true },
+      { source: "/account/jewelry/:physicalId", destination: "/account/rings/:physicalId", permanent: true },
+    ];
+  },
   async headers() {
     const privateLinks = ["/forgot-password", "/account/reset-password", "/design/shared", "/memory/redeem", "/memory/invitation"].map((source) => ({
       source,

@@ -6,7 +6,9 @@ import { useState, type ReactNode } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AtelierHeader } from "./atelier-shell";
 import { StudioProgress } from "./editorial/studio-navigation";
-import { IdeationLayout, StudioScene, StudioShell } from "./studio/studio-shell";
+import { StudioScene, StudioShell } from "./studio/studio-shell";
+import { Skeleton } from "@/components/ui/skeleton";
+import dialogue from "./studio-shape-dialogue.module.css";
 import { originalStudioSteps } from "@/lib/catalog/original-shape-session";
 import { atelierInspiration, type AtelierInspirationId } from "@/lib/catalog/atelier-creative-state";
 import styles from "./ivory-atelier.module.css";
@@ -45,7 +47,7 @@ export function AtelierDesignBrief({ summary, fields, onEdit, price }: {
 }) {
   return <div className={`mt-3 grid min-w-0 gap-2 ${styles.folio}`}>
     {price}
-    <details id="atelier-design-brief" className="group/brief min-w-0 rounded-xl border border-ring-primary/12 bg-white/64">
+    <details id="atelier-design-brief" className="group/brief min-w-0 rounded-xl border border-ring-primary/12 bg-[var(--studio-field,rgb(255_255_255_/_0.64))]">
     <summary className="flex min-h-13 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2.5 [&::-webkit-details-marker]:hidden">
       <span><span className="block text-sm font-bold">Design Folio</span>{summary && <span className="mt-0.5 block text-xs text-(--luminous-muted)">{summary}</span>}</span>
       <ChevronDown size={17} className="shrink-0 transition-transform group-open/brief:rotate-180 motion-reduce:transition-none" aria-hidden />
@@ -85,12 +87,24 @@ export function AtelierInspiration({ selected, onInspire }: {
   </details>;
 }
 
+export const shapeRulerLabels = { shape: "Shape", material: "Metal", gemstone: "Stones", size: "Size", package: "Engrave", ready: "Review" };
+
 export function OriginalDesignLoading({ message = "Opening your design…", children }: { message?: string; children?: ReactNode }) {
-  return <StudioShell data-luminous-atelier="" data-atelier-scene="creation" className={creation.root}
-    header={<AtelierHeader back={{ href: "/design", label: "Studio entry" }} loading />}
-    progress={<StudioProgress architectural variant="workbench" current="shape" steps={originalStudioSteps} />}>
-    <StudioScene scene="entry">
-      <IdeationLayout><p role={children ? "alert" : "status"} className="text-sm font-semibold">{message}</p>{children}</IdeationLayout>
+  const failed = Boolean(children);
+  return <StudioShell data-luminous-atelier="" data-atelier-scene="creation" data-route-loading={failed ? undefined : "studio-original"} className={creation.root}
+    header={<AtelierHeader back={{ href: "/design", label: "Studio entry" }} designTitle={<Skeleton className="h-5 w-[min(23vw,14rem)]" />} loading />}
+    progress={<StudioProgress architectural variant="workbench" current="shape" steps={originalStudioSteps} mobileLabels={shapeRulerLabels} />}>
+    <StudioScene scene="dialogue">
+      <div className={dialogue.scene}>
+        <div className={dialogue.introduction}>
+          {!failed && <Skeleton className="mb-5 h-14 w-4/5" />}
+          <p role={failed ? "alert" : "status"} className="text-base font-semibold">{message}</p>
+        </div>
+        <div className={dialogue.dock}>{children || <>
+          <Skeleton className="h-44 w-full rounded-xl" />
+          <Skeleton className="mt-4 h-10 w-1/3 rounded-full" />
+        </>}</div>
+      </div>
     </StudioScene>
   </StudioShell>;
 }

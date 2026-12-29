@@ -635,7 +635,7 @@ function OwnedDesignLibrary({ owner }: { owner: StudioOwner }) {
       {orderedUnavailable ? <Info aria-hidden /> : <Folder aria-hidden />}
       <h2>{orderedUnavailable ? "Ordered design links unavailable" : constrained ? "No matching designs"
         : filter === "In progress" ? "No designs in progress" : "Your collection starts here"}</h2>
-      <p role="status">{orderedUnavailable ? "You can still view your confirmed purchases in Orders."
+      <p role="status">{orderedUnavailable ? "You can search by order number or ring name in Orders."
         : constrained ? hasSearch ? "Try another design name or reference." : "Try adjusting the selected filters."
           : filter === "In progress" ? "Browse your other designs in All designs." : "Start a design in Studio. Drafts you save here are kept on this device."}</p>
       {orderedUnavailable ? <>
@@ -839,6 +839,9 @@ function DesignPreview({ draft, frame, heading, remember, leaving = false, theat
   const summary = designConfiguration(draft);
   if (configuration.material && !draft.referencePreview) summary.unshift(configuration.material);
   const orders = draft.source.lifecycle.orders;
+  const bagRings = draft.source.origin === "From preset"
+    ? draft.source.record.record.workspace.rings.flatMap((ring, index) => ring.kind === "cart" ? [{ id: ring.draftId, index }] : [])
+    : [];
   return <div className={leaving ? undefined : styles.previewContent} data-design-preview-content={leaving || theatre ? undefined : ""}>
     <div className={styles.exhibitStage}>
     <figure className={styles.previewPhoto} data-unavailable={missing || undefined}>
@@ -879,6 +882,17 @@ function DesignPreview({ draft, frame, heading, remember, leaving = false, theat
         {draft.references?.map(({ label, design }) => <CatalogReferenceDetails key={label} label={label} design={design} reference={draft.referencePreview} />)}
         {draft.details.map(({ label, value }) => <DesignDetailRow key={label} label={label} value={value} />)}
       </dl>
+    </details>}
+    {!leaving && bagRings.length > 0 && <details className={styles.previewDetails}>
+      <summary className={customerUi.focus}>Shopping bag references <ChevronDown aria-hidden className="size-4" /></summary>
+      <ul className="divide-y divide-customer-border pb-4">
+        {bagRings.map(({ id, index }) => <li key={id}>
+          <StorefrontLink href={`/cart?${new URLSearchParams({ item: id })}`} onNavigate={remember}
+            className="flex min-h-11 items-center justify-between gap-2 wrap-anywhere">
+            {bagRings.length === 1 ? "Check shopping bag" : `Check ring ${index + 1} in shopping bag`} <ArrowUpRight size={16} aria-hidden />
+          </StorefrontLink>
+        </li>)}
+      </ul>
     </details>}
     {!leaving && orders.length > 0 && <details className={styles.previewDetails}>
       <summary className={customerUi.focus}>Related orders <ChevronDown aria-hidden className="size-4" /></summary>

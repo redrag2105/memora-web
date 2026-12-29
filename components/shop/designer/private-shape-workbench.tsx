@@ -2,7 +2,7 @@
 
 import { StudioActionButton, StudioActionRow } from "./editorial/studio-action-row";
 import dynamic from "next/dynamic";
-import { StudioQuoteActions } from "./editorial/studio-review";
+import { StudioQuoteActions, type StudioQuoteRequest } from "./editorial/studio-review";
 import type { ConfigurationCommit, PendingSurfaceEdit } from "./editorial/studio-pending-edit";
 import Image from "next/image";
 import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -27,6 +27,7 @@ import { warmFittingPlate } from "@/components/collection/product/on-hand-skin";
 import type { FittedPhotoMode } from "@/components/collection/product/on-hand-stage";
 import { useStudioPanelScroll } from "./editorial/use-studio-panel-scroll";
 import { useStudioContentReveal } from "./editorial/use-studio-content-reveal";
+import { ModelPreviewSkeleton } from "@/components/shop-3d/model-preview-skeleton";
 import { memoraSizeMeasurements, memoraSizeOptions } from "@/lib/catalog/memora-size-measurements";
 import { untitledOriginalDesign } from "@/lib/catalog/original-design-draft";
 import { activeOriginalEngravingPlacements, chooseOriginalEngravings, originalEngravingText, originalMaterialAppearance, originalMaterialLabel as materialName, originalStudioSteps, selectedOriginalEngravings, shapeGeometry, type OriginalConfigurationStep, type OriginalStudioStep, type ShapeArtifact, type ShapeAttempt, type ShapeConfiguration, type ShapeConfigurationEdit } from "@/lib/catalog/original-shape-session";
@@ -128,7 +129,7 @@ export function originalConfigurationProgress(configuration: ShapeConfiguration,
   const hasGemPreference = Boolean(configuration.gemstonePreference || configuration.settingPreference);
   const values = {
     material: materialName(configuration) ?? "Choose a metal",
-    gemstone: unresolved ? `${unresolved} to review` : placements.length ? `${placements.length} placed` : hasGemPreference ? "Preference saved" : gemstoneChoice === "none" ? "No gemstones" : "Undecided",
+    gemstone: unresolved ? `${unresolved} to review` : placements.length ? `${placements.length} placed` : hasGemPreference ? "Preference saved" : gemstoneChoice === "none" ? "No gemstones" : "Optional",
     size: size ? `Size ${size}` : "Choose a size",
     package: services?.length ? chosen.map(({ name }) => name === "Text engraving" ? "Text" : name).join(", ") : services ? "No engraving" : "Optional",
     ready: reviewed ? readyForReview ? "Concept reviewed" : "Needs attention" : "Review concept",
@@ -183,8 +184,9 @@ export function AtelierArtifactImage({ artifact, label }: { artifact: ShapeArtif
 }
 
 export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, update, title, revisions, shapePanel, generationsLeft, footer, stageActions, workspaceError, onPendingEdit, guardSurfaceChange, keepsake,
-  intentions, step, onStep, onPlacementProgress, onSaveReview, onPreviewState, preparing, reveal }: {
+  intentions, step, onStep, onPlacementProgress, onSaveReview, quoteRequest, onPreviewState, preparing, reveal }: {
   entry: ShapeAttempt; ownerScope: string; mode: "choose" | "configure" | "review" | "compare";
+  quoteRequest?: StudioQuoteRequest;
   configuration: ShapeConfiguration; update: (edit: ShapeConfigurationEdit, expected?: ShapeConfiguration) => ConfigurationCommit;
   title: string; revisions?: React.ReactNode; footer?: (previewReady: boolean) => React.ReactNode;
   shapePanel?: { view: string; title: string; content: React.ReactNode };
@@ -194,7 +196,7 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
   keepsake?: StudioKeepsakeContext;
   onPendingEdit: (edit: PendingSurfaceEdit | undefined, scope: string) => void;
   guardSurfaceChange: (change: () => void) => void;
-  intentions?: Record<string, string>; step: Step; onStep: (step: OriginalStudioStep) => void; onSaveReview: () => void;
+  intentions?: Record<string, string>; step: Step; onStep: (step: OriginalStudioStep) => void; onSaveReview?: () => void;
   onPlacementProgress: (progress: OriginalPlacementProgress) => void;
   onPreviewState: (preview: { id: string; assetId: string; state: "ready" | "failed" }) => void;
   preparing: boolean;
@@ -950,6 +952,14 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
   const configuring = mode === "configure" || mode === "review";
   const sizing = mode === "configure" && step === "size";
   const dossier = mode === "review" ? customDossierReadiness(configuration, previewReady) : undefined;
+  const quoteIssue = !dossier?.locallyComplete ? undefined
+    : unresolved ? "Review the gemstone positions on this shape before requesting a quote."
+    : unresolvedMarks ? "Review the engraving positions on this shape before requesting a quote."
+    : services?.includes("TEXT") && !activeEngravings.some(mark => mark.service === "TEXT" && originalEngravingText(configuration, mark.layoutRevision)?.trim())
+      ? "Complete your text and placement in Personalization before requesting a quote."
+    : services?.includes("SOUNDWAVE")
+      ? "SoundWave requires an authorized recording and consent. Save your layout as a draft until uploads are available."
+    : undefined;
   const panelTitle = shapePanel?.title ?? (mode === "review" ? "Your Design Dossier." : configuring ? stepTitles[currentStep]
     : mode === "compare" ? "Compare shapes." : "Choose your shape.");
   const panelEyebrow = configuring ? originalStudioSteps.find(({ id }) => id === currentStep)?.label : "Shape design";
@@ -959,7 +969,7 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
   const signatureIssue = signaturePlacementError && signatureFeedback ? signatureFeedback
     : candidatePlan?.status === "blocked" ? signatureMessages[candidatePlan.reason]
       : activeSignature && signatureHover?.invalid ? signatureHover.message : undefined;
-  const stoneGuidance = repositioningCamera ? "Drag to rotate the ring."
+  const stoneGuidance = repositioningCamera ? "Rotate to inspect the setting."
     : stoneIssue ? placementMessages[stoneIssue]
       : stonePlan?.status === "preview" ? moving ? "Confirm this new position."
         : stonePlan.additions.length > 1 ? "Confirm to add this pair." : "Confirm to add this stone."
@@ -1011,7 +1021,7 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
         data-fitting={visiblePhoto || undefined}>
         <div className={cn("absolute inset-0 focus-visible:outline-offset-[-4px]",
           visiblePhoto && "invisible",
-          previewReady && (surfaceEditing && !repositioningCamera ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing"))} inert={Boolean(visiblePhoto)}
+          previewReady && (surfaceEditing && !repositioningCamera ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing"))} data-live-ring="" data-active={!visiblePhoto} inert={Boolean(visiblePhoto)}
           role="group" aria-label={surfaceEditing && !repositioningCamera ? "Choose a position on the ring" : "Ring preview. Use arrow keys to rotate."}
           aria-describedby={activePlacement ? placementInstructionId : undefined}
           tabIndex={previewReady && !visiblePhoto && (!surfaceEditing || repositioningCamera) ? 0 : undefined}
@@ -1061,6 +1071,7 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
                 }}
                 onSurface={publishSurface} onCommit={selectStonePosition} />} />
           </RingCanvasErrorBoundary>
+          {!previewReady && !previewFailed && !preparing && <ModelPreviewSkeleton />}
         </div>
         {calibration && <div className={styles.fittingLayer}>
           <OnHandStage key={entry.id} name={name} calibration={calibration} mode={photoMode} source={fittingSource} fullscreen={false}
@@ -1086,7 +1097,6 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
       <StudioPreviewToolbar photo={Boolean(visiblePhoto)} photoToolbar={setPhotoToolbar} photoStatus={setPhotoStatus} ready={previewReady && (!surfaceEditing || repositioningCamera)}
         orbiting={orbit && canOrbit} orbitDisabled={mode === "compare" || !canOrbit}
         modeControl={activePlacement && <PlacementModeSwitcher rotating={repositioningCamera} moving={Boolean(moving)} onChange={toggleStoneCamera} />}
-        hint={previewReady && !surfaceEditing && !freeCamera && !orbit ? "Drag to rotate" : undefined}
         onZoom={(action) => {
           if (action === "reset") { setLensCamera("perspective"); setFreeCamera(false); setOrbit(false); }
           setCommand({ action });
@@ -1341,7 +1351,7 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
           <SummaryChoice label="Gemstones" onEdit={() => chooseStep("gemstone")}>
             {configuration.placements.length ? <ul className="grid gap-1">{summarizeStones(configuration.placements, validated).map(({ label, quantity, needsReview }) =>
               <li key={label}>{quantity} × {label}{needsReview > 0 && ` · ${needsReview} need placement review`}</li>)}</ul>
-              : configuration.gemstoneChoice === "none" ? "No gemstones" : intentions?.Gemstones ? `${intentions.Gemstones} · Preference` : "Undecided"}
+              : configuration.gemstoneChoice === "none" ? "No gemstones" : intentions?.Gemstones ? `${intentions.Gemstones} · Preference` : "No gemstones added"}
             {configuration.gemstonePreference ? <small className="block">
               Preference for review · {configuration.gemstonePreference.stone.label} · {configuration.gemstonePreference.stone.cut}
               {" · "}{stoneSizeLabel(configuration.gemstonePreference.stone)} · {artisanSettingLabels[configuration.gemstonePreference.setting]}
@@ -1437,9 +1447,11 @@ export function SculpturalWorkbench({ entry, ownerScope, mode, configuration, up
               else enterPlacement(stoneEditor, parkedStone);
             }}>{stoneActionLabel}</StudioActionButton>
         </StudioActionRow> : configuring && <StudioActionRow>
-        {mode === "review" ? dossier?.locallyComplete ? <StudioQuoteActions onSave={onSaveReview} onEdit={() => chooseStep("material")} />
+        {mode === "review" ? dossier?.locallyComplete ? <StudioQuoteActions
+            request={quoteIssue ? { available: false, reason: quoteIssue } : quoteRequest}
+            onSave={onSaveReview} onEdit={() => chooseStep(unresolved ? "gemstone" : quoteIssue ? "package" : "material")} />
           : <>
-            <StudioActionButton intent="secondary" onClick={onSaveReview}>Save draft</StudioActionButton>
+            <StudioActionButton intent="secondary" disabled={!onSaveReview} onClick={onSaveReview}>Save draft</StudioActionButton>
             <StudioActionButton onClick={() =>
               chooseStep(dossier?.missing[0] ?? previousStep.id)}>Continue editing</StudioActionButton>
           </> : <>

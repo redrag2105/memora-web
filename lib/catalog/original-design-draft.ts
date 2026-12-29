@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { designFingerprint } from "./studio-checkpoint.ts";
 import { atelierBriefSchema } from "./atelier-brief.ts";
 import { atelierCreativeSchema, atelierMessageLimit, atelierPreferencesSchema, hasCreativeWork, recoverLegacyCreative } from "./atelier-creative-state.ts";
 import { studioDraftLifetime } from "./studio-draft.ts";
@@ -60,10 +61,12 @@ export function originalDesignWorkKey(draft: OriginalDesignDraft) {
   const fields = Object.entries(preferences).filter(([, value]) => value?.trim()).sort(([a], [b]) => a.localeCompare(b));
   const { topic, ...work } = state;
   void topic;
-  return JSON.stringify([fields, hasCreativeWork(state) ? work : null, exploratory || null, previews ?? null, refinement ?? null, shapeSession ?? null]);
+  return designFingerprint([fields, hasCreativeWork(state) ? work : null, exploratory || null, previews ?? null, refinement ?? null,
+    shapeSession && { ...shapeSession, review: shapeSession.review && { ...shapeSession.review, open: undefined } }]);
 }
 
-export function readOriginalDesign(storage: Storage, owner: string, id: string, now = Date.now()) {
+type DraftStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+export function readOriginalDesign(storage: DraftStorage, owner: string, id: string, now = Date.now()) {
   const key = originalDesignStorageKey(owner, id);
   const raw = storage.getItem(key);
   if (!raw) return;
@@ -77,7 +80,7 @@ export function readOriginalDesign(storage: Storage, owner: string, id: string, 
   return { ...result, savedAt, draft: recoverPrivateContent(result.draft) };
 }
 
-export function saveOriginalDesign(storage: Storage, owner: string, id: string, draft: OriginalDesignDraft, now = Date.now(), explicitlySaved = false) {
+export function saveOriginalDesign(storage: DraftStorage, owner: string, id: string, draft: OriginalDesignDraft, now = Date.now(), explicitlySaved = false) {
   const previous = readOriginalDesign(storage, owner, id, now);
   const record = originalRecord.parse({ version: 1, origin: "CREATE_FROM_SCRATCH", id, owner, updatedAt: now,
     createdAt: previous?.createdAt ?? previous?.updatedAt ?? now, savedAt: explicitlySaved ? now : previous?.savedAt,

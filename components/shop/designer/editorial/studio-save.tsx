@@ -97,7 +97,7 @@ export function StudioResumeNotice({ busy, error, changedRevision, onResume, onF
     <p className="text-sm leading-snug text-shop-muted">{changedRevision
       ? "Your cart design has changed. Review the current version before resuming the draft on this device."
       : "You have an unfinished draft on this device."}</p>
-    {error && <p role="alert" className="text-sm text-customer-error">{error}</p>}
+    {error && <p role="alert" data-studio-danger="" className="text-sm text-customer-error">{error}</p>}
     <div className="flex flex-wrap items-center gap-2">
       <Button type="button" variant="sculptural-studio" size="customer" pending={busy}
         pendingLabel="Checking…" onClick={onResume}>Resume</Button>
@@ -106,20 +106,18 @@ export function StudioResumeNotice({ busy, error, changedRevision, onResume, onF
   </div>;
 }
 
-export function StudioLeaveDialog({ open, mode, busy, error, canSave, canKeepDraft, onClose, onCart, onDraft, onDiscard, onCheckCart, restoreFocus, cartHref = "/cart" }: {
-  open: boolean; mode: "complete" | "unfinished" | "edit" | "unknown"; busy: boolean; error?: string; canSave: boolean;
+export function StudioLeaveDialog({ open, mode, busy, error, canKeepDraft, onClose, onDraft, onDiscard, onCheckCart, restoreFocus, cartHref = "/cart" }: {
+  open: boolean; mode: "saved" | "unfinished" | "edit" | "unknown"; busy: boolean; error?: string;
   canKeepDraft: boolean;
-  onClose: () => void; onCart: () => void; onDraft: () => void; onDiscard: () => void; onCheckCart: () => void; restoreFocus: () => void;
+  onClose: () => void; onDraft: () => void; onDiscard: () => void; onCheckCart: () => void; restoreFocus: () => void;
   cartHref?: string;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
-  const edit = mode === "edit";
-  const heading = edit ? (canSave ? "Save your changes?" : "Keep your unfinished changes?") : mode === "unknown" ? "Check your cart" :
-    mode === "complete" ? "Keep your design?" : "Keep your unfinished design?";
-  const description = edit ? (canSave ? "Save this design before leaving Studio." : "Review your selections before updating this ring in your cart.")
-    : mode === "unknown" ? "A save needs to be checked in your cart. Your work can stay on this device while you check."
-      : mode === "complete" ? "You've made changes to your ring. Save your design before leaving so you can return to it later."
-        : "Your design isn't ready for the cart yet. Keep a draft on this device and finish it later.";
+  const heading = mode === "unknown" ? "Check your cart" : mode === "unfinished" ? "Save your design?" : "Save your latest changes?";
+  const description = mode === "edit" ? "Keep these edits on this device or discard them. Your cart item stays unchanged."
+    : mode === "saved" ? "Discarding these changes keeps the last draft you saved on this device."
+      : mode === "unknown" ? "Check your cart before trying again. You can keep a device draft while you check."
+        : "Save a draft on this device to keep your work. Discarding removes this tab’s backup.";
   return <OperationalDialog atelierMotion open={open} onOpenChange={(next) => { if (!next) onClose(); }}
     pending={busy} title={heading} description={description} titleRef={title}
     onOpenAutoFocus={(event) => { event.preventDefault(); title.current?.focus({ preventScroll: true }); }}
@@ -133,19 +131,16 @@ export function StudioLeaveDialog({ open, mode, busy, error, canSave, canKeepDra
           <Link href={cartHref} target="_blank" rel="noopener">Check cart in a new tab</Link>
         </Button>}
       </> : <>
-        {edit && canSave && <Button type="button" variant="customer-primary" size="customer" pending={busy} pendingLabel="Saving…" onClick={onCart}>Save changes & leave</Button>}
-        {canKeepDraft && <Button type="button" variant={edit && canSave ? "customer-secondary" : "customer-primary"} size="customer" disabled={busy}
-          onClick={onDraft}>Save draft & leave</Button>}
-        {!edit && canSave && <Button type="button" variant={canKeepDraft ? "customer-secondary" : "customer-primary"} size="customer"
-          pending={busy} pendingLabel="Adding to bag…" onClick={onCart}>Add to bag & leave</Button>}
+        {canKeepDraft && <Button type="button" variant="customer-primary" size="customer" disabled={busy}
+          onClick={onDraft}>Save and leave</Button>}
       </>}
       <div className="flex flex-wrap justify-center gap-x-2">
-        <Button type="button" variant="customer-tertiary" size="customer" disabled={busy} onClick={onClose}>Keep designing</Button>
+        <Button type="button" variant="customer-tertiary" size="customer" disabled={busy} onClick={onClose}>Keep editing</Button>
         {mode !== "unknown" && <Button type="button" variant="customer-danger-link" size="customer" disabled={busy}
-          onClick={onDiscard}>{edit ? "Keep cart item unchanged" : mode === "complete" ? "Leave without saving" : "Discard unsaved changes"}</Button>}
+          onClick={onDiscard}>{mode === "unfinished" ? "Discard design" : "Discard new changes"}</Button>}
       </div>
     </>}>
-    {error && <p role="alert" className="text-sm leading-relaxed text-customer-error">{error}</p>}
+    {error && <p role="alert" data-studio-danger="" className="text-sm leading-relaxed text-customer-error">{error}</p>}
   </OperationalDialog>;
 }
 
@@ -162,7 +157,7 @@ export function StudioFreshDialog({ open, uncertain, onClose, onConfirm, restore
       <Button type="button" variant="customer-tertiary" size="customer" onClick={onClose}>Keep draft</Button>
     </>} />;
   return <StandardConfirmation atelierMotion {...{ open, onOpenChange, onCloseAutoFocus }} destructive
-    title="Start a fresh design?" description="This removes the unfinished draft on this device. Rings already saved in your cart stay there."
+    title="Start a fresh design?" description="This clears unfinished changes in this tab. Your saved draft and shopping bag stay unchanged."
     cancelLabel="Keep draft" confirmLabel="Start fresh" onConfirm={onConfirm}
-    failureMessage="This device could not remove the draft. You can keep working with the saved draft." />;
+    failureMessage="Couldn’t clear this tab’s backup. Check device storage and try again." />;
 }

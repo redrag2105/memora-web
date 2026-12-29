@@ -27,7 +27,7 @@ export function CatalogRouteLoading({ page, path, studioCollection, studioFrom }
   const action = buttonVariants({ variant: "customer-tertiary", size: "customer" });
   if (page === "studio") {
     const studioChapter = studioCollection ? getCollectionChapterById(studioCollection) : undefined;
-    return <AtelierLoading back={editing ? studioCartEditBack(studioFrom) : {
+    return <AtelierLoading editing={editing} back={editing ? studioCartEditBack(studioFrom) : {
       href: studioChapter ? `/collection/${studioChapter.id}#pieces` : "/collection", label: "Collection",
     }} />;
   }

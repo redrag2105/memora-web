@@ -4,13 +4,14 @@ import type { MouseEvent, ReactNode } from "react";
 import { StudioKeepsakeReviewState, type StudioKeepsakeContext } from "@/components/account/studio-keepsake";
 import { PriceAmount } from "@/components/ui/price-amount";
 import { FolioPaper } from "@/components/ui/folio";
+import { StandardConfirmation } from "@/components/ui/folio-dialogs";
 import { useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import { StudioTheme } from "@/lib/ui/studio-theme";
 import type { PublicRingStudioStep, StudioRingProgress } from "@/components/collection/public-ring-estimate";
 import { cn } from "@/lib/utils";
 import type { PriceLine } from "@/lib/catalog/studio-pricing";
 import { creativeTopics, type AtelierMessage } from "@/lib/catalog/atelier-creative-state";
-import { customRequestReceiptSchema, sameCustomHead, type CustomRequestInput, type CustomRequestReceipt } from "@/lib/catalog/custom-dossier";
+import { customRequestInputSchema, customRequestReceiptSchema, customRequestSubmissionSchema, sameCustomHead, type CustomRequestInput, type CustomRequestReceipt } from "@/lib/catalog/custom-dossier";
 import { StudioSummaryChoice } from "./studio-controls";
 import { SpecLedger } from "../studio/studio-shell";
 
@@ -136,7 +137,7 @@ export function StudioReview({ rings, busy, onEdit, onShape, changes }: {
           ? <>Catalog options changed <span className="font-semibold text-ring-primary">{changes.get(ring.id)?.join(" · ")}</span></>
           : "Catalog options match the preset."}</p>}
         {ring.breakdown && <StudioPriceBreakdown lines={ring.breakdown} initiallyOpen={false} />}
-        {ring.issue && <p className="mt-2 text-sm text-customer-error">{ring.issue}</p>}
+        {ring.issue && <p data-studio-danger="" className="mt-2 text-sm text-customer-error">{ring.issue}</p>}
       </>;
       return <article key={ring.id} aria-label={`${number}, ${ring.name}`} className="py-4 first:pt-0 last:pb-0">
         {studio ? <FolioPaper compact studioReview>{summary}</FolioPaper> : summary}
@@ -146,10 +147,11 @@ export function StudioReview({ rings, busy, onEdit, onShape, changes }: {
 }
 
 export function StudioActions({ step, price, total, showTotal, updatingTotal, progress, busy, blocker, checkCart, actionLabel, edit, quietBlocker, customQuote,
-  pendingNotes, incompleteQuote, onContinue, onBack, continueLabel, navigationDisabled, onRepair, repairLabel, onPrimary, onAdd, onSaveBrief, saveBriefDisabled, addingToBag, showEstimate = true, secondaryReview = false }: {
+  pendingNotes, incompleteQuote, quoteRequest, onContinue, onBack, continueLabel, navigationDisabled, onRepair, repairLabel, onPrimary, onAdd, onSaveBrief, saveBriefDisabled, addingToBag, showEstimate = true, secondaryReview = false }: {
   step: PublicRingStudioStep; price?: number; total?: number; showTotal: boolean; updatingTotal?: boolean;
   progress?: StudioRingProgress; busy: boolean; blocker?: string; checkCart: boolean; actionLabel: string;
-  edit: boolean; quietBlocker?: boolean; customQuote?: string; incompleteQuote?: boolean; pendingNotes?: boolean; onContinue: () => void; onBack?: () => void;
+  edit: boolean; quietBlocker?: boolean; customQuote?: string; incompleteQuote?: boolean; quoteRequest?: StudioQuoteRequest;
+  pendingNotes?: boolean; onContinue: () => void; onBack?: () => void;
   continueLabel?: string; navigationDisabled?: boolean; onRepair?: () => void; onSaveBrief?: () => void;
   saveBriefDisabled?: boolean; repairLabel?: string; addingToBag?: boolean;
   onPrimary: () => void; onAdd?: (event: MouseEvent<HTMLButtonElement>) => void;
@@ -168,35 +170,65 @@ export function StudioActions({ step, price, total, showTotal, updatingTotal, pr
       <button type="button" className="min-h-11 text-sm font-semibold underline underline-offset-4" onClick={progress.retryEstimate}>Retry estimate</button>}
     <StudioActionRow className="mt-2.5">
       {!review && onBack && <StudioActionButton intent="secondary" back disabled={busy || navigationDisabled} onClick={onBack}>Back</StudioActionButton>}
-      {review && customQuote && !incompleteQuote ? <StudioQuoteActions disabled={busy || saveBriefDisabled}
-        onSave={onSaveBrief} onEdit={onRepair} />
+      {review && customQuote && !incompleteQuote ? <StudioQuoteActions disabled={busy || navigationDisabled} request={quoteRequest}
+        onSave={saveBriefDisabled ? undefined : onSaveBrief} onEdit={onRepair} />
         : review && !canPurchase && !checkCart && !quietBlocker ? <>
           {onRepair && <StudioActionButton
             disabled={busy || navigationDisabled} onClick={onRepair}>{repairLabel ?? "Continue editing"}</StudioActionButton>}
           {onSaveBrief && <StudioActionButton intent={onRepair ? "secondary" : "primary"} disabled={busy || saveBriefDisabled || navigationDisabled} onClick={onSaveBrief}>Save draft</StudioActionButton>}
         </> : <>
-          <StudioActionButton intent={review && onAdd || secondaryReview && !review ? "secondary" : "primary"}
+          {review && onAdd ? <StudioActionButton intent="secondary" disabled={busy || saveBriefDisabled} onClick={onSaveBrief}>Save draft</StudioActionButton> :
+          <StudioActionButton intent={secondaryReview && !review ? "secondary" : "primary"}
             disabled={busy || (review ? !canPurchase : navigationDisabled)} pending={busy && review && !addingToBag}
             pendingLabel={edit ? "Saving changes…" : "Checking availability…"}
             aria-describedby={error && error !== customQuote && !checkCart ? "studio-action-reason" : undefined}
             onClick={review ? onPrimary : onContinue}>
             {review ? actionLabel : continueLabel ?? (customQuote ? "Review custom brief" : pendingNotes ? "Review catalog configuration" : "Review design")}
-          </StudioActionButton>
-          {review && onAdd && (canPurchase || addingToBag) && <StudioActionButton disabled={busy} pending={addingToBag} pendingLabel="Adding to bag…" onClick={onAdd}>Add to bag</StudioActionButton>}
+          </StudioActionButton>}
+          {review && onAdd && (canPurchase || addingToBag) && <StudioActionButton disabled={busy} pending={addingToBag} pendingLabel="Adding to bag…" onClick={onAdd}>Add to cart</StudioActionButton>}
         </>}
     </StudioActionRow>
   </section>;
 }
 
 type QuoteOutcome =
-  | { status: "submitted"; receipt: CustomRequestReceipt; message: string }
+  | { status: "submitted"; receipt: CustomRequestReceipt; message: string; trackingOrderId?: string }
   | { status: "validation" | "recoverable" | "unknown"; message: string };
-type StudioQuoteRequest =
+export type StudioQuoteRequest =
   | { available: false; reason: string }
   | { available: true; ready: false; reason: string }
   | { available: true; ready: true; head: CustomRequestInput["head"];
       resolveEdits: (continueRequest: () => void) => void; submit: () => Promise<QuoteOutcome>;
-      onSubmitted: (receipt: CustomRequestReceipt) => void };
+      onSubmitted: (receipt: CustomRequestReceipt, trackingOrderId?: string) => void };
+
+export function prepareStudioQuote(input: CustomRequestInput, resolveEdits: (proceed: () => void) => void,
+  onConfirmed: (href: string, receipt: CustomRequestReceipt) => void): StudioQuoteRequest {
+  const command = customRequestInputSchema.safeParse(input).data;
+  if (!command || command.configuration.unresolved.length) {
+    return { available: true, ready: false, reason: "Review the design details before requesting a quote." };
+  }
+  return {
+    available: true, ready: true, head: command.head, resolveEdits,
+    async submit() {
+      const response = await fetch("/api/account/custom-requests", {
+        method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(command),
+      });
+      if (response.status === 503) return { status: "recoverable", message: "Online requests are temporarily unavailable. Your design is still here." };
+      if (response.status === 401 || response.status === 403) return { status: "validation", message: "Confirm your account before requesting a quote." };
+      if (response.status === 422) return { status: "validation", message: "Review this design version before trying again." };
+      const result = response.ok ? customRequestSubmissionSchema.safeParse(await response.json()).data : undefined;
+      if (!result || JSON.stringify(result.receipt.design) !== JSON.stringify(command)) {
+        return { status: "unknown", message: "We couldn’t confirm your request. Check your orders before submitting again." };
+      }
+      return { status: "submitted", ...result, message: result.trackingOrderId
+        ? "Request received. Opening order details…" : "Request received. Your order details are not available yet." };
+    },
+    onSubmitted(receipt, trackingOrderId) {
+      if (trackingOrderId) onConfirmed(`/orders/${trackingOrderId}`, receipt);
+    },
+  };
+}
 
 const unavailableQuote = { available: false, reason: "Online quotations are temporarily unavailable. Save your design to continue later." } as const;
 
@@ -206,6 +238,7 @@ export function StudioQuoteActions({ onSave, onEdit, disabled, request = unavail
   const reasonId = useId();
   const [pending, setPending] = useState(false);
   const [outcome, setOutcome] = useState<QuoteOutcome>();
+  const [confirmation, setConfirmation] = useState<CustomRequestInput["head"]>();
   const state = useRef({ request, disabled });
   const submitting = useRef(false);
   useLayoutEffect(() => { state.current = { request, disabled }; }, [request, disabled]);
@@ -228,7 +261,7 @@ export function StudioQuoteActions({ onSave, onEdit, disabled, request = unavail
         return;
       }
       setOutcome({ ...result, receipt });
-      latest.onSubmitted(receipt);
+      latest.onSubmitted(receipt, result.trackingOrderId);
     } catch {
       setOutcome({ status: "unknown", message: "We couldn’t confirm whether your request was received. Check its status before submitting again." });
     } finally {
@@ -239,18 +272,30 @@ export function StudioQuoteActions({ onSave, onEdit, disabled, request = unavail
   if (!request.available) return <>
     <p id={reasonId} data-studio-feedback="info" className="basis-full text-sm text-customer-muted">{request.reason}</p>
     {onEdit && <StudioActionButton intent="secondary" disabled={disabled} onClick={onEdit}>Edit design</StudioActionButton>}
-    <StudioActionButton disabled={disabled || !onSave} aria-describedby={reasonId} onClick={onSave}>Save design</StudioActionButton>
+    <StudioActionButton intent="secondary" disabled={disabled || !onSave} onClick={onSave}>Save draft</StudioActionButton>
+    <StudioActionButton disabled aria-describedby={reasonId} title={request.reason}>Request a quote</StudioActionButton>
   </>;
   return <>
     {!request.ready && <p id={reasonId} data-studio-feedback="info" className="basis-full text-sm text-customer-muted">{request.reason}</p>}
     {outcome && <p className="basis-full text-sm" data-studio-feedback={outcome.status === "submitted" ? "success" : "error"}
       role={outcome.status === "submitted" ? "status" : "alert"}>{outcome.message}</p>}
-    {onSave && <StudioActionButton intent="secondary" disabled={disabled || pending} onClick={onSave}>Save design</StudioActionButton>}
+    {onSave && <StudioActionButton intent="secondary" disabled={disabled || pending} onClick={onSave}>Save draft</StudioActionButton>}
     <StudioActionButton disabled={disabled || pending || locked || !request.available || !request.ready}
       aria-describedby={!request.available || !request.ready ? reasonId : undefined}
       pending={pending} pendingLabel="Sending request…" onClick={() => {
-        if (request.available && request.ready) request.resolveEdits(() => void submit());
+        if (request.available && request.ready) request.resolveEdits(() => {
+          const latest = state.current.request;
+          if (latest.available && latest.ready) setConfirmation(latest.head);
+        });
       }}>Request a quote</StudioActionButton>
+    <StandardConfirmation atelierMotion open={Boolean(confirmation && request.ready && sameCustomHead(request.head, confirmation))}
+      onOpenChange={open => { if (!open) setConfirmation(undefined); }}
+      title="Send this design for a quote?" description="Your jeweler will review this version. Later changes require a new request."
+      cancelLabel="Keep reviewing" confirmLabel="Request a quote" onConfirm={() => {
+        const latest = state.current.request;
+        setConfirmation(undefined);
+        if (confirmation && latest.available && latest.ready && sameCustomHead(latest.head, confirmation)) void submit();
+      }} />
   </>;
 }
 
@@ -269,7 +314,7 @@ export function StudioEstimate({ price, total, showTotal, updatingTotal, progres
   const label = previous ? previous.sameSelection ? "Previous estimate" : "Previous selection estimate"
     : showTotal ? "Estimated total · all rings" : exhibition ? "Catalog estimated price"
       : progress || value === undefined ? "Estimated price" : "Saved ring estimate";
-  return <div className={exhibition ? "rounded-xl border border-ring-primary/12 bg-white/64 px-4 py-2.5" : undefined}>
+  return <div className={exhibition ? "rounded-xl border border-ring-primary/12 bg-[var(--studio-field,#fffa)] px-4 py-2.5" : undefined}>
     <div className="flex min-h-8 flex-wrap items-baseline justify-between gap-2">
       <span className="text-xs font-semibold text-(--luminous-muted)">{label}</span>
       <strong aria-live="polite" className={cn("text-right tabular-nums", value === undefined ? "text-sm font-semibold"

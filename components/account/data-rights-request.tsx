@@ -28,7 +28,7 @@ export function DataRightsWorkspace({ accountEnabled, guestEnabled }: { accountE
     );
     return () => { current = false; };
   }, [accountEnabled]);
-  if (access === "checking") return <CustomerLoading>Checking your account…</CustomerLoading>;
+  if (access === "checking") return <CustomerLoading>Loading privacy options…</CustomerLoading>;
   if (access === "account") return <DataRightsRequest audience="account" />;
   if (guestEnabled) return <>
     <div className="flex flex-wrap items-center gap-3">

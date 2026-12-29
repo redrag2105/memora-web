@@ -1,9 +1,9 @@
-import { myJewelryPath } from "../my-jewelry-location.ts";
+import { myRingsPath, myRingsTitle } from "../my-rings-location.ts";
 
 const destinations = [
   { title: "Orders", href: "/orders" },
   { title: "My Designs", href: "/account/designs" },
-  { title: "My Jewelry", href: myJewelryPath },
+  { title: myRingsTitle, href: myRingsPath },
   { title: "My Memories", href: "/account/memory" },
   { title: "Claims", href: "/account/claims" },
   { title: "Consultation", href: "/consultation?view=account" },

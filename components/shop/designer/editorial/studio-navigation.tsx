@@ -1,16 +1,13 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
-import { useGSAP } from "@gsap/react";
-import gsap from "gsap";
+import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { Check, CircleAlert, Minus } from "lucide-react";
 import type { PublicRingStudioStep } from "@/components/collection/public-ring-estimate";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import { studioSteps } from "./studio-layout";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motionEasing, reducedMotionQuery } from "@/lib/motion";
-
-gsap.registerPlugin(useGSAP);
 
 export function StudioNavigation({ current, values, statuses, locked, busy, onSelect }: {
   current?: PublicRingStudioStep;
@@ -111,7 +108,16 @@ export function StudioProgress<Step extends string>({ current, steps, values, st
       destination = next;
       Object.assign(indicator.style, next);
       if (animate && start.transform !== "none" && !reduced.matches) {
-        movement = indicator.animate([start, next], { duration: architectural ? 220 : 320, easing: motionEasing.enter });
+        // Let the leading edge travel a little faster, preserving the width at both stops.
+        const frames: Keyframe[] = [start, next];
+        if (architectural) {
+          const x = new DOMMatrixReadOnly(start.transform).m41;
+          const width = parseFloat(start.width);
+          const stretch = Math.min(9, Math.abs(offset - x) * .04);
+          frames.splice(1, 0, { offset: .5, width: `${(width + target.offsetWidth) / 2 + stretch}px`,
+            transform: `translateX(${(x + offset - stretch) / 2}px)` });
+        }
+        movement = indicator.animate(frames, { duration: architectural ? 440 : 320, easing: motionEasing.standard });
       }
     }
 

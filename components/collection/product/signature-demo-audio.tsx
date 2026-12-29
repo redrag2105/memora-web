@@ -1,5 +1,7 @@
 "use client";
 
+import { useQuietStudio } from "@/components/shop/designer/studio/studio-sound";
+
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -21,6 +23,7 @@ export function SignatureDemoAudio({ recording, onRecording, onBusy, studio = fa
   recording?: PreviewRecording; onRecording: (value: PreviewRecording | undefined) => void; onBusy: (busy: boolean) => void;
   studio?: boolean;
 }) {
+  useQuietStudio(studio);
   const consentId = useId();
   const [consented, setConsented] = useState(Boolean(recording));
   const canUseAudio = consented;

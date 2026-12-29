@@ -103,6 +103,7 @@ export function useStudioPendingEdit() {
 
   const view = destination ? { status, destination, rejected } : exitView;
   const edit = view?.status;
+  const saving = view?.destination === "saving your draft";
   const name = edit ? editNames[edit.kind] : "edit";
   const dialog = <OperationalDialog atelierMotion open={Boolean(destination)}
     title={edit?.canApply ? edit.applyLabel ? `${edit.applyLabel}?` : "Keep your changes?" : `Finish your ${name}?`}
@@ -125,17 +126,17 @@ export function useStudioPendingEdit() {
     }}
     actions={<>
       {edit?.canApply && <Button type="button" variant="customer-primary" size="customer" onClick={() => resolve(true)}>
-        {edit.applyLabel ?? "Apply changes"}
+        {saving ? "Apply and save" : edit.applyLabel ?? "Apply changes"}
       </Button>}
       <div className="flex flex-wrap justify-center gap-x-2">
         <Button ref={keepEditing} type="button" variant={edit?.canApply ? "customer-secondary" : "customer-primary"}
           size="customer" onClick={close}>Keep editing</Button>
         <Button type="button" variant="customer-danger-link" size="customer" onClick={() => resolve(false)}>
-          {edit?.canApply ? "Discard changes" : "Discard changes and continue"}
+          {saving ? "Save without these changes" : edit?.canApply ? "Discard changes" : "Discard changes and continue"}
         </Button>
       </div>
     </>}>
-    {view?.rejected && <p role="alert" className="text-customer-error">
+    {view?.rejected && <p role="alert" data-studio-danger="" className="text-customer-error">
       {edit?.reason ?? "This change couldn’t be applied. Your edit is still open."}
     </p>}
   </OperationalDialog>;

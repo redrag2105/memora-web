@@ -2,7 +2,7 @@ import { z } from "zod";
 import { claimPageHref, claimPageNumber, claimStatus } from "./account-claims.ts";
 import { accountOrderStatusHref } from "./account-orders.ts";
 import { designPreviewSchema } from "./catalog/design-thumbnail.ts";
-import { physicalRingId } from "./my-jewelry-location.ts";
+import { physicalRingId } from "./my-rings-location.ts";
 
 const shortLabel = z.string().trim().min(1).max(120);
 const date = z.iso.date();
@@ -44,7 +44,8 @@ const physicalRing = z.object({
       canRequestService: z.boolean().optional() }),
     z.object({ access: z.enum(["suspended", "unavailable"]) }),
   ]),
-  purchase: z.object({ orderId: physicalRingId, ringItemId: physicalRingId, orderNo: shortLabel.optional() }).optional(),
+  // The ownership reader sends this locator only with permission to open the order item.
+  purchase: z.object({ orderId: physicalRingId, ringItemId: physicalRingId }).optional().catch(undefined),
   memory: z.object({ cardId: physicalRingId, state: z.enum(["available", "pending", "locked"]) }).optional(),
   serviceHistory: z.array(claimLocator).optional(),
 });
@@ -63,7 +64,7 @@ function canAppearInCollection(ring: SourceRing) {
     : acquisition.completed && acquisition.fullySettled && acquisition.wholeOrderHandedOver && acquisition.ringHandedOver && Boolean(acquisition.receivedAt);
 }
 
-export function jewelryClaimHref({ claimId, page, status }: z.infer<typeof claimLocator>) {
+export function ringServiceRequestHref({ claimId, page, status }: z.infer<typeof claimLocator>) {
   return `${claimPageHref("account")}?${new URLSearchParams({ claim: claimId, page: String(page), ...(status && { status }) })}`;
 }
 
@@ -73,11 +74,10 @@ function projectRing({ lineageId, physicalId, currentVersionId, displaySerial, n
     lineageId, physicalId, currentVersionId, displaySerial, name, material, size, preview, care,
     provenance: acquisition.kind,
     receivedAt: acquisition.kind === "purchase" ? acquisition.receivedAt : undefined,
-    purchase: acquisition.kind === "purchase" && purchase ? {
-      orderNo: purchase.orderNo, href: accountOrderStatusHref({ orderId: purchase.orderId, ringId: purchase.ringItemId, page: 1 }),
-    } : undefined,
+    orderItemHref: acquisition.kind === "purchase" && purchase
+      ? accountOrderStatusHref({ orderId: purchase.orderId, ringId: purchase.ringItemId, page: 1 }) : undefined,
     memory: memory && { state: memory.state, href: `/account/memory?${new URLSearchParams({ card: memory.cardId })}` },
-    serviceHistory: serviceHistory?.map(jewelryClaimHref),
+    serviceHistory: serviceHistory?.map(ringServiceRequestHref),
   };
 }
 
@@ -115,20 +115,20 @@ export function selectOwnedRing(rings: readonly OwnedRing[], selected?: string) 
   return rings.find((ring) => ring.physicalId === selected) ?? rings[0];
 }
 
-export const jewelryReelPageSize = 6;
+export const ringReelPageSize = 6;
 
-export function jewelryReelPage(rings: readonly OwnedRing[], current: OwnedRing) {
+export function ringReelPage(rings: readonly OwnedRing[], current: OwnedRing) {
   const index = Math.max(0, rings.findIndex(({ physicalId }) => physicalId === current.physicalId));
-  const page = Math.floor(index / jewelryReelPageSize);
-  const offset = page * jewelryReelPageSize;
-  return { page, offset, pages: Math.ceil(rings.length / jewelryReelPageSize), items: rings.slice(offset, offset + jewelryReelPageSize) };
+  const page = Math.floor(index / ringReelPageSize);
+  const offset = page * ringReelPageSize;
+  return { page, offset, pages: Math.ceil(rings.length / ringReelPageSize), items: rings.slice(offset, offset + ringReelPageSize) };
 }
 
-export function jewelryService(ring: OwnedRing) {
+export function ringServiceAction(ring: OwnedRing) {
   const request = ring.care.access === "granted" ? ring.care.request : undefined;
   if (!request || request.status === "CLOSED" || request.status === "CANCELLED") return;
   const summary = request.summary;
-  return { href: jewelryClaimHref(request), summary, urgent: summary?.state === "action-required" };
+  return { href: ringServiceRequestHref(request), summary, urgent: summary?.state === "action-required" };
 }
 
 const warrantyLabels = {

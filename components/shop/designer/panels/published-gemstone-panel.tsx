@@ -81,9 +81,9 @@ export function PublishedGemstonePanel({ templateId, variantId, pending, unavail
   }
 
   return <div className="space-y-3">
-    {needsReview && <p role="status" className="text-sm text-red-800">Choose a compatible gemstone for this material. You can leave optional positions empty.</p>}
+    {needsReview && <p role="status" data-studio-feedback="error" className="text-sm text-customer-error">Choose a compatible gemstone for this material. You can leave optional positions empty.</p>}
     {!singleSetting && position && multiple && <div role="group" aria-label="Gemstone position" className="flex flex-wrap gap-1.5">
-        {positions.map(({ slotNumber, required }) => <button key={slotNumber} type="button" className={studioSelection}
+        {positions.map(({ slotNumber, required }) => <button key={slotNumber} type="button" className={studioSelection} data-studio-selection=""
           aria-pressed={slotNumber === position.slotNumber} onClick={() => onSlot(slotNumber)}>
           Position {slotNumber}{required && " · Required"}
         </button>)}
@@ -95,10 +95,10 @@ export function PublishedGemstonePanel({ templateId, variantId, pending, unavail
             <summary className="min-h-11 cursor-pointer content-center font-semibold">Certificate details</summary>
             <span className="block pb-2">{[stone.provider, stone.certificate].filter(Boolean).join(" · ")}</span>
           </details>}
-          {!valid && !unavailable && <span className="block text-red-800">Review this selection</span>}
+          {!valid && !unavailable && <span data-studio-danger="" className="block text-customer-error">Review this selection</span>}
         </div>
         {!unavailable && !positions.some((slot) => slot.slotNumber === stone.slotNumber && slot.required) &&
-          <button type="button" aria-label={`Remove gemstone from Position ${stone.slotNumber}`} onClick={() => onRemove(stone.slotNumber)}
+          <button type="button" data-studio-danger="" aria-label={`Remove gemstone from Position ${stone.slotNumber}`} onClick={() => onRemove(stone.slotNumber)}
             className={buttonVariants({ variant: "customer-danger-link", size: "customer", className: "px-2" })}>Remove</button>}
       </li>)}
     </ul>}

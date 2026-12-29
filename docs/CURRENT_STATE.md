@@ -1,10 +1,22 @@
 # Memora web handoff
 
-## My Jewelry · Phase 01
+See [Studio checkpoint and transaction handoff](mf01/STUDIO_STATE_HANDOFF.md) for local recovery, Review blockers and verification by scenario.
 
-My Jewelry has a protected account entry, collection route and physical-ring detail route. The current Gateway cannot confirm owned inventory, so signed-in customers see a recoverable unavailable state. See [the Phase 01 handoff](redesign/MY_JEWELRY_PHASE_01.md) for the required read contract and review gate.
+## Studio entrance and sound
+
+Studio uses a paired veil on arrival, three seconds of gateway video and a separate directional reveal. The speaker control enables a local score and interaction cues for the current session. Audio pauses outside Studio, on hidden tabs and during SoundWave input. See `docs/mf01/STUDIO_SURGICAL_REFINEMENT.md` for the scoped Edge checks.
+
+## Soft Precision V2 · Phase 01
+
+Hợp đồng CTA theo vai trò, bề mặt và mật độ đã được ghi trong [Soft Precision V2 Phase 01](redesign/SOFT_PRECISION_V2_PHASE_01.md). Phase 02 dùng chung nền tảng Button và cần duyệt riêng trước khi triển khai.
+
+## My Rings
+
+My Rings uses the protected account routes `/account/rings` and `/account/rings/[physicalId]`. Existing bookmarks redirect to those routes. Ring actions use the authorized physical identity, and Order Detail owns the order, payment, invoice and handover data. See [My Rings QA](redesign/MY_RINGS_QA.md) for the isolated tests and [the ownership handoff](redesign/MY_JEWELRY_PHASE_01.md) for the remaining Gateway contract.
 
 ## My Designs Concept D
+
+Shopping Bag, Awaiting Deposit và My Designs dùng chung khung Cart. Xem [bảng trạng thái và hướng dẫn truy vết thiết kế](mf01/SHOPPING_WORKSPACE.md) để biết cách tiếp tục đúng đơn và các giới hạn của dữ liệu liên kết hiện tại.
 
 My Designs now includes the actionable draft group and a Design Theatre for loaded previews on the current page. See the [Concept D handoff](mf01/MY_DESIGNS_CONCEPT_D_HANDOFF.md) for scope, evidence and unresolved data associations.
 
@@ -139,7 +151,7 @@ The [Studio Surgical Refinement handoff](mf01/STUDIO_SURGICAL_REFINEMENT.md) rec
 
 Original Design uses the original B artwork from `MEMORA_Studio_BA_Reference.html` for entry, guiding, direction ready, private notebook, prompt review, generation and recovery. Original and Preset share the A workbench artwork, horizontal progress, Studio appearance toggle, safe-zone proportions and panel styles. The ten photos are checked-in WebP files behind the shared scene map. The implementation uses the web project’s Tailwind v4 and scoped CSS modules. The reference inspector and scripted fixture controls were excluded.
 
-The stage is shared across Shape Preview, Material, Gemstones, Ring Size, Personalization and Review. The existing configuration controls, scroll restoration, viewer commands, draft ownership and eligibility continue to drive those screens. In Original Design, Refine this shape opens the existing dialogue beside the selected preview. Exact prompt confirmation and generation use B with the parent canvas kept mounted but hidden. The displayed study supplies the parent revision and shape direction. Meshy produces a separate candidate from the confirmed text or permitted reference images. Preset’s shape-generation capability remains gated. Source changes have not been visually verified in a browser.
+The stage is shared across Shape Preview, Material, Gemstones, Ring Size, Personalization and Review. The existing configuration controls, scroll restoration, viewer commands, draft ownership and eligibility continue to drive those screens. In Original Design, Refine this shape opens the existing dialogue beside the selected preview. Exact prompt confirmation and generation use B with the parent canvas kept mounted but hidden. The displayed study supplies the parent revision and shape direction. Meshy produces a separate candidate from the confirmed text or permitted reference images. Preset’s shape-generation capability remains gated. Local browser checks used an isolated draft and sample GLB. Live shape generation remains outside that verification.
 
 On desktop, one A photograph spans the model stage and settings. The original wall and arch provide the transition. Narrow screens keep the photo with the model and use the theme’s paper surface for the stacked settings. B keeps a readable wall behind the composer and dialogue. The shared preview grid places available fitting modes in a slim keyboard-accessible rail to the left and centers the zoom tools under the ring. The header holds the current design name and back arrow. Original Design keeps inline rename and its existing draft save behavior there.
 
@@ -152,6 +164,8 @@ Ring Size shares a circular editable readout across the Original and Preset work
 The Studio Personalization overview lists engraving services with visible selection controls and an individual setup action. Original supports multiple selected services. Preset retains its published catalog package constraints.
 
 The desktop workbench uses the available viewport below the header and progress. Long setting editors scroll inside the panel body. In a 1440×900 browser session with an isolated Original fixture, opening Add a gemstone and scrolling through its options preserved the same canvas element and the same stage and header bounds. Returning to Material kept that canvas mounted. At 1366×768, placing and confirming a sample stone kept that canvas mounted without increasing page height.
+
+The prompt keeps one artwork and a stable composer while the Design brief grows. Turns use the labels “You” and “Memora”. Both Studio gates use the historical passage video and directional reveal at a combined target of 3 seconds of motion. A delayed Collection arrival keeps its Studio entry context after the loading feedback expires. See the [motion and dark contrast evidence](mf01/STUDIO_SURGICAL_REFINEMENT.md#follow-up--shape-dialogue-and-motion).
 
 ## Preset Studio · Shared atelier settings
 

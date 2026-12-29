@@ -79,7 +79,8 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
   const pathname = usePathname();
   const search = useSearchParams().toString();
   const screen = storefrontScreenKey(pathname, search);
-  const [destination, setDestination] = useState<{ from: string; to: string; search: string; feedbackTimeout?: number; presentation?: StorefrontPresentation } | null>(null);
+  const [destination, setDestination] = useState<{ from: string; to: string; search: string; feedbackTimeout?: number;
+    feedbackExpired?: boolean; presentation?: StorefrontPresentation } | null>(null);
   const presentationId = useRef(0);
   const [isPending, startTransition] = useTransition();
   const [restoredPath, setRestoredPath] = useState<string>();
@@ -97,10 +98,13 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
     blocker.current = guard;
     return () => { if (blocker.current === guard) blocker.current = null; };
   }, []);
-  const pending = isPending && destination?.from === pathname ? destination : null;
+  const pending = isPending && destination?.from === pathname && !destination.feedbackExpired ? destination : null;
   useEffect(() => {
     if (!pending?.feedbackTimeout) return;
-    const timer = window.setTimeout(() => setDestination((current) => current === pending ? null : current), pending.feedbackTimeout);
+    const timer = window.setTimeout(() => setDestination((current) => {
+      // Route feedback can expire before arrival. Keep the presentation for the eventual destination.
+      return current === pending ? { ...current, feedbackExpired: true } : current;
+    }), pending.feedbackTimeout);
     return () => clearTimeout(timer);
   }, [pending]);
 

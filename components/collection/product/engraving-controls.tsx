@@ -129,7 +129,7 @@ export function EngravingPlacementChoices<Value extends string>({ label, options
         <span>{option.label}</span>
       </label>)}
     </div>
-    {issue && <p id={id} className="mt-2 text-xs text-customer-error" role="status">{issue}</p>}
+    {issue && <p id={id} data-studio-danger="" className="mt-2 text-xs text-customer-error" role="status">{issue}</p>}
   </fieldset>;
 }
 
@@ -146,7 +146,7 @@ export function TextEngravingFields({ value, font, count, issue, valid, multilin
       {multiline ? <textarea {...field} rows={2} onChange={(event) => onText(event.currentTarget.value)} />
         : <input {...field} type="text" onChange={(event) => onText(event.currentTarget.value)} />}
       <div id={`${id}-count`} className="flex flex-wrap justify-between gap-2 text-xs text-shop-muted">
-        {issue && <span role="status" className="text-customer-error">{issue}</span>}
+        {issue && <span role="status" data-studio-danger="" className="text-customer-error">{issue}</span>}
         <span className="ms-auto tabular-nums">{count} / {demoTextLimit} characters</span>
       </div>
     </div>
