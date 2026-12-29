@@ -1,0 +1,211 @@
+/* Expand only the standalone recovery screens. The chat drawer and live content
+   keep their own sizing and scroll containers. */
+:is(.account, .cart, .chat):has(.hero), .design {
+  color-scheme: light;
+  --gutter: clamp(16px, 5.3vw, 112px);
+  --screen: calc(100svh - var(--storefront-header-height, 72px));
+  min-height: var(--screen);
+  padding: 0;
+  color: #122a40;
+  font-family: var(--luminous-sans);
+  background: radial-gradient(ellipse 45% 45% at 50% 29%, #fff2d7, transparent 73%),
+    linear-gradient(157deg, #e3eff5 1%, #b2d0e3 48%, #fbf7ee 88%);
+}
+:is(.account, .cart, .chat):has(.hero) > div {
+  width: 100%;
+  max-width: none;
+  padding: clamp(10px, 2.4svh, 36px) 0 0;
+  margin: 0;
+}
+.account:has(.hero) > div > section,
+.cart:has(.hero) .cartContent { max-width: none; margin: 0; }
+.account:has(.hero) > div > section > :not([data-customer-state]),
+.cart:has(.hero) .cartContent > div > section > :not(:has(.hero)),
+:is(.account, .cart):has(.hero) > div > nav,
+.cart:has(.hero) > div > header { margin-inline: var(--gutter); }
+:is(.account, .cart):has(.hero) > div > nav {
+  font-size: 16px;
+  font-weight: 600;
+  color: #234256;
+  margin-block: 0;
+}
+.account:has(.hero) nav a { color: inherit; }
+.account:has(.hero) > div > section > nav { border: 0; margin-block: 0; }
+.account:has(.hero) > div > section > nav a { font-size: 16px; }
+.cart:has(.hero) > div > header { justify-content: flex-end; }
+.cart .hero { color: #122a40; }
+.cartContent:has(.hero) [data-customer-state]:has(.hero) ~ div {
+  max-width: min(24rem, calc(100% - 2 * var(--gutter)));
+}
+.cart:has(.hero) > div > header > div:first-child,
+.account:has(.hero) > div > header,
+.chat:has(.hero) > div > div:has(> h1) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.chat:has(.hero) > div > a, .back {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 var(--gutter);
+  color: #122a40;
+  min-height: 44px;
+  font: 650 17px/1.35 var(--luminous-sans);
+}
+.design { padding-top: clamp(12px, 3svh, 36px); min-height: 100svh; }
+.chat > div > div:has(.hero), .chat [data-transcript]:has(.hero) {
+  height: auto;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+.chat:has(.hero) nav {
+  margin-inline: var(--gutter);
+  padding: 0;
+  gap: 16px;
+}
+.chat:has(.hero) nav button { font-size: 16px; border-radius: 99px; padding-inline: 18px; }
+.chat:has(.hero [data-guest-chat]) nav { display: none; }
+.chat:has(.hero) [data-transcript] { overscroll-behavior: auto; }
+.hero[data-subject] {
+  --stage: min(675px, 86cqi, 64svh);
+  position: relative;
+  isolation: isolate;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: center;
+  gap: clamp(20px, 2.7svh, 34px);
+  text-align: center;
+  background: transparent;
+  min-height: calc(var(--screen) - 72px);
+  padding: 1svh var(--gutter) max(48px, 5svh);
+  overflow: clip;
+}
+.account:has(section > nav) .hero, .chat:not(:has(.hero [data-guest-chat])) .hero {
+  min-height: calc(var(--screen) - 124px);
+  --stage: min(620px, 86cqi, 57svh);
+}
+.hero [data-state-part="heading"] {
+  font: 500 clamp(42px, min(6.1cqi, 10.7svh), 120px)/1.1 var(--luminous-sans);
+  letter-spacing: -.075em;
+  color: #122a40;
+  max-width: 23ch;
+  margin: 0 auto;
+}
+.hero [data-state-part="heading"][data-long] { font-size: clamp(36px, min(4.35cqi, 8svh), 86px); }
+.hero [data-state-part="heading"] em {
+  font: italic 450 1.31em/.98 var(--luminous-emphasis);
+  letter-spacing: -.057em;
+  margin-inline-start: .07em;
+}
+.hero [data-state-part="description"] {
+  margin: clamp(16px, 2.3svh, 28px) auto 0;
+  font-size: clamp(16px, 1.25cqi, 24px);
+  text-wrap: balance;
+  max-width: 62ch;
+}
+.hero [data-state-part="actions"] { justify-content: center; }
+.hero [data-state-part="actions"] > :is(a,button) {
+  min-height: clamp(50px, 6.1svh, 68px);
+  height: auto;
+  padding-inline: clamp(20px, 1.65cqi, 32px);
+  font-size: clamp(16px, 1.04cqi, 20px);
+}
+.hero [data-state-part="actions"] > :first-child:not(:has(svg)) {
+  gap: 24px;
+  padding: 6px 6px 6px 26px;
+}
+.hero [data-state-part="actions"] > :first-child:not(:has(svg))::after {
+  content: "";
+  flex: none;
+  width: clamp(36px, 4.7svh, 50px);
+  aspect-ratio: 1;
+  background: #f7d694 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23122a40' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M5 19 19 5M5 5h14v14'/%3E%3C/svg%3E") center / 44% no-repeat;
+  border-radius: 50%;
+}
+.silk {
+  position: relative;
+  width: calc(100% + 2 * var(--gutter));
+  display: grid;
+  place-items: center;
+  padding-bottom: calc(var(--stage) * .04);
+  pointer-events: none;
+}
+.silk::before {
+  content: "";
+  position: absolute;
+  inset: 23% -6% 3%;
+  background: url("/showcase/anthology/ocean-swell-soft.webp") center / 100% 100% no-repeat;
+}
+.stage {
+  position: relative;
+  width: var(--stage);
+  aspect-ratio: 1.40625;
+  display: grid;
+  place-items: center;
+}
+.stage span {
+  position: absolute;
+  width: 54%;
+  height: 94%;
+  background: center / contain no-repeat;
+  filter: drop-shadow(1px 15px 13px #061c303a);
+}
+.stage::before,.stage::after {
+  content: "";
+  position: absolute;
+  width: 8%;
+  aspect-ratio: .88;
+  top: 6%;
+  right: 6%;
+  background: linear-gradient(100deg,#9c6b31,#e7b864 60%,#a76e28);
+  clip-path: polygon(50% 0,62% 37%,100% 50%,62% 61%,50% 100%,38% 61%,0 50%,38% 37%);
+}
+.stage::after { left: 1%; top: 65%; width: 4.5%; }
+[data-subject="cart"] .stage span:first-child { width: 78%; height: 102%; transform: rotate(-4deg); }
+[data-subject="cart"] .stage span:last-child { width: 31%; transform: translateY(16%) rotate(-4deg); filter: none; }
+[data-subject="claims"] .stage span:first-child { width: 92%; transform: rotate(9deg) scale(1.27); }
+[data-subject="claims"] .stage span:last-child { width: 26%; transform: rotate(-9deg); }
+[data-subject="memory"] .stage span { width: 40%; transform: rotate(-14deg) translateX(-67%); }
+[data-subject="memory"] .stage span:nth-child(2) { transform: rotate(14deg) translateX(67%); }
+[data-subject="memory"] .stage span:last-child { width: 46%; transform: rotate(-2deg); }
+:is([data-subject="consultation"],[data-subject="design"]) .stage span {
+  background-size: cover;
+  background-position: 72% center;
+  border: calc(var(--stage) * .021) solid #fffdf4;
+  left: 6%;
+  transform: rotate(-10deg);
+}
+:is([data-subject="consultation"],[data-subject="design"]) .stage span:last-child {
+  width: 45%;
+  height: 79%;
+  left: 46%;
+  top: 13%;
+  transform: rotate(11deg);
+  background-position: center;
+}
+[data-subject="design"] .stage span:first-child { width: 62%; height: 88%; }
+[data-subject="design"] .stage span:last-child { width: 50%; height: 71%; top: 21%; }
+@container (max-width: 620px) {
+  .hero[data-subject] { padding-inline: 18px; gap: 20px; }
+  .silk { width: calc(100% + 36px); }
+  .silk::before { inset-inline: -32%; }
+  .hero [data-state-part="actions"] { width: min(100%, 310px); }
+  .hero [data-state-part="actions"] > :is(button,a) { width: 100%; }
+  .hero [data-state-part="actions"] > :first-child:not(:has(svg)) { gap: 8px; justify-content: space-between; }
+  .hero [data-state-part="description"] { line-height: 1.5; }
+}
+@media (max-width: 620px) {
+  .account:has(.hero) > div > section > nav { gap: 8px; justify-content: space-between; }
+  .account:has(.hero) > div > section > nav a { font-size: 14px; }
+  .chat:has(.hero) nav { gap: 4px; }
+  .chat:has(.hero) nav button { font-size: 14px; padding-inline: 12px; }
+}

@@ -1,3 +1,4 @@
+import { productDeposit } from "../orders/mainflow.ts";
 import { lunarPreviewPrice, type LunarPresentation } from "../ui/lunar-campaign.ts";
 
 export type PreviewDelivery =
@@ -7,13 +8,13 @@ export type PreviewDelivery =
 export const checkoutPreviewDepositRate = 0.5;
 
 export function previewFirstDeposit(netMerchandiseTotal: number) {
-  return Math.round(netMerchandiseTotal * checkoutPreviewDepositRate);
+  return productDeposit(netMerchandiseTotal);
 }
 
 const deliveryBands = [
-  { maxKm: 5, amount: 0 },
-  { maxKm: 12, amount: 35_000 },
-  { maxKm: 20, amount: 60_000 },
+  { maxKm: 10, amount: 0 },
+  { maxKm: 20, amount: 50_000 },
+  { maxKm: 30, amount: 70_000 },
 ] as const;
 
 export function previewDeliveryForDistance(roadDistanceKm: number | undefined): PreviewDelivery {
@@ -28,7 +29,7 @@ export function previewDeliveryLabel(delivery: PreviewDelivery) {
   switch (delivery.state) {
     case "ready": return delivery.amount === 0 ? "Free in preview" : undefined;
     case "checking": return "Checking address";
-    case "unsupported": return "Outside preview delivery area";
+    case "unsupported": return "Contact Memora for delivery beyond 30 km";
     case "unavailable": return "Preview fee unavailable";
     case "pending": return "Pending calculation";
   }

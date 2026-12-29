@@ -21,6 +21,7 @@ import { RingPointerControls, type RingViewFit } from "./ring-pointer-controls";
 
 type AtelierLighting = boolean | "pavilion";
 export type StudioLightPreset = "studio" | "jewelry" | "daylight";
+type PreviewLightPreset = StudioLightPreset | "showroom";
 export type StudioDisplayMode = "original" | "clay";
 const lightPresets = {
   studio: { room: "#9297a0", key: 3, fill: 1.8, rim: 1.5, floor: .95, width: 3.6 },
@@ -29,7 +30,7 @@ const lightPresets = {
 } as const;
 
 const PreviewEnvironment = memo(function PreviewEnvironment({ onUnavailable, studio, portrait, atelierLighting, lightPreset }: {
-  onUnavailable: () => void; studio?: boolean; portrait?: boolean; atelierLighting?: AtelierLighting; lightPreset?: StudioLightPreset;
+  onUnavailable: () => void; studio?: boolean; portrait?: boolean; atelierLighting?: AtelierLighting; lightPreset?: PreviewLightPreset;
 }) {
   const canvas = useThree((state) => state.gl.domElement);
 
@@ -43,6 +44,19 @@ const PreviewEnvironment = memo(function PreviewEnvironment({ onUnavailable, stu
     <Lightformer intensity={3.4} position={[-3, 3, 1]} target={[0, 0, 0]} scale={[4, 5, 1]} />
     <Lightformer intensity={1.3} position={[2, 2, -3]} target={[0, 0, 0]} scale={[2, 4, 1]} />
     <Lightformer intensity={.9} position={[1, -2, 1]} target={[0, 0, 0]} scale={[4, 2, 1]} />
+  </Environment>;
+
+  // A neutral surround lifts the shank. Narrow dark cards keep polished edges
+  // legible against the light account pages as the ring turns.
+  if (lightPreset === "showroom") return <Environment resolution={128} frames={1}>
+    <color attach="background" args={["#a6a9ad"]} />
+    <Lightformer intensity={3.6} position={[2, 3, 2]} scale={[3.6, 5, 1]} />
+    <Lightformer intensity={1.7} position={[-3, 1, 2]} scale={[2.4, 5, 1]} />
+    <Lightformer intensity={2.8} position={[0, 2, -3]} scale={[5, 2, 1]} />
+    <Lightformer intensity={1.45} position={[0, -3, 1]} scale={[6, 4, 1]} />
+    <Lightformer intensity={2.2} position={[3, 0, -1]} scale={[1.3, 6, 1]} />
+    <Lightformer intensity={.055} position={[0, -.6, 3]} scale={[8, 1.2, 1]} />
+    <Lightformer intensity={.065} position={[-2, -.8, -2]} scale={[7, 1.2, 1]} />
   </Environment>;
 
   const pavilion = atelierLighting === "pavilion";
@@ -508,7 +522,7 @@ export function StudioRingCanvas({ modelUrl, metalColor, autoRotate, command, on
   rotationSpeed?: number;
   onInteraction?: () => void;
   atelierLighting?: AtelierLighting;
-  lightPreset?: StudioLightPreset;
+  lightPreset?: PreviewLightPreset;
   engravingFocus?: string;
   preserveView?: boolean;
   lockOrbit?: boolean;

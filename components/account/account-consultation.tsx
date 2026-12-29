@@ -49,7 +49,8 @@ function mergePage<T extends { id: string }>(previous: T[], current: T[]) {
 }
 
 export function AccountConsultation({ audience, canMoveGuest = false, templateId, visible, onReady, onNavigate,
-  concierge = false, suggestions, productName }: {
+  concierge = false, suggestions, productName, onGuestChat }: {
+  onGuestChat?: () => void;
   audience: Audience; canMoveGuest?: boolean; visible: boolean; onReady: (audience: Audience) => void;
   templateId?: string; onNavigate?: () => void;
   concierge?: boolean; suggestions?: readonly (readonly [string, string])[];
@@ -359,6 +360,8 @@ export function AccountConsultation({ audience, canMoveGuest = false, templateId
   const newerMessages = history?.nextCursor;
   const loading = pending && !threads && !current && !accessIssue && !outgoing;
   const loadError = !accessIssue && !threads && !current && !outgoing && feedback;
+  // Inactive audiences stay mounted to preserve their transcripts.
+  const compactState = concierge || !visible;
   const displayingMessages = Boolean(outgoing || current && (reply || history?.items.length || newerMessages || current.status === "CLOSED"));
   const displayOutgoing = outgoing && !history?.items.some(({ id, role, content }) =>
     role === "USER" && content === outgoing.text && !outgoing.knownMessageIds.has(id));
@@ -402,22 +405,24 @@ export function AccountConsultation({ audience, canMoveGuest = false, templateId
           </button>}
         </div>
       )}
-      <div ref={transcript} className={cn(styles.scrollArea, "flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-3 sm:px-5",
+      <div ref={transcript} data-transcript="" className={cn(styles.scrollArea, "flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-3 sm:px-5",
         !concierge && "border-y border-ring-accent/20")} data-lenis-prevent=""
         onScroll={({ currentTarget: area }) => {
           followLatest.current = area.scrollHeight - area.clientHeight - area.scrollTop < 32;
           if (concierge) setAwayFromLatest(!followLatest.current);
         }}>
         {loading ? <ConsultationLoading /> : loadError ? (
-          <CustomerState appearance={concierge ? "compact" : "story"} title="Chat unavailable" description={loadError} error>
+          <CustomerState artwork="consultation" appearance={compactState ? "compact" : "story"} title="Chat unavailable" description={loadError} error>
             <button type="button" onClick={() => void list(undefined, true)}>Try again</button>
           </CustomerState>
         ) : accessIssue === "sign-in" ? (
-          <div className="my-auto"><CustomerAccess title="Your consultations"
-            description="Sign in to start a conversation or pick up one you’ve already saved."
-            href={accountSignInHref("/consultation?view=account")} onNavigate={onNavigate} /></div>
+          <div className="my-auto"><CustomerAccess artwork="consultation" compact={compactState} title={onGuestChat ? "Talk to Memora" : "Your consultations"}
+            description={onGuestChat ? "Sign in to pick up your conversation or start a new chat as a guest." : "Sign in to start a conversation or pick up one you’ve already saved."}
+            href={accountSignInHref("/consultation?view=account")} onNavigate={onNavigate}>
+            {onGuestChat && <button type="button" data-guest-chat="" onClick={onGuestChat}>Chat as a guest</button>}
+          </CustomerAccess></div>
         ) : accessIssue === "ended" ? (
-          <CustomerState appearance="story" title="Guest session ended"
+          <CustomerState artwork="consultation" appearance={compactState ? "compact" : "story"} title="Guest session ended"
             description="A fresh guest session starts with an empty cart and conversation history.">
             <button className={cn(button, "mt-4")} type="button" disabled={pending} onClick={() => void restartGuest()}>
               {pending ? "Starting…" : "Start a fresh guest session"}

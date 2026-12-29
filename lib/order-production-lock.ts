@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const productionAuthorizationStatus = z.enum([
-  "AWAITING_FINAL_CONFIRMATION", "PRODUCTION_AUTHORIZED", "IN_PRODUCTION", "READY_FOR_HANDOVER", "COMPLETED",
+  "AWAITING_FINAL_CONFIRMATION", "PRODUCTION_AUTHORIZED", "IN_PRODUCTION", "IN_TRANSIT", "OUT_FOR_DELIVERY", "READY_FOR_FULFILLMENT", "READY_FOR_PICKUP", "READY_FOR_HANDOVER", "COMPLETED",
 ]);
 export const productionAuthorizationUnavailable = "Production authorization is unavailable. Check the order again.";
 
@@ -9,16 +9,16 @@ export const activeProductionLock = z.object({
   statusCode: z.literal(200),
   data: z.object({
     orderId: z.uuid(), lockId: z.uuid(), lockVersion: z.int().positive(), status: z.literal("ACTIVE"),
-    lockedAt: z.iso.datetime({ offset: true }), finalConfirmationId: z.uuid(), quoteId: z.uuid(),
-    items: z.array(z.object({ ringItemId: z.uuid(), ringItemVersionId: z.uuid() })).min(1).max(2),
+    lockedAt: z.iso.datetime({ offset: true }), finalConfirmationId: z.uuid().optional(), quoteId: z.uuid().optional(),
+    items: z.array(z.object({ ringItemId: z.uuid(), ringItemVersionId: z.uuid() })).min(1),
   }),
 });
 
 const lockedRing = z.object({
-  itemNo: z.int().min(1).max(2), templateName: z.string().min(1).max(500), versionNo: z.int().positive(),
+  itemNo: z.int().min(1), templateName: z.string().min(1).max(500), versionNo: z.int().positive(),
 });
 const lockedProductionView = z.object({
-  orderId: z.uuid(), lockedAt: activeProductionLock.shape.data.shape.lockedAt, rings: z.array(lockedRing).min(1).max(2),
+  orderId: z.uuid(), lockedAt: activeProductionLock.shape.data.shape.lockedAt, rings: z.array(lockedRing).min(1),
 });
 const notLockedResult = z.object({
   statusCode: z.literal(200),

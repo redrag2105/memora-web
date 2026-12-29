@@ -1,5 +1,57 @@
 # Renaissance milestone QA
 
+## Checkout review and Cart integration · 2026-12-30
+
+Eight new Customer and Guest checkout captures at 1920 and 390 px show the deposit review and confirmation with fixture data. A product total of 7,250,000 VND yields a deposit of 3,625,000 VND. The estimated fee of 50,000 VND is due later and brings the estimated balance to 3,675,000 VND. All eight gallery files matched their capture hashes.
+
+The isolated integration with b374126 passed 744 tests, TypeScript and focused ESLint after forwarding the optional Studio quotation callback and sharing deposit validation. The quote submission provider remains unconnected. No live payment or full Custom quotation was attempted.
+
+## Mainflow reconciliation · 2026-12-30
+
+Follow the [current order flow](../CURRENT_STATE.md#order-flow-audit--2026-12-30). The sections below are dated evidence. The earlier quote-decline dialog is historical for placed orders.
+
+- Local checks passed with 734 tests, TypeScript no-emit and focused ESLint. Regression coverage includes deposit rounding, payment-stage eligibility, legacy action rejection and per-ring fingerprint rules.
+- Captured 125 files against fixture orders in the local web app and verified the current gallery copies byte for byte. Coverage includes Customer and Guest checkout review, deposits, balance after QC, receipts, mixed engraving, 3–30 rings, home delivery with a handover code, and store pickup. The screenshots for 12 retired post-order quote states are in the archive. Preserve the archive when refreshing the [offline gallery](../../../.workspace-artifacts/customer/galleries/Memora-Customer-QA/index.html).
+- The offline gallery verifier found 743 distinct screenshots across all groups. Links, width filters and keyboard viewing passed at 1920, 1440, 900, 640, 390 and 320 px. All 67 saved timeline images passed the silk ribbon check.
+- Example with 21,700,000 VND of products and 50,000 VND delivery. Deposit 10,850,000 VND. After QC the balance is 10,900,000 VND. A 7,250,000 VND preset shows 3,625,000 VND due in both checkout reviews.
+- No live PayOS charge, biometric capture, new backend integration or end-to-end Studio Custom quotation was exercised. Revalidate the pricing snapshot, guest totals, fingerprint submission and handover responses when the new service contracts are available. The previous document review verified the four local HTML files against their TXT versions and tested manual and QR handoff in the MF03 simulator.
+
+## Order dialogs · 2026-12-30
+
+Captured ten dialog states in Edge on the local development site with fixture orders at 1920, 1440, 390 and 320 px. The set covers account specifications and history, guest specifications and invoice, paid and pending transactions for both audiences, quote decline and fingerprint consent.
+
+Use the keyboard to change tabs and expand the older version. Verify the current version stays first. Refresh a pending transaction and check that focus stays inside the dialog and no receipt download appears. Check the feedback and consent buttons before and after input, then close with Escape. Inspect the ivory silk over the light body and the centered emblems at both extremes of the width range.
+
+## Order details and shared ring assets
+
+Receiving illustrations were checked in Edge against local mock orders. Compare the six receiving states at 1920 and 390 px in the customer gallery. For dispatch pending also check the clock at 320 px. The confirmed handover scenes use a checked seal or shopping bag. Keep motion lines exclusive to an active shipment.
+
+Check the navy background on delivered and collected orders against the pending variants. The silk should be visible through the line art. Inspect the gold symbol above MEMORA on the van and boutique at actual size. Check the calendar and payment card separately for the two handover states awaiting a date or a balance payment.
+
+For receiving, the offline gallery includes dispatch pending, in transit, delivered, pickup pending, ready for pickup and collected. The pickup regression passes legacy booking options into the status panel. Verify that payment remains distinct from pickup readiness and that no date selector appears. Open Ask Memora AI from the separate invitation, close with Escape and check that focus returns to the trigger. Scroll back up to restore the floating launcher.
+
+Local Edge with fixture data covered 1, 4 and 6 rings at 1920, 1534, 390 and 320 px, plus 30 rings at 1920 px. With both GLBs in the 30-ring fixture, each URL was requested once across paging. Rotating the first viewer changed its canvas pixels while the second stayed still. The lower tray used at most three live viewers. The six-ring invoice followed the selected group at 1920 and 390 px.
+
+Run tests/orders-ring-tray.spec.ts against the built site. Also check the verified guest page, collapsed and expanded Transactions, the completed order claim action and the last partial group. In the offline gallery, use the live page captures to assess implementation. The design studies are references.
+
+## Final SoundWave recording in Orders
+
+The local production build passed all three Edge checks in tests/orders-final-soundwave.spec.ts with mocked responses. A paid SoundWave order has no recording task, a mixed order opens only the ready fingerprint ring and version, and legacy upload and review links return to the order. This does not verify Studio upload persistence or live jeweler dispatch.
+
+The domain suite passed 749 of 750 tests. The Guest Session assertion at lib/guest-session.test.mjs line 72 also fails on the unchanged baseline because the response includes cartSession. The gallery passed at six widths with 299 screenshots, including the new 1920 and 390 px order captures.
+
+## Related screens · Direction C
+
+Checked 17 full-page states across Claims, Memories, Consultation, Shopping bag and saved cart designs in Edge against a local production build at 1920, 1534, 390 and 320 px. All 68 fixture captures passed the width and overflow checks. The customer gallery uses the 1920 and 390 px captures.
+
+Three Playwright tests cover switching to guest chat and back, preserving the cart draft in the sign-in return link, and keeping the expired guest session prompt compact inside the support drawer. These checks use simulated sessions. They do not exercise live login, biometric capture or SoundWave submission.
+
+## Order Details · 2026-12-29
+
+Edge with controlled fixtures covered account and guest orders at 1920, 1440, 390 and 320 px. Checked ring paging up to 30 rings, synchronized itemized charges at 1920 and 390 px, grouped costs, receipt PDF download, pending payments, Escape focus, production records and both quote views. No live payment was made. The Bypass fixture uses a still. Rotation and wheel zoom use the second ring.
+
+All 117 focused tests, TypeScript, scoped ESLint and the six offline gallery widths passed. Refreshed 57 captures. All 59 saved timeline images passed the ribbon check.
+
 ## Order timeline · 2026-12-29
 
 The saved-image check initially flagged eight outdated quote screenshots. After recapture, all 42 timeline images passed the navy ribbon check. Edge verified quote history and final confirmation with isolated data at 1920, 1440, 390 and 320 px, with no hydration errors. The mobile error and retry-to-empty states were also recaptured at 390 px. All six offline viewer widths passed with 203 screenshots. All 216 ZIP entries matched the folder by SHA-256. TypeScript and focused ESLint passed.

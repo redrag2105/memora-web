@@ -41,17 +41,8 @@ export function ringFolioReturn(value: string | undefined, orderId: string, ring
   return `${galleryHref(clean, false, orderId)}&ring=${encodeURIComponent(ringId)}`;
 }
 
-export function personalizationReturn(value: string | undefined, orderId: string, ringId: string) {
-  const query = localQuery(value, "/orders") ?? localQuery(value, "/order-status");
-  const parsed = query && readOrderStatusSelection(Object.fromEntries(query));
-  if (parsed?.orderId !== orderId || parsed.ringId || query?.has("view") || query?.has("task") || parsed.claim || parsed.paymentId || parsed.transactionId) {
-    return ringFolioReturn(value, orderId, ringId);
-  }
-  return galleryHref(readGalleryQuery(query ?? new URLSearchParams()), false, orderId);
-}
-
-export function studioEngravingReviewHref(orderId: string, ringId: string, versionId: string, kind: "SOUNDWAVE" | "FINGERPRINT", returnTo?: string) {
+export function studioEngravingReviewHref(orderId: string, ringId: string, versionId: string, returnTo?: string) {
   return `/orders/${orderId}/personalize?${new URLSearchParams({ ring: ringId, version: versionId, step: "review",
-    ...(kind === "SOUNDWAVE" && { editor: "soundwave" }), ...(returnTo && { return: returnTo }),
+    ...(returnTo && { return: returnTo }),
   })}`;
 }

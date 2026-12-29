@@ -3,6 +3,7 @@ import { StorefrontLink } from "@/components/ui/storefront-link";
 import { CustomerPageHeading } from "@/components/ui/customer-page";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
+import scene from "@/components/ui/customer-scene.module.css";
 
 export const accountListTitle = "text-[2rem] leading-[1.12] sm:text-[2.875rem]";
 export const accountListHeader = "flex min-w-0 flex-col gap-4 pt-3 pb-4 sm:flex-row sm:items-end sm:justify-between sm:gap-6 sm:pt-5 sm:pb-5";
@@ -26,7 +27,7 @@ export function AccountPageShell({ children, detail = false, loading, className,
   children: ReactNode; detail?: boolean; loading?: string; className?: string; pageClassName?: string;
 }) {
   return (
-    <main className={cn(customerUi.page, "pb-14 sm:pb-16", pageClassName)} data-route-loading={loading} aria-busy={loading ? true : undefined}>
+    <main className={cn(customerUi.page, scene.account, "pb-14 sm:pb-16", pageClassName)} data-route-loading={loading} aria-busy={loading ? true : undefined}>
       <div className={cn(customerUi.container, detail ? "max-w-4xl" : "max-w-[1180px]", "pt-3 sm:pt-5", className)}>{children}</div>
     </main>
   );

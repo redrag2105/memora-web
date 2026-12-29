@@ -81,9 +81,12 @@ export function atelierPoster(form: Pick<AtelierForm, "slug" | "poster"> | undef
 
 export function publishedAtelierPortrait(templateCode: string | undefined, materialName: string | undefined) {
   const form = atelierForms.find((item) => item.templateCode === templateCode?.toUpperCase());
-  const finish = atelierFinishes.find((item) => item.name === materialName?.trim());
-  if (!form || !finish || !finishPosters.has(form.slug)) return;
-  return `/showcase/atelier/${finish.key}-${form.slug}.webp`;
+  // Use the same showroom renders as OrderTurntable. Other shapes keep
+  // their catalog-specific fallback rather than borrowing a similar model.
+  if (!form || (form.slug !== "bar" && form.slug !== "signet")) return;
+  const metal = materialName?.trim();
+  const finish = metal === "Platinum 950" ? "platinum" : atelierFinishes.find(item => item.name === metal)?.key;
+  if (finish) return `/image/order-rings/showroom/${form.slug}-${finish}.webp`;
 }
 
 export async function readAtelierForm(form: typeof atelierForms[number], signal: AbortSignal): Promise<AtelierForm | undefined> {

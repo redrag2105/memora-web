@@ -16,7 +16,7 @@ export type FolioDocument =
   | ({ kind: "checkout-estimate" } & Estimate)
   | { kind: "checkout-preview"; pricing: CheckoutPreviewPricing; pickup: boolean }
   | ({ kind: "reviewed-quote" } & Quote)
-  | ({ kind: "placed-order"; orderTotal: number | null; amountDue: number | null } & OrderIdentity)
+  | ({ kind: "placed-order"; productTotal: number | null; pickup: boolean; estimatedDeliveryFee?: number; amountDue: number | null } & OrderIdentity)
   | ({ kind: "payment-confirmation"; confirmedAmount: number; verifiedRemaining: number | null } & OrderIdentity)
   | ({ kind: "issued-receipt"; receiptReference: string; receivedAmount: number; issuedAt?: string } & OrderIdentity)
   | ({ kind: "issued-invoice"; invoiceReference: string; lines: readonly FolioLine[]; invoiceTotal: number;
@@ -61,9 +61,20 @@ export function folioDocumentRows(document: FolioDocument): readonly TotalLine[]
           { id: "deposit", label: "Estimated deposit due today", amount: document.depositEstimate.amount, emphasis: true, priceStyle: "deposit" as const },
           { id: "remaining", label: "Estimated balance", amount: document.depositEstimate.remaining },
         ] : [])];
-    case "placed-order":
-      return [{ id: "total", label: "Order total", amount: document.orderTotal },
-        { id: "due", label: "Amount due", amount: document.amountDue, emphasis: true }];
+    case "placed-order": {
+      const { productTotal, amountDue, pickup, estimatedDeliveryFee } = document;
+      const fee = pickup ? 0 : estimatedDeliveryFee;
+      const rows: TotalLine[] = [{ id: "products", label: "Product total", amount: productTotal }];
+      if (amountDue === null || productTotal === null) return rows;
+      rows.push(
+        { id: "due", label: "Deposit due (50%)", amount: amountDue, emphasis: true },
+        { id: "delivery", label: pickup ? "Store pickup" : "Estimated delivery · not due today",
+          amount: fee ?? null, unavailableLabel: "To be confirmed", zeroLabel: "Free" },
+        { id: "remaining", label: fee === undefined ? "Balance before delivery fee" : "Estimated balance after deposit",
+          amount: productTotal - amountDue + (fee ?? 0) },
+      );
+      return rows;
+    }
     case "payment-confirmation":
       return [{ id: "paid", label: "Payment confirmed", amount: document.confirmedAmount, emphasis: true },
         ...(document.verifiedRemaining === null ? [] : [

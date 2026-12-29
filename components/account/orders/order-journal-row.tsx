@@ -57,9 +57,8 @@ export function describeOrderExhibit(order: Order, record?: OrderDesignSnapshot 
   const status = orderCustomerStatus(stage);
   const progress = stage === orderDesignPhase && design ? orderDesignProgress(design.rings) : undefined;
   const title = progress?.title ?? status.label;
-  const action = stage === "AWAITING_P2" && design?.issuedP2QuoteId
-    ? "Review quote and pay P2" : progress?.action ?? orderJournalAction(stage);
-  const note = stage === "PENDING_FINAL_QUOTE" ? orderStageNote(stage) : undefined;
+  const action = progress?.action ?? orderJournalAction(stage);
+  const note = orderStageNote(stage);
   const rings: ArtworkRing[] = record?.rings.filter(({ templateName }) => templateName) ?? guestArtwork ?? [];
   return { title, tone: status.tone, action, note, rings, ringCountLabel: order.itemsCount === 1 ? "1 ring" : `${order.itemsCount} rings` };
 }

@@ -123,106 +123,153 @@
 .versionList button { min-height: 2.75rem; font-weight: 720; }
 .memory { background: #e8edf0; }
 
-.documentDialog[data-order-document-overlay], .orderPrompt[data-slot="dialog-content"] {
-  color:#122a40;
-  background:radial-gradient(ellipse at 0% 0%,#d4e7f2,transparent 63%),#fcfaf4;
-  border-radius:clamp(1rem,2vw,1.65rem);
-  border:1px solid #fffaf1;
-  box-shadow:0 18px 90px #09263d33;
-  font-family:var(--luminous-sans);
+.documentOverlay[data-slot="dialog-overlay"] {
+  background: #1029406e;
+  backdrop-filter: blur(5px);
 }
-.documentDialog[data-order-document-overlay] {
-  padding:clamp(1rem,2.8vw,2.4rem);
-  gap:clamp(1rem,2.6vw,1.8rem);
-  grid-template-columns:minmax(0,1fr);
-  container-type: inline-size;
-  width: min(calc(100% - 2rem), 59rem);
+.documentDialog[data-order-document-overlay], .orderPrompt[data-slot="dialog-content"] {
+  color: #102c43;
+  font: 500 1rem/1.45 var(--luminous-sans);
+  background: #fcf9f2;
+  border: 0;
+  border-radius: 26px;
+  box-shadow: 0 30px 85px #04162440;
+  padding: clamp(1.2rem, 4vw, 3.2rem);
+  gap: 0;
+  grid-template-columns: minmax(0, 1fr);
+  width: min(calc(100% - 1.75rem), 1030px);
   max-width: none;
   overscroll-behavior: contain;
-  font-family: var(--luminous-sans);
+  overflow-wrap: anywhere;
 }
 .documentDialog > [data-slot="dialog-close"], .orderPrompt > [data-slot="dialog-close"] {
-  inset:clamp(.45rem,1.5vw,1rem) clamp(.45rem,1.5vw,1rem) auto auto;
-  border:1px solid #122a403d; color:#122a40; background:#ffffffa1;
+  position: absolute;
+  inset: clamp(.5rem, 1.5vw, 20px) clamp(.5rem, 1.5vw, 20px) auto auto;
+  z-index: 2;
+  width: 46px;
+  height: 46px;
+  border: 1px solid #112e4340;
+  color: #102c43;
+  background: #fffdf6ed;
+}
+.documentDialog > [data-slot="dialog-close"]:hover, .orderPrompt > [data-slot="dialog-close"]:hover {
+  background: #102c43;
+  color: white;
+}
+.documentDialog :is(button,a):not([aria-expanded]), .orderPrompt button {
+  text-decoration: none;
+  border-radius: 2rem;
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  height: auto;
 }
 .documentDialog .documentTitle, .orderPrompt [data-slot="dialog-title"] {
-  font:570 clamp(1.7rem,4.5vw,2.8rem)/1.12 var(--luminous-sans);
-  letter-spacing:-.05em; text-wrap:balance;
+  font: 600 clamp(2rem, 4.6vw, 49px)/1.12 var(--luminous-sans);
+  letter-spacing: -.072em;
+  text-wrap: balance;
 }
-.documentDialog .documentTitle, .orderPrompt > [data-slot="dialog-title"] { padding-inline-end:2.65rem; }
-:is(.documentTitle,.orderPrompt [data-slot="dialog-title"]) em {
-  font:italic 500 1.22em/1 var(--luminous-emphasis); letter-spacing:-.045em;
+.documentTitle em, .orderPrompt [data-slot="dialog-title"] em {
+  font: italic 500 1.22em/1 var(--luminous-emphasis);
+  letter-spacing: -.072em;
 }
-.orderPrompt [data-slot="dialog-title"] { font-size:clamp(1.35rem,4vw,2rem); }
-.orderPrompt [data-slot="dialog-description"] { color:#395467; }
-.orderPrompt article { background:#fffdf8; }
-.orderPrompt [data-slot="dialog-footer"] { background:transparent; }
-.documentDialog :is(button,a):not([aria-expanded]), .documentDialog .studioEntry button, .orderPrompt button { border-radius:2rem; }
-.documentSilk {
-  position:absolute; right:0; top:.45rem; width:48%; height:5.9rem;
-  fill:none; stroke:#477896; stroke-width:.8; opacity:.44; pointer-events:none;
-  mask-image:linear-gradient(90deg,transparent,#000 69%);
-}
-@container (max-width:39rem) { .documentSilk { display:none; } }
-.documentDialog :is(button,a):not([role=tab],[data-slot="dialog-close"]), .orderPrompt button {
-  min-height:44px; max-width:100%; white-space:normal; height:auto;
-}
-.documentDialog > [data-slot="dialog-close"]:hover,.orderPrompt > [data-slot="dialog-close"]:hover { background:#122a40; color:white; }
-.documentDialog .documentTitle:focus { outline: none; }
-.documentDialog[data-order-document-overlay].ringDetailsDialog { width: min(calc(100% - 1.25rem), 61rem); }
 .dialogRingReference {
-  position:absolute;
-  right:clamp(4rem,7vw,5rem);
-  top:calc(clamp(.45rem,1.5vw,1rem) + 22px);
-  translate:0 -50%;
-  background:var(--folio-paper); border-radius:2rem; padding:.35rem .78rem;
-  font-variant-numeric:tabular-nums;
-  color: #735531;
-  font-size: .8125rem;
-  font-weight: 735;
-  letter-spacing: .045em;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .25rem 1.35rem;
+  margin-bottom: 18px;
+  font-size: 1rem;
+  color: #81551c;
 }
-@media (max-width:42rem) {
-  .dialogRingReference { position:static; translate:none; background:none; padding:0; margin-block:-.4rem -.45rem; }
+.dialogRingReference span { color: #43607a; font-size: .82rem; letter-spacing: .065em; }
+
+/* The notches and the silk share a single surface across both tabs. */
+.documentDialog.ringDetailsDialog:has(.dialogRingArt) {
+  width: min(calc(100% - 1.75rem), 1080px);
+  background: transparent;
+  box-shadow: none;
+  filter: drop-shadow(0 30px 44px #071e3855);
+  padding: 0;
+  border-radius: 22px;
 }
-.dialogRingLayout { display: grid; min-inline-size: 0; gap: clamp(.9rem, 3.2cqi, 1.65rem); align-items: start; }
+.dialogRingLayout { min-width: 0; }
+.dialogRingContent:only-child .dialogRingReference { padding-inline-end: 50px; }
+.documentDialog:not(:has(.transaction, .dialogRingLayout)) { padding-top: 65px; }
+.dialogRingArt:empty { min-height: 320px; background: transparent; }
+.dialogRingLayout[role="status"] { min-height: min(516px, 75dvh); }
+.dialogRingLayout:has(.dialogRingArt) {
+  display: grid;
+  grid-template-columns: 38% minmax(0,1fr);
+  align-items: center;
+  background:
+    url("/showcase/anthology/ring-ticket.svg") center / 100% 100% no-repeat,
+    url("/showcase/anthology/ocean-swell-soft.webp") calc(50% - min(31vw - .5425rem, 334.8px)) 54% / auto 110% no-repeat,
+    radial-gradient(ellipse 51% 95% at 0% 48%,#0b223d,#112f4c 42%,#305775 57%,#98baca 71%,#dce8ed 82%,#fcf9f2);
+  mask: radial-gradient(21px at 38% 0%, transparent 97%, black),
+    radial-gradient(21px at 38% 100%, transparent 97%, black);
+  mask-composite: intersect;
+}
 .dialogRingArt {
   display: grid;
-  min-inline-size: 0;
-  place-items: center;
-  min-block-size: clamp(8rem, 35cqi, 20rem);
-  padding: .7rem;
-  border-radius: .65rem;
+  justify-items: center;
+  align-content: center;
+  gap: 13px;
+  min-width: 0;
+  padding-block: 32px;
 }
-.dialogRingArt:is(figure) {
-  border-radius:1rem;
-  background: radial-gradient(ellipse 44% 56% at 50% 45%,#fff0cd,transparent),
-    linear-gradient(145deg,#ecf4f4bf,#a7c9dfc2),
-    url("/showcase/anthology/silk-descent-soft.webp") 50% 57% / cover;
-}
-.dialogRingPortrait {
+.dialogRingArt .dialogRingPortrait {
   position: relative;
-  place-self: center;
-  width: min(76%, clamp(7rem, 32cqi, 15rem));
+  width: 82%;
   aspect-ratio: 1;
   background: transparent;
+  filter: drop-shadow(8px 17px 15px #06172930);
 }
 .dialogRingPortrait > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-.dialogRingArt figcaption { color: var(--folio-muted); font-size: .8125rem; }
-.dialogRingContent { min-inline-size: 0; display: grid; gap: .7rem; overflow-wrap: anywhere; }
-.dialogRingContent h3 { letter-spacing:-.028em; font: 710 clamp(1.23rem, 3.5cqi, 1.7rem)/1.25 var(--luminous-sans); }
-.dialogRingVersion { color: var(--folio-muted); font-size: .875rem; }
-.dialogRingSpecs {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.8rem), 1fr));
-  gap: .85rem 1.15rem;
-  padding-block: .7rem .25rem;
+.dialogRingArt figcaption { color: #ffe2ae; font-size: .875rem; }
+.dialogRingContent { min-width: 0; }
+.dialogRingArt + .dialogRingContent { padding: 65px clamp(28px,5vw,55px) 55px; }
+.dialogRingContent > h3 {
+  margin: 22px 0 25px;
+  font: 700 clamp(1.25rem,2.4vw,25px)/1.34 var(--luminous-sans);
+  letter-spacing: -.036em;
+  text-wrap: balance;
 }
-.dialogRingSpecs dt { color: var(--folio-muted); font-size: .855rem; }
-.dialogRingSpecs dd { font-size: .95rem; font-weight: 675; }
-.dialogRingTabs { max-inline-size: 100%; min-height: 2.9rem; background: #dae8ee; border-radius:2rem; padding:.22rem; }
-.dialogRingTabs button { padding-inline: clamp(.36rem,1.6cqi,1rem); color: var(--folio-ink); font-weight: 675; font-size:clamp(.76rem,2cqi,.95rem); }
-.dialogRingTabs button[data-state="active"] { color: #fffaf0; background: #203644; box-shadow: none; }
+.dialogRingContent [data-slot="tabs"] { gap: 24px; }
+.dialogRingVersion { color: #4b6276; font-size: .95rem; font-weight: 650; }
+.dialogRingSpecs, .transactionFacts {
+  display: flex;
+  align-items: start;
+  flex-wrap: wrap;
+  gap: 1.3rem clamp(1.25rem,4vw,48px);
+  margin-top: 28px;
+}
+.dialogRingSpecs dt, .transactionFacts dt { color: #476074; font-size: .94rem; }
+.dialogRingSpecs dd, .transactionFacts dd { margin-top: 4px; font-size: 1.19rem; font-weight: 700; }
+.dialogRingSpecs dt svg { color: #87602b; margin-bottom: 10px; }
+.dialogRingContent .dialogRingTabs {
+  max-width: 100%;
+  height: auto;
+  padding: 4px;
+  border-radius: 30px;
+  background: #dfe9ed;
+}
+.documentDialog .dialogRingTabs button {
+  flex: 0 1 auto;
+  white-space: nowrap;
+  padding-inline: clamp(.5rem,1.65vw,19px);
+  color: #102c43;
+  font-weight: 650;
+  font-size: clamp(.8rem,1.5vw,15px);
+}
+.dialogRingTabs button[data-state="active"] { color: #fff; background: #102c43; box-shadow: none; }
+.historyHeading { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .7rem; }
+.historyHeading b { font-size: 1.15rem; }
+.historyHeading strong { color: #81551c; font-size: .9rem; }
+.historyHeading time { margin-left: auto; color: #476074; font-size: .9rem; }
+.historyHeading + .dialogRingSpecs { margin: .8rem 0 1.1rem; }
+.dialogRingContent ol .dialogRingSpecs { margin: .5rem 0; gap: 1rem 2rem; }
+.dialogRingContent ol .dialogRingSpecs dd { font-size: 1rem; }
 .studioEntry { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem .85rem; margin-block-start: .95rem; }
 .dialogRingLoading { display: grid; gap: .7rem; }
 .currentVersion {
@@ -241,58 +288,201 @@
 .currentVersionNumber { font: 675 clamp(1.3rem, 4.4cqi, 1.75rem)/1.25 var(--luminous-sans); }
 .currentVersionFacts { display: grid; gap: .18rem; font-size: .84rem; }
 
-@container (min-width: 36rem) {
-  .dialogRingLayout:has(> .dialogRingArt) { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); }
+/* A — transaction and invoice */
+.documentDialog:has(.transaction) {
+  padding: 0;
+  background: radial-gradient(ellipse at 79% 35%,#fff0c7,#dcecf3 20%,transparent 48%),linear-gradient(110deg,#fffcf5 42%,#bad7ea);
 }
-.documentDialog[data-order-document-overlay][data-transaction-dialog] { width: min(calc(100% - 1.25rem), 54rem); }
-.transaction { display: grid; min-width: 0; gap: clamp(.95rem, 3.5cqi, 1.8rem); }
-.transactionHero, .documentAmount {
-  display:grid;
-  align-content:center;
-  min-width:0;
-  gap:.62rem;
-  color:var(--folio-ink);
-  overflow-wrap:anywhere;
-}
-.transactionHero[data-tone="waiting"] .transactionStatus { color:#80511b; }
-.transactionHero[data-tone="ended"] .transactionStatus { color:#853d30; }
-.transactionStatus, .documentAmount dt { display:flex; align-items:center; gap:.5rem; font-weight:720; font-size:1.05rem; }
-.transactionStatus svg { flex:none; }
-.transactionAmount, .documentAmount dd {
-  font:700 clamp(1.52rem,5.45cqi,3.1rem)/1.12 var(--luminous-sans);
-  font-variant-numeric:tabular-nums;
-  letter-spacing:-.05em;
-}
-.transactionStage { color:var(--folio-muted); font-size:1rem; font-weight:560; }
-.transactionLedger,.documentBody:has(> .documentAmount) > :is(dl[data-order-facts],.documentActions) { min-width:0; }
-.transactionLedger { display: grid; align-content: center; gap: 1rem; min-width: 0; }
-.transactionFacts { display: flex; flex-wrap: wrap; justify-content: start; gap: .72rem 1.45rem; overflow-wrap: anywhere; }
-.transactionFacts > div { min-width: 0; }
-.transactionFacts dt, .transactionReceipt p { color: var(--folio-muted); font-size: .855rem; }
-.transactionFacts dd { margin-block-start: .15rem; line-height: 1.35; font-weight: 650; }
-.transactionReceipt {
+.transaction {
   display: grid;
-  justify-items: start;
-  gap: .6rem;
-  border-block-start: 1px solid var(--folio-line);
-  padding-block-start: .85rem;
-  overflow-wrap: anywhere;
+  grid-template-columns: 58% 42%;
+  overflow: clip;
 }
-.transactionReceipt h3 { display:flex; align-items:center; gap:.44rem; font:700 1rem/1.3 var(--luminous-sans); margin-block-end:.3rem; }
-.transactionReceipt h3 svg { color: #785930; }
-.transactionReceipt > [aria-busy] { margin-block-start: 0; }
-.transactionActions { display: flex; flex-wrap: wrap; gap: .48rem; }
-@container (min-width: 31rem) {
-  .transaction { grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); }
-  .transactionLedger { border-left:1px solid #294d642b; padding-left:clamp(1rem,3.6cqi,2rem); }
-  .documentBody:has(> .documentAmount) > .documentAmount { align-self:stretch; }
+.transactionLedger { min-width: 0; padding: 55px 0 55px 51px; z-index: 1; }
+.transactionFacts { gap: 1rem 30px; }
+.transactionAmount, .documentAmount dd {
+  margin-top: 18px;
+  font-size: clamp(2rem,6vw,62px);
+  font-weight: 750;
+  letter-spacing: -.05em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.documentAmount dt { margin-top: 14px; color: #476074; }
+.documentAmount dd { margin-top: 3px; }
+.transactionReceipt { margin-top: 22px; }
+.transactionReceipt h3 { font-size: 1.06rem; font-weight: 700; font-family: var(--luminous-sans); letter-spacing: -.02em; }
+.transactionReceipt p { font-size: .94rem; color: #476074; }
+.transactionReceipt > [aria-busy], .transactionReceipt > button,
+.transactionActions, .transaction .documentActions { margin-top: 30px; }
+.transactionActions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.transactionLedger button, .orderPrompt form button {
+  min-height: 52px;
+  font-size: 1rem;
+  font-weight: 680;
+  padding-inline: 1.4rem;
+}
+.paymentArt {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  grid-column: 2;
+  grid-row: 1;
+  min-height: 380px;
+  pointer-events: none;
+}
+.paymentArt::before {
+  content: "";
+  position: absolute;
+  inset: 0 -12% 0 -35%;
+  background: url("/showcase/anthology/ocean-swell-soft.webp") 65% 65% / 160% 95% no-repeat;
+  mask-image: linear-gradient(90deg,transparent,black 42%);
+  transform: rotate(-13deg) translateY(13%);
+}
+.paper {
+  position: relative;
+  width: 188px;
+  height: 243px;
+  transform: rotate(12deg);
+  border-top: 5px solid #c69548;
+  padding: 25px 21px;
+  text-align: center;
+  background: linear-gradient(130deg,#fff 25%,#f2e7d4 85%);
+  box-shadow: 0 25px 42px #03254242,0 1px 4px #13314222;
+}
+.paper span { display: block; padding-top: 42px; font: 16px Georgia,serif; letter-spacing: .23em; background: url("/brand/memora-symbol.webp") top center / 57px 35px no-repeat; }
+.paper::before {
+  content: "";
+  position: absolute;
+  top: 99%;
+  left: 0;
+  width: 100%;
+  height: 7px;
+  background: radial-gradient(circle at bottom,transparent 4px,#f2e7d4 4.6px) 0 0 / 13.4px 7px repeat-x;
+}
+.paper::after {
+  content: "";
+  display: block;
+  margin-top: 28px;
+  height: 60px;
+  background: repeating-linear-gradient(#ac865485 0 2px,transparent 2px 14px);
+  mask: linear-gradient(black,black) left / 72% 100% no-repeat,repeating-linear-gradient(black 0 2px,transparent 2px 28px);
+}
+.seal { width: 171px; filter: drop-shadow(0 9px 9px #08203738); }
+.paper .seal { position: absolute; width: 110px; right: -46px; bottom: -24px; transform: rotate(-12deg); }
 
+/* C — the silk crosses the edge of the blue field, beneath the seal. */
+.orderPrompt[data-slot="dialog-content"] {
+  width: min(calc(100% - 1.75rem),830px);
+  text-align: center;
+  background: linear-gradient(#f0f6f8 26%,#fffcf5 67%);
+  padding: 0 0 42px;
+}
+.sealBanner {
+  display: grid;
+  place-items: end center;
+  position: relative;
+  isolation: isolate;
+  height: 179px;
+  padding-bottom: 4px;
+  margin-bottom: 10px;
+}
+.sealBanner::before, .sealBanner::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.sealBanner::before {
+  background: radial-gradient(ellipse at 50% 0,#41627e,#0b263f 80%);
+  clip-path: ellipse(76% 73% at 50% 0);
+}
+.sealBanner::after { background: url("/showcase/anthology/silk-descent-soft.webp") center 58% / 106% 136% no-repeat; }
+.orderPrompt [data-slot="dialog-header"] { gap: 0; text-align: center; }
+.orderPrompt .promptRef { margin: 3px 20px 10px; color: #81551c; font-weight: 700; }
+.orderPrompt [data-slot="dialog-description"]:not(:global(.sr-only)) {
+  max-width: 49ch;
+  margin: 18px auto 24px;
+  padding-inline: 20px;
+  color: #284761;
+  font-size: 1.1rem;
+  line-height: 1.55;
+}
+.orderPrompt > form { width: min(100%, 714px); margin-inline: auto; padding-inline: 22px; }
+.orderPrompt > form:has(textarea) { text-align: left; gap: .45rem; }
+.orderPrompt button:not(:disabled):hover { filter: brightness(1.08); }
+.orderPrompt textarea { margin-top: 5px; background: #fffefa; border-color: #9eb0bc; font-size: 1rem; }
+.orderPrompt label { font-size: 1rem; font-weight: 600; }
+.orderPrompt article { font-size: 1.07rem; }
+.orderPrompt [data-slot="dialog-footer"], .orderPrompt form:has(textarea) > div:last-child {
+  display: flex;
+  flex-flow: row wrap;
+  justify-content: center;
+  gap: .75rem;
+  background: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  border: none;
+}
+@media (max-width: 800px) {
+  .dialogRingLayout:has(.dialogRingArt), .transaction { display: block; }
+  .dialogRingLayout:has(.dialogRingArt) {
+    mask: radial-gradient(13px at 0 180px, transparent 96%,black),radial-gradient(13px at 100% 180px, transparent 96%,black);
+    mask-composite: intersect;
+    background:
+      linear-gradient(transparent 85px,#fcf9f2 200px),
+      url("/showcase/anthology/ocean-swell-soft.webp") 48% -50px / auto 300px no-repeat,
+      linear-gradient(125deg,#0b253e,#29587b);
+  }
+  .dialogRingArt:empty { min-height: 0; }
+  .dialogRingArt { position: relative; height: 180px; padding: 0; }
+  .dialogRingArt .dialogRingPortrait { width: 160px; }
+  .dialogRingArt figcaption { position: absolute; right: 17px; bottom: 12px; color: #102c43; font-size: .75rem; }
+  .dialogRingArt + .dialogRingContent, .transactionLedger { padding: 20px clamp(17px,5vw,35px) 28px; }
+  .dialogRingContent > h3 { margin: 14px 0 18px; }
+  .dialogRingContent [data-slot="tabs"] { gap: 16px; }
+  .dialogRingReference { margin-bottom: 12px; gap: 4px 12px; font-size: .9rem; }
+  .dialogRingReference span { font-size: .72rem; }
+  .dialogRingSpecs, .transactionFacts { gap: 14px 20px; margin-top: 18px; }
+  .dialogRingSpecs dd, .transactionFacts dd { font-size: 1rem; }
+  .dialogRingSpecs dt svg { margin-bottom: 4px; }
+  .dialogRingSpecs dt, .transactionFacts dt { font-size: .85rem; }
+  .paymentArt { min-height: 176px; }
+  .paymentArt::before {
+    inset: -27px -50px;
+    transform: rotate(-9deg);
+    background-size: 110% 88%;
+    mask-image: linear-gradient(transparent 4%, black 30% 68%, transparent 92%);
+  }
+  .paper { position: absolute; transform: scale(.51) rotate(12deg); }
+  .documentDialog:has(.transaction) { background: radial-gradient(ellipse 90% 210px at 42% 13%,#fff0c6,#c4dded 49%,transparent),#fffcf5; }
+  .transactionLedger button, .orderPrompt form button { font-size: .93rem; min-height: 46px; padding-inline: 1rem; }
+  .transactionReceipt > [aria-busy], .transactionActions, .transaction .documentActions { margin-top: 20px; }
+  .sealBanner { height: 125px; }
+  .sealBanner .seal { width: 120px; }
+  .orderPrompt[data-slot="dialog-content"] { padding-bottom: 24px; }
+  .orderPrompt > form > .grid, .orderPrompt [data-slot="dialog-header"] { padding-inline: 0; }
+  .orderPrompt [data-slot="dialog-description"]:not(:global(.sr-only)), .orderPrompt article { font-size: 1rem; }
+}
+@media (max-width: 410px) {
+  .dialogRingArt .dialogRingPortrait { margin-right: 54px; width: 143px; }
+  .dialogRingContent .dialogRingTabs button { padding-inline: .45rem; }
+  .dialogRingArt figcaption { bottom: 6px; }
+  .dialogRingContent ol .dialogRingSpecs { gap: .5rem 1.25rem; }
+  .historyHeading + .dialogRingSpecs { gap: .6rem 1rem; }
+  .dialogRingContent ol .dialogRingSpecs > div, .historyHeading + .dialogRingSpecs > div {
+    display: flex;
+    align-items: baseline;
+    gap: .4rem;
+  }
+  .dialogRingContent ol .dialogRingSpecs dd, .historyHeading + .dialogRingSpecs dd { margin: 0; }
+  .documentDialog .documentTitle, .orderPrompt [data-slot="dialog-title"] { font-size: clamp(1.5rem,7.8vw,2rem); }
 }
 .document {
   display: grid;
   gap: 1rem;
 }
-.documentTitle { font: 540 clamp(2.25rem, 4.6vw, 4.3rem)/1 var(--font-serif); letter-spacing: -.04em; overflow-wrap: anywhere; }
 .documentHeader { display: grid; gap: .55rem; }
 .documentHeader .orderReference { color: #6c502f; }
 .documentBody { display: grid; min-width: 0; align-content: start; gap: 1rem; }
@@ -324,15 +514,7 @@
   }
 }
 
-@container (min-width: 37rem) {
-  .documentBody:has(> .documentAmount) {
-    grid-template-columns: minmax(0, .91fr) minmax(0, 1.09fr);
-    gap: 1rem clamp(1.2rem, 3vw, 2.5rem);
-    align-items: start;
-  }
-  .documentBody > .documentAmount { grid-row: span 2; border-right:1px solid #294d642b; padding-right:.5rem; }
-  .documentBody > .documentActions { align-self: end; }
-}
+
 
 @media (max-width: 43rem) {
   .ringStage { grid-template-columns: minmax(0, 1fr); }

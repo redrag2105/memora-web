@@ -54,7 +54,7 @@ export async function payOsResume(request: Request, scope: "account" | "guest") 
     const link = readPendingPayOsLink(await read(`/payments/${paymentId}`), orderId, paymentId, first);
     if (!link) return respond({ error: unavailable }, 409);
     const latest = await current();
-    if (!latest || latest.quoteId !== first.quoteId || latest.stage !== first.stage || latest.expiresAt !== first.expiresAt || latest.allNone !== first.allNone ||
+    if (!latest || latest.pricingSnapshotId !== first.pricingSnapshotId || latest.quoteId !== first.quoteId || latest.stage !== first.stage || latest.expiresAt !== first.expiresAt || latest.allNone !== first.allNone ||
         Date.parse(latest.expiresAt) <= Date.now() || sessionExpiry <= Date.now()) return respond({ error: unavailable }, 409);
     return respond({ url: link, expiresAt: latest.expiresAt });
   } catch (error) {

@@ -10,12 +10,10 @@ import { OrderDeliveryAppointment } from "./order-delivery-appointment";
 import { deliveryNoticeOrderHref } from "@/lib/delivery-appointment";
 import { GuestOrderSubviews } from "./orders/guest-order-subviews";
 import { OrderDocumentDialog, OrderDocumentLoading } from "./orders/order-document-frame";
-import { OrderQuoteReview } from "./orders/order-quote-review";
 import { GuestOrderVerification, GuestOrderVerificationLoading } from "./orders/guest-order-verification";
-import { guestAccessSuccess, guestConfirmationResponse, guestOrderFeedback, guestOrderMessages, orderSelection,
-  type AccessAction, type Selection, type QuoteConfirmation, type View } from "./orders/guest-order-view";
+import { guestAccessSuccess, guestOrderFeedback, guestOrderMessages, orderSelection,
+  type AccessAction, type Selection, type View } from "./orders/guest-order-view";
 import { OrderDetailSkeleton } from "./orders/order-detail-layout";
-import { useOrderTask } from "./orders/order-task";
 import { GuestOrderLink } from "@/components/account/guest-order-link";
 import { buttonVariants } from "@/components/ui/button";
 import { CustomerState } from "@/components/ui/customer-feedback";
@@ -24,18 +22,16 @@ import { OrderGallery } from "@/components/account/orders/order-gallery";
 import { fetchOrderView } from "@/components/account/orders/order-gallery-client";
 import { OrderMessage, OrderRetry } from "./orders/order-access";
 import access from "./orders/order-access.module.css";
-import { backToOrderGallery, closeOrderTask } from "@/components/account/orders/order-gallery-navigation";
-import { accountFinalQuoteDetailSchema, finalQuoteConfirmationInput } from "@/lib/account-final-confirmation";
+import { backToOrderGallery } from "@/components/account/orders/order-gallery-navigation";
 import { guestInvoiceViewSchema, guestOrderAccessChanged, guestOrdersPageSchema, guestOrderViewSchema, openGuestOrderChannel } from "@/lib/guest-orders";
 import { guestPaymentViewSchema } from "@/lib/guest-payments";
 import { OrderWriteBoundary } from "./orders/order-write-scope";
-import { getQuoteAttempt, quoteAttemptKey, setQuoteAttempt } from "./orders/quote-attempt";
 
 const ordersPath = "/api/guest/orders";
 const firstPage = { page: 1 };
 const panelClass = customerUi.panel;
 const buttonClass = buttonVariants({ variant: "customer-secondary", size: "customer", className: "w-fit" });
-const { unavailable, invoiceUnavailable, paymentUnavailable, confirmationUncertain } = guestOrderMessages;
+const { unavailable, invoiceUnavailable, paymentUnavailable } = guestOrderMessages;
 function isManualSubview(selection: Selection) {
   return Boolean(selection.invoice || selection.paymentId);
 }
@@ -49,12 +45,7 @@ export function GuestOrders({ initialOrderId, deliveryNoticeId, returnTo }: {
 }) {
   const router = useRouter();
   const navigate = useStorefrontNavigation();
-  const task = useOrderTask();
-  const quoteId = initialOrderId && task?.kind === "quote" ? task.id : undefined;
-  const quoteVersion = task?.kind === "quote" ? task.versionNo : undefined;
-  const initialSelection = useMemo<Selection>(() => ({ page: firstPage.page, orderId: initialOrderId,
-    quote: quoteId && quoteVersion ? { id: quoteId, versionNo: quoteVersion } : undefined,
-  }), [initialOrderId, quoteId, quoteVersion]);
+  const initialSelection = useMemo<Selection>(() => ({ ...firstPage, orderId: initialOrderId }), [initialOrderId]);
   const [view, setView] = useState<View>({ state: "loading" });
   const [documentSelection, setDocument] = useState<Selection>();
   const [retainedOrder, setRetainedOrder] = useState<Extract<View, { state: "order" }>>();
@@ -63,16 +54,13 @@ export function GuestOrders({ initialOrderId, deliveryNoticeId, returnTo }: {
   const [accessError, setAccessError] = useState<string>();
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [checkingPayment, setCheckingPayment] = useState(false);
-  const [quoteConfirmation, setQuoteConfirmation] = useState<QuoteConfirmation>();
   const [linked, setLinked] = useState(false);
   const activeRequest = useRef<AbortController | null>(null);
   const writeRequest = useRef<AbortController | null>(null);
-  const quoteAttempted = useRef(false);
   const accessChannel = useRef<BroadcastChannel | null>(null);
   const lastSelection = useRef<Selection>(firstPage);
   const moveFocus = useRef<"heading" | "confirmation" | false>(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  const confirmationFeedback = useRef<HTMLParagraphElement>(null);
   const linkHeading = useRef<HTMLHeadingElement>(null);
   const onAccountLinked = useCallback(() => {
     activeRequest.current?.abort();
@@ -88,16 +76,14 @@ export function GuestOrders({ initialOrderId, deliveryNoticeId, returnTo }: {
     const controller = new AbortController();
     const { signal } = controller;
     activeRequest.current = controller;
-    const document = Boolean(selection.quote || isManualSubview(selection));
+    const document = Boolean(isManualSubview(selection));
     const retained = retainedOrderRef.current?.result.order.id === selection.orderId ? retainedOrderRef.current : undefined;
     lastSelection.current = selection;
     moveFocus.current = document && focus === "heading" ? false : focus;
     if (!background) {
-      quoteAttempted.current = false;
       setAccessPending(undefined);
       setAccessError(undefined);
       setRefreshFailed(false);
-      setQuoteConfirmation(undefined);
       setDocument(document ? selection : undefined);
       setCheckingPayment(Boolean(selection.paymentId));
       setView((current) => selection.paymentId && current.state === "payment" && current.result.payment.id === selection.paymentId
@@ -109,10 +95,6 @@ export function GuestOrders({ initialOrderId, deliveryNoticeId, returnTo }: {
     }
     const query = new URLSearchParams(selection.orderId ? { order: selection.orderId } : { page: String(selection.page) });
     if (!selection.orderId && selection.status) query.set("status", selection.status);
-    if (selection.quote) {
-      query.set("quote", selection.quote.id);
-      query.set("quoteVersion", String(selection.quote.versionNo));
-    }
     const readInvoice = selection.invoice && !background;
     const paymentId = background ? undefined : selection.paymentId;
     const errorMessage = selection.invoice ? invoiceUnavailable : selection.paymentId ? paymentUnavailable : unavailable;
@@ -139,7 +121,6 @@ export function GuestOrders({ initialOrderId, deliveryNoticeId, returnTo }: {
           setDocument(undefined);
           moveFocus.current = "heading";
           setRefreshFailed(false);
-          setQuoteConfirmation(undefined);
           setView({ state: guestOrderFeedback.safeParse(payload).data?.verification === "pending" ? "otp" : "email" });
         } else if (!response.ok) {
           if (background && ![403, 404, 409, 410].includes(response.status)) setRefreshFailed(true);
@@ -160,22 +141,6 @@ export function GuestOrders({ initialOrderId, deliveryNoticeId, returnTo }: {
           const result = guestPaymentViewSchema.parse(payload);
           if (result.orderId !== selection.orderId || result.payment.id !== paymentId) throw new Error(paymentUnavailable);
           setView({ state: "payment", selection, result });
-        } else if (selection.quote) {
-          const result = accountFinalQuoteDetailSchema.parse(payload);
-          if (!selection.orderId || result.quote.id !== selection.quote.id || result.quote.versionNo !== selection.quote.versionNo ||
-              (result.confirmation && (result.confirmation.orderId !== selection.orderId || result.confirmation.quoteId !== selection.quote.id))) {
-            throw new Error(unavailable);
-          }
-          const key = quoteAttemptKey("guest", selection.orderId, result.quote);
-          if (getQuoteAttempt(key) && !result.confirmation && result.review) {
-            quoteAttempted.current = true;
-            setQuoteConfirmation({ state: "check", message: confirmationUncertain });
-          } else {
-            quoteAttempted.current = false;
-            setQuoteAttempt(key);
-            setQuoteConfirmation(undefined);
-          }
-          setView({ state: "quote", selection, result });
         } else if (selection.orderId) {
           const result = guestOrderViewSchema.parse(payload);
           if (result.order.id !== selection.orderId) throw new Error(unavailable);
@@ -239,20 +204,15 @@ export function GuestOrders({ initialOrderId, deliveryNoticeId, returnTo }: {
 
   useEffect(() => {
     if (view.state !== "loading" && moveFocus.current) {
-      const target = moveFocus.current === "confirmation" && view.state === "quote" && view.result.confirmation
-        ? confirmationFeedback : heading;
       moveFocus.current = false;
-      target.current?.focus();
+      heading.current?.focus();
     }
   }, [view]);
 
-  useEffect(() => {
-    if (quoteConfirmation?.state === "check" || quoteConfirmation?.state === "confirmed") confirmationFeedback.current?.focus();
-  }, [quoteConfirmation]);
 
   useEffect(() => {
     const recheck = () => {
-      if (!linked && !activeRequest.current && ["list", "order", "quote", "invoice", "payment"].includes(view.state)) {
+      if (!linked && !activeRequest.current && ["list", "order", "invoice", "payment"].includes(view.state)) {
         load(lastSelection.current, false, true);
       }
     };
@@ -299,7 +259,7 @@ export function GuestOrders({ initialOrderId, deliveryNoticeId, returnTo }: {
       }
       else {
         moveFocus.current = "heading";
-        setQuoteConfirmation(undefined);
+
         setDocument(undefined);
         retainedOrderRef.current = undefined;
         setRetainedOrder(undefined);
@@ -323,67 +283,25 @@ export function GuestOrders({ initialOrderId, deliveryNoticeId, returnTo }: {
     if (typeof value !== "string") return;
     void updateAccess(view.state === "email" ? { action: "request", email: value.trim() } : { action: "confirm", otp: value });
   }
-  async function confirmQuote() {
-    if (activeRequest.current || writeRequest.current || refreshFailed || quoteAttempted.current ||
-      view.state !== "quote" || !view.result.review || view.result.confirmation) return;
-    const input = finalQuoteConfirmationInput.safeParse({
-      orderId: view.selection.orderId, quoteId: view.result.quote.id, quoteVersion: view.result.quote.versionNo,
-      snapshot: view.result.review.snapshot, acknowledged: true,
-    });
-    if (!input.success) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    activeRequest.current = controller;
-    writeRequest.current = controller;
-    quoteAttempted.current = true;
-    const key = quoteAttemptKey("guest", input.data.orderId, view.result.quote);
-    setQuoteAttempt(key, "confirm");
-    setQuoteConfirmation({ state: "sending" });
-    try {
-      const response = await fetch(`${ordersPath}/confirmation`, {
-        method: "POST", signal, cache: "no-store", credentials: "same-origin", redirect: "error",
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify(input.data),
-      });
-      const payload: unknown = await response.json().catch(() => undefined);
-      signal.throwIfAborted();
-      if (!response.ok) {
-        if ([400, 401, 403, 404, 409].includes(response.status)) setQuoteAttempt(key);
-        if ([401, 403, 404, 410].includes(response.status)) { writeRequest.current = null; load(view.selection); }
-        else setQuoteConfirmation({ state: "check", message: guestOrderFeedback.safeParse(payload).data?.error ?? confirmationUncertain });
-        return;
-      }
-      const { confirmation } = guestConfirmationResponse.parse(payload);
-      if (confirmation.orderId !== input.data.orderId || confirmation.quoteId !== input.data.quoteId) throw new Error(confirmationUncertain);
-      setQuoteAttempt(key);
-      setQuoteConfirmation({ state: "confirmed", receipt: confirmation });
-    } catch {
-      if (!signal.aborted) setQuoteConfirmation({ state: "check", message: confirmationUncertain });
-    } finally {
-      if (activeRequest.current === controller) activeRequest.current = null;
-      if (writeRequest.current === controller) writeRequest.current = null;
-    }
-  }
 
   const auth = view.state === "email" || view.state === "otp";
   const canEndAccess = !auth && view.state !== "loading";
-  const pending = accessPending !== undefined || quoteConfirmation?.state === "sending";
+  const pending = accessPending !== undefined;
   const overview = view.state === "order" ? view : documentSelection && retainedOrder?.result.order.id === documentSelection.orderId ? retainedOrder : undefined;
   const closeDocument = () => {
     if (!documentSelection) return;
-    load(initialSelection.quote ? initialSelection : orderSelection(documentSelection), false);
+    load(orderSelection(documentSelection), false);
   };
-  const readingDocument = documentSelection?.quote ? documentSelection.quote : undefined;
   const documentContent = documentSelection && <>
     {view.state === "loading" && <OrderDocumentLoading transaction={Boolean(documentSelection.paymentId)} />}
     {view.state === "error" && <CustomerState title="Could not load these details" description={view.message} error>
       <button type="button" className={buttonClass} onClick={() => load(documentSelection)}>Retry</button>
     </CustomerState>}
-    {(view.state === "quote" || view.state === "invoice" || view.state === "payment") &&
-      <GuestOrderSubviews {...{ view, pending, checkingPayment, load, quoteConfirmation, confirmationFeedback, setQuoteConfirmation }}
-        confirmQuote={() => void confirmQuote()} />}
+    {(view.state === "invoice" || view.state === "payment") &&
+      <GuestOrderSubviews orderNo={overview?.result.order.orderNo} {...{ view, pending, checkingPayment, load }} />}
   </>;
   const errorBack: false | "" | undefined | { label: string; selection: Selection } = view.state === "error" && view.selection.orderId && (
-    view.selection.quote || isManualSubview(view.selection) ? { label: "Back to order", selection: orderSelection(view.selection) }
+    isManualSubview(view.selection) ? { label: "Back to order", selection: orderSelection(view.selection) }
         : { label: "Back to orders", selection: { page: view.selection.page, status: view.selection.status } }
   );
   if (linked) return <OrderMessage scene="linked" guest heading={linkHeading} title={<>Orders <em>linked</em></>}
@@ -429,7 +347,7 @@ export function GuestOrders({ initialOrderId, deliveryNoticeId, returnTo }: {
     <OrderRetry pending={pending} onClick={() => load(accessError ? initialSelection : view.selection)}>
       {accessError ? "Check verification status" : "Try again"}
     </OrderRetry>
-    {errorBack ? <button type="button" disabled={pending} onClick={() => view.selection.quote ? closeOrderTask() :
+    {errorBack ? <button type="button" disabled={pending} onClick={() =>
       errorBack.selection.orderId ? load(errorBack.selection) : backToOrderGallery(true)}>{errorBack.label}</button>
       : <Link href="/orders">View account orders</Link>}
   </OrderMessage>;
@@ -456,10 +374,8 @@ export function GuestOrders({ initialOrderId, deliveryNoticeId, returnTo }: {
           panelClass={panelClass} buttonClass={buttonClass} onGuestAccessExpired={() => load(overview.selection, false)} />
       </div> :
         <GuestOrderOverview result={overview.result} selection={overview.selection} {...{ pending, load, heading }}
-          quoteReview={readingDocument && { quote: readingDocument, content: <OrderQuoteReview key={`${readingDocument.id}/${readingDocument.versionNo}`}
-            quote={readingDocument} closeDisabled={pending}>{documentContent}</OrderQuoteReview> }}
           back={<button type="button" className={buttonClass} disabled={pending} onClick={() => backToOrderGallery(true)}><ArrowLeft size={16} aria-hidden /> Back to orders</button>} />)}
-      {documentSelection && !readingDocument && <OrderDocumentDialog title={guestDocumentTitle(documentSelection)} close={closeDocument} closeDisabled={pending} transaction={Boolean(documentSelection.paymentId)}>
+      {documentSelection && <OrderDocumentDialog title={guestDocumentTitle(documentSelection)} close={closeDocument} closeDisabled={pending} transaction={Boolean(documentSelection.paymentId)}>
         {documentContent}
       </OrderDocumentDialog>}
       </OrderWriteBoundary>

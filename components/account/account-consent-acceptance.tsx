@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
-import { CheckCircle2, FileText, X } from "lucide-react";
+import { CheckCircle2, FileText } from "lucide-react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PromptSeal } from "./orders/order-seal";
 import documentStyles from "./orders/order-folio.module.css";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { acceptanceReview } from "@/lib/account-consent-acceptance";
@@ -17,9 +18,8 @@ const problem = z.object({ error: z.string() });
 type Review = z.infer<typeof acceptanceReview>;
 type Option = Extract<Review, { state: "ready" }>["options"][number];
 
-function scopeLabel({ consentType, ringNumbers }: Option) {
-  const kind = consentType === "FINGERPRINT_PROCESSING" ? "Fingerprint" : "SoundWave";
-  return `${kind} · ${ringNumbers.length === 1 ? "Ring" : "Rings"} ${ringNumbers.join(" and ")}`;
+function scopeLabel({ ringNumbers }: Option) {
+  return `Fingerprint · ${ringNumbers.length === 1 ? "Ring" : "Rings"} ${ringNumbers.join(" and ")}`;
 }
 
 export function AccountConsentAcceptance({ orderId, complete, openAfterPayment, refresh }: {
@@ -128,22 +128,17 @@ export function AccountConsentAcceptance({ orderId, complete, openAfterPayment, 
   return <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
     <p className="flex-1 text-sm text-customer-muted">
       {declined ? "You haven’t given consent. You can review it again when you’re ready."
-        : "Read the consent for your ring before sharing a recording or fingerprint."}
+        : "Read the consent for your ring before sharing your fingerprint."}
     </p>
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild><Button variant="customer-secondary" size="customer"><FileText size={16} aria-hidden /> Review consent</Button></DialogTrigger>
-      <DialogContent appearance="customer" showCloseButton={false}
-        className={`${documentStyles.orderPrompt} max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-3xl gap-0 overflow-y-auto overscroll-contain p-0 sm:max-w-3xl sm:p-0`} data-lenis-prevent>
-        <DialogHeader className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 px-5 pt-5 sm:px-7">
-          <div className="grid min-w-0 gap-2">
-            <DialogTitle>Personalization <em>consent</em></DialogTitle>
-            <DialogDescription>Review how Memora will process the source for the rings listed below.</DialogDescription>
-          </div>
-          <DialogClose asChild>
-            <Button type="button" variant="customer-icon" size="customer-icon" aria-label="Close" disabled={pending === "save"}>
-              <X size={17} aria-hidden />
-            </Button>
-          </DialogClose>
+      <DialogContent appearance="customer" showCloseButton={pending !== "save"}
+        className={documentStyles.orderPrompt} overlayClassName={documentStyles.documentOverlay}>
+        <PromptSeal kind="consent" />
+        <DialogHeader>
+          {review?.state === "ready" && option && <p className={documentStyles.promptRef}>{scopeLabel(option)} · Policy {review.policyVersion}</p>}
+          <DialogTitle>Fingerprint <em>consent</em></DialogTitle>
+          <DialogDescription className="sr-only">Review how Memora will process your fingerprint for the selected rings.</DialogDescription>
         </DialogHeader>
         {pending === "read" && <div role="status" className="grid gap-3 px-5 pt-4 pb-5 sm:px-7" data-loading-region>
           <span className="sr-only">Loading the consent policy…</span>
@@ -166,15 +161,12 @@ export function AccountConsentAcceptance({ orderId, complete, openAfterPayment, 
                   onChange={() => setSelected(item.proof)} />{scopeLabel(item)}
               </label>)}
             </fieldset>}
-            <article className="grid gap-3 rounded-xl border border-customer-border/35 bg-customer-surface px-4 py-4 text-sm sm:px-5">
-              <header>
-                <h3 className="font-serif text-[1.65rem] leading-tight wrap-anywhere">{option.content.title}</h3>
-                <p className="mt-1 text-xs text-customer-muted">{scopeLabel(option)} · Policy {review.policyVersion}</p>
-              </header>
+            <article className="grid gap-2" aria-label={option.content.title}>
+              <h3 className="sr-only">{option.content.title}</h3>
               {option.content.paragraphs.map((paragraph, index) => <p className="wrap-anywhere leading-relaxed" key={index}>{paragraph}</p>)}
             </article>
-            <label className="flex cursor-pointer items-start gap-2 rounded-lg bg-ring-background-warm p-3 text-sm">
-              <input className="mt-1 shrink-0 accent-ring-primary" type="checkbox" required checked={checked} disabled={pending === "save"}
+            <label className="flex cursor-pointer items-start justify-center gap-3 text-left font-medium">
+              <input className="mt-0.5 size-5 shrink-0 accent-ring-primary" type="checkbox" required checked={checked} disabled={pending === "save"}
                 onChange={(event) => {
                   const value = event.target.checked;
                   setAcknowledged((current) => {
@@ -188,11 +180,11 @@ export function AccountConsentAcceptance({ orderId, complete, openAfterPayment, 
             </label>
             {error && <p role="alert" className="text-sm text-customer-error">{error}</p>}
           </div>
-          <DialogFooter className="mx-0 mb-0 border-t border-customer-border/35 px-5 py-3 sm:px-7">
-            <Button type="button" variant="customer-secondary" size="customer" disabled={pending === "save"}
-              onClick={() => { setDeclined(true); changeOpen(false); }}>Decline for now</Button>
+          <DialogFooter>
             <Button type="submit" variant="customer-primary" size="customer" disabled={writesBlocked || !checked}
               pending={pending === "save"} pendingLabel="Recording consent…">Accept consent</Button>
+            <Button type="button" variant="customer-secondary" size="customer" disabled={pending === "save"}
+              onClick={() => { setDeclined(true); changeOpen(false); }}>Decline for now</Button>
           </DialogFooter>
         </form>}
       </DialogContent>

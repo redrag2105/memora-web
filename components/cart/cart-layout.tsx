@@ -22,6 +22,7 @@ import { useCheckoutMotion } from "./use-checkout-motion";
 import { CheckoutRingThumbnail, checkoutBillItems } from "./checkout-summary";
 import type { CartBillItem } from "./cart-bill-items";
 import styles from "./cart.module.css";
+import scene from "@/components/ui/customer-scene.module.css";
 import commerce from "@/components/ui/luminous-commerce.module.css";
 
 export const cartAction = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" });
@@ -35,7 +36,7 @@ export function CartLayout({ count, notice, toolbar, items, busy, loading, summa
   const search = useSearchParams();
   const studio = studioReturnDestination(studioReturn ?? search.get("studio"));
   return (
-    <main id="top" className={cn(customerUi.page, commerce.page, styles.page)} data-route-loading={loading ? "Cart" : undefined}>
+    <main id="top" className={cn(customerUi.page, commerce.page, styles.page, scene.cart)} data-route-loading={loading ? "Cart" : undefined}>
       <div className={cn(commerce.container, styles.container)}>
         <nav className={commerce.crumb} aria-label="Breadcrumb"><Link href="/collection" className="hover:underline">Collection</Link> / <span aria-current="page">Shopping bag</span></nav>
         <header ref={motion} className={styles.header}>
@@ -48,7 +49,7 @@ export function CartLayout({ count, notice, toolbar, items, busy, loading, summa
             <Link href={studio ?? "/collection"}>{studio ? "Continue designing" : "Continue shopping"} <ArrowRight aria-hidden /></Link>
           </Button>}
         </header>
-        <div className={styles.workspace}>
+        <div className={cn(styles.workspace, scene.cartContent)}>
           <div className={styles.layout} data-summary={summary ? "" : undefined}>
             <section aria-label="Cart items" aria-busy={busy} className="min-w-0">
               {notice && <div className={styles.notice}>{notice}</div>}
@@ -100,14 +101,14 @@ export function CartSkeleton({ guest = false, studioReturn }: { guest?: boolean;
 }
 
 export function EmptyCart() {
-  return <CustomerState appearance="story" title="Your bag is empty"
+  return <CustomerState appearance="story" artwork="cart" title="Your bag is empty"
     description="Explore the collection and choose a ring to make your own.">
     <Link href="/collection">Explore collection</Link>
   </CustomerState>;
 }
 
 export function CartError({ message, children }: { message?: string; children: ReactNode }) {
-  return <CustomerState appearance="story" title="Bag unavailable"
+  return <CustomerState appearance="story" artwork="cart" title="Bag unavailable"
     description={message ?? "We couldn’t load your saved rings. Please try again."} error>
     {children}
   </CustomerState>;

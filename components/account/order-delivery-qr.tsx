@@ -29,7 +29,7 @@ export function OrderDeliveryQr({ orderId, scope, panelClass, buttonClass, picku
   pickup?: boolean; onGuestAccessExpired?: () => void;
 }) {
   const writesBlocked = useOrderWritesBlocked();
-  const label = pickup ? "pickup QR" : "delivery QR";
+  const label = pickup ? "pickup QR" : "delivery code & QR";
   const unavailable = `The ${label} is currently unavailable. Check again shortly.`;
   const id = useId();
   const active = useRef<AbortController | null>(null);
@@ -129,8 +129,9 @@ export function OrderDeliveryQr({ orderId, scope, panelClass, buttonClass, picku
     <section className={panelClass} aria-labelledby={`${id}-title`}>
       <h3 id={`${id}-title`} className="text-lg font-semibold">{pickup ? "Store pickup QR" : "Delivery QR"}</h3>
       {view?.state === "ready" && <div className="mt-3 space-y-2 text-sm">
+        {!pickup && <p className="text-3xl font-semibold tracking-widest tabular-nums">{view.qrToken}</p>}
         <QRCodeSVG value={view.qrToken} size={164} marginSize={3} title={`One-time ${label}`} className="max-w-full h-auto rounded-xl bg-white" />
-        <p>Anyone with this code can receive your order. Share it only with the intended recipient.</p>
+        <p>{pickup ? "Share this code only with the intended recipient." : "After inspecting the package, show this QR or tell the courier the six digits. No cash payment is needed."}</p>
         <p>Expires <time dateTime={view.expiresAt}>{dateTime.format(new Date(view.expiresAt))}</time> (Vietnam time).</p>
       </div>}
       {view?.state === "waiting" && <p role="status" className="mt-2 text-sm">{view.reason ? waitingMessages[view.reason]
@@ -158,7 +159,7 @@ export function OrderDeliveryQr({ orderId, scope, panelClass, buttonClass, picku
             {pending === "view" ? "Checking…" : view?.state === "ready" ? `Hide ${label}`
               : view?.state === "waiting" ? "Check again" : `Show ${label}`}
           </button>
-          {replaceSession && <button type="button" className={buttonClass} disabled={pending !== null || writesBlocked}
+          {pickup && replaceSession && <button type="button" className={buttonClass} disabled={pending !== null || writesBlocked}
             onClick={() => void perform({ action: "challenge", sessionId: replaceSession })}>
             {pending === "challenge" ? "Sending email…" : "Email a code to replace QR"}
           </button>}

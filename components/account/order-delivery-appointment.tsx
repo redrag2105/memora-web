@@ -87,8 +87,8 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
         setHomeDeliveryClosed(Boolean(reply.homeDeliveryClosed));
         const text = reply.response === "OK"
           ? "Reply recorded. Someone will be available to receive your order."
-          : reply.homeDeliveryClosed ? "This was your second decline. Your order will switch to Store pickup, and we’ll let you know when it’s ready."
-          : reply.deliveryUnscheduled ? "Your delivery slot was released. Choose a new date at no charge. You can decline one more proposed window before the order switches to Store pickup."
+          : reply.homeDeliveryClosed ? "Your order will switch to store pickup, and we’ll let you know when it’s ready."
+          : reply.deliveryUnscheduled ? "Your delivery slot was released. Choose a new date at no charge."
           : "Reply recorded. Your currently scheduled delivery has been kept.";
         setNotice({ error: false, text });
         if (reply.homeDeliveryClosed) onOrderUpdated?.();
@@ -98,7 +98,7 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
         if (date !== command.date) throw new Error("Unexpected booking date");
         setView({ date, payBy, booking: null });
         setRetry(null);
-        setNotice({ error: false, text: payBy ? "Your delivery date is held pending final payment." : "Your delivery date is confirmed." });
+        setNotice({ error: false, text: payBy ? "Your delivery date is held until you pay the balance." : "Your delivery date is confirmed." });
       } else {
         setView(deliveryAppointmentView.parse(payload));
         setRetry(null);
@@ -137,7 +137,7 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
       <h3 id={title} className="text-lg font-semibold">{noticeId ? "Confirm your delivery window" : "Delivery date"}</h3>
       {pending && !view && !notice && <CustomerLoading>Checking your delivery schedule…</CustomerLoading>}
       {view?.date && <p className="mt-2 text-sm">Scheduled for <time dateTime={view.date}>{formatDate.format(new Date(view.date))}</time> (Vietnam time).</p>}
-      {view?.payBy && <p className="mt-2 text-sm">Complete final payment by <time dateTime={view.payBy}>{formatDeadline.format(new Date(view.payBy))}</time> (Vietnam time) to keep this date.</p>}
+      {view?.payBy && <p className="mt-2 text-sm">Pay the balance by <time dateTime={view.payBy}>{formatDeadline.format(new Date(view.payBy))}</time> (Vietnam time) to keep this date.</p>}
       {view?.window && <div className="mt-3 space-y-2 rounded-xl border border-ring-primary/12 px-3 py-3 text-sm">
         {noticeId && noticeId !== view.window.noticeId && <p>The window in your message changed. Review the latest window below.</p>}
         <p>Expected delivery window <strong className="wrap-anywhere">{view.window.timeWindow}</strong> (Vietnam time)</p>
@@ -147,7 +147,7 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
             <button type="button" className={buttonClass} disabled={pending || writesBlocked} onClick={() => respondToWindow("OK")}>Someone can receive it</button>
             <button type="button" className={buttonClass} disabled={pending || writesBlocked} onClick={() => respondToWindow("NOT_AVAILABLE")}>No one can receive it</button>
           </div>
-          <p>If nobody is available, we’ll release the date at no charge. After two declines, your order switches to Store pickup.</p>
+          <p>If nobody is available, we’ll release the date at no charge. We’ll ask you to choose a new delivery date.</p>
         </>}
       </div>}
       {noticeId && view && !view.window && !notice && <p className="mt-2 text-sm">No delivery window is awaiting your reply.</p>}
@@ -177,14 +177,13 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
                 </select>
               </div>
               {view.date && <p className="text-sm">Changing the date keeps your delivery location and replaces the current schedule.</p>}
-              {view.booking.redelivery && <p className="text-sm">The redelivery fee must be paid before dispatch. Use the separate redelivery fee section to check payment.</p>}
               {view.booking.freeRebook && <p className="text-sm">There is no fee for booking a new date for this delivery.</p>}
               {view.booking.holdForPayment && <p className="text-sm">You can hold a delivery date now and complete final payment before the booking deadline.</p>}
               <button type="submit" className={buttonClass} disabled={pending || writesBlocked}>
                 {pending ? "Confirming…" : view.date ? "Reschedule delivery" : view.booking.holdForPayment ? "Hold delivery date" : "Book delivery"}
               </button>
             </form>
-          ) : view && !notice && <p className="mt-2 text-sm">No delivery dates are available to book here right now.</p>}
+          ) : view && !view.date && !notice && <p className="mt-2 text-sm">No delivery dates are available to book here right now.</p>}
           {notice?.error && !pending && <button type="button" className={`${buttonClass} mt-3`} onClick={() => void load()}>Try loading the schedule again</button>}
         </>
       )}

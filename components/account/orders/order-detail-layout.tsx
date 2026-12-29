@@ -1,13 +1,15 @@
 "use client";
 
-import { Children, useId, useState, type ComponentProps, type ReactNode, type Ref } from "react";
+import { Children, createContext, useContext, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode, type Ref } from "react";
 import { OrderTurntable } from "./order-turntable";
 import { OrderSelect } from "./order-fields";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
 import type { z } from "zod";
 import type { fulfillmentModeChangeSchema } from "@/lib/account-orders";
-import { ArrowDown, ChevronLeft, ChevronRight, PenTool, Gem, ReceiptText, ChevronDown, MessageCircle, Package, Truck } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
+import { ArrowDown, ChevronLeft, ChevronRight, PenTool, Gem, ReceiptText, ChevronUp, ChevronDown, MessageCircle, Package, Truck } from "lucide-react";
+import { useConciergeEntry } from "../concierge-entry";
+import { ConciergeMascot } from "../concierge-mascot";
+import { ReceivingCard } from "./receiving-card";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { useStorefrontSupport } from "@/components/ui/storefront-support";
 import { storeContactLink, storefrontLinks } from "@/lib/ui/storefront-links";
@@ -19,7 +21,6 @@ import { OrderRingThumbnail } from "./order-journal-row";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AccountQuoteSummary } from "@/lib/account-order-quote";
 import type { DesignPreviewDescriptor } from "@/lib/catalog/design-thumbnail";
-import galleryStyles from "./order-gallery.module.css";
 import styles from "./order-detail.module.css";
 
 export const detailSection = "min-w-0 border-t border-customer-border/35 py-4";
@@ -27,19 +28,41 @@ export const orderTime = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium",
 
 export function OrderSupportActions({ children }: { children: ReactNode }) {
   const support = useStorefrontSupport();
-  const action = storeContactLink(support) ?? (support.consultation ? storefrontLinks.consultation : undefined);
-  return <div className="flex flex-wrap items-start gap-3
+  const concierge = useConciergeEntry();
+  const contact = storeContactLink(support);
+  const invitation = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const card = invitation.current;
+    if (!card) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      card.toggleAttribute("data-chat-visible", entry.isIntersecting);
+    });
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [support.consultation]);
+  const chat = <><MessageCircle aria-hidden size={19} />{storefrontLinks.consultation.label}</>;
+  return <>
+    {support.consultation && <div ref={invitation} className={styles.invitation}>
+      <ConciergeMascot expression="guiding" sizes="420px" className={styles.guide} />
+      <div className={styles.invitationCopy}>
+        <h3>Questions about <em>your order?</em></h3>
+        <p>Ask about your ring, payments or what happens next.</p>
+      </div>
+      {concierge
+        ? <button type="button" aria-haspopup="dialog" aria-expanded={concierge.open}
+          onClick={event => concierge.show(event.currentTarget, "ai")}>{chat}</button>
+        : <StorefrontLink href={storefrontLinks.consultation.href}>{chat}</StorefrontLink>}
+    </div>}
+    <div className="flex flex-wrap items-start gap-3
     [&>section]:w-full [&>section]:border-0 [&>section]:p-0
     sm:[&>section:has(>button):not(:has(>p,>form))]:w-auto
     [&>section>button]:min-h-11 [&>section>button]:w-full sm:[&>section>button]:w-48">
     {children}
-    {action && <StorefrontLink href={action.href} className={buttonVariants({
-      variant: "customer-secondary", size: "customer", className: "min-h-11 w-full sm:w-48",
-    })}>
-      <MessageCircle aria-hidden size={17} />
-      {action.label}
+    {contact && <StorefrontLink href={contact.href} className="inline-flex items-center gap-2">
+      <MessageCircle aria-hidden size={17} />{contact.label}
     </StorefrontLink>}
-  </div>;
+    </div>
+  </>;
 }
 
 export function orderMoney(amount: number, currency: string) {
@@ -51,25 +74,25 @@ type OrderHeading = { orderNo: string; status: string; createdAt: string; fulfil
 
 export type OrderFinance = {
   label: string; amount: number; currency: string;
-  breakdown?: { label: string; amount: number }[]; paid?: number; remaining?: number; due?: number;
+  breakdown?: { label: string; amount: number; ringNumber?: number }[]; paid?: number; remaining?: number; due?: number;
 };
 
 export function quoteFinance(quote: AccountQuoteSummary): OrderFinance {
-  const { status, currency, totalAmount, subtotalAmount, deliveryAmount, adjustmentAmount } = quote;
+  const { currency, totalAmount, subtotalAmount, deliveryAmount, adjustmentAmount } = quote;
   const breakdown = subtotalAmount + deliveryAmount + adjustmentAmount === totalAmount ? [
     { label: "Rings and services", amount: subtotalAmount },
     ...(deliveryAmount ? [{ label: "Delivery", amount: deliveryAmount }] : []),
     ...(adjustmentAmount ? [{ label: "Adjustment", amount: adjustmentAmount }] : []),
   ] : undefined;
-  return { label: ["ACCEPTED", "CONFIRMED"].includes(status) ? "Confirmed quote total" : "Quoted total",
+  return { label: "Order total",
     amount: totalAmount, currency, breakdown };
 }
 
 const journey = [
   { label: "Deposit", statuses: ["AWAITING_P1"] },
-  { label: "Engraving", statuses: ["DESIGN_IN_PROGRESS", "PENDING_FINAL_QUOTE", "AWAITING_FINAL_CONFIRMATION", "AWAITING_P2"] },
+  { label: "Fingerprint", statuses: ["DESIGN_IN_PROGRESS"] },
   { label: "Crafting", statuses: ["PRODUCTION_AUTHORIZED", "IN_PRODUCTION"] },
-  { label: "Receiving", statuses: ["AWAITING_P3", "READY_FOR_HANDOVER"] },
+  { label: "Receiving", statuses: ["AWAITING_P3", "READY_FOR_FULFILLMENT", "READY_FOR_PICKUP", "WAITING_FOR_RESCHEDULE", "DELIVERY_FAILED", "READY_FOR_HANDOVER", "IN_TRANSIT", "OUT_FOR_DELIVERY"] },
 ] as const;
 
 function orderStage(code: string) {
@@ -95,7 +118,7 @@ function JourneyArc({ progress = 0 }: { progress?: number }) {
 }
 
 function OrderJourney({ code, personalized }: { code: string; personalized: boolean }) {
-  const steps = personalized ? journey : journey.filter(({ label }) => label !== "Engraving");
+  const steps = personalized ? journey : journey.filter(({ label }) => label !== "Fingerprint");
   const stage = orderStage(code);
   const current = code === "COMPLETED" ? steps.length : stage ? steps.indexOf(stage) : -1;
   if (current < 0) return null;
@@ -121,11 +144,20 @@ function OrderJourney({ code, personalized }: { code: string; personalized: bool
 
 type PreviewRing = ComponentProps<typeof OrderTurntable>["ring"] & { itemNo: number };
 
-function OrderPortrait({ pieces }: { pieces: PreviewRing[] }) {
-  const [selected, setSelected] = useState(() => {
-    const initial = typeof window !== "undefined" && window.history.state?.previewRing;
-    return pieces.find(piece => piece.itemNo === initial)?.itemNo ?? pieces[0]?.itemNo;
-  });
+function initialRing(pieces: PreviewRing[]) {
+  const initial = typeof window !== "undefined" && window.history.state?.previewRing;
+  return pieces.find(piece => piece.itemNo === initial)?.itemNo ?? pieces[0]?.itemNo;
+}
+
+const pageSize = 3;
+
+function ringOffset(pieces: PreviewRing[], itemNo: number) {
+  return Math.max(0, Math.floor(pieces.findIndex(piece => piece.itemNo === itemNo) / pageSize)) * pageSize;
+}
+
+function OrderPortrait({ pieces, selected, setSelected }: {
+  pieces: PreviewRing[]; selected: number; setSelected: (itemNo: number) => void;
+}) {
   const index = Math.max(0, pieces.findIndex(piece => piece.itemNo === selected));
   const ring = pieces[index];
   if (!ring) return null;
@@ -151,14 +183,60 @@ function jumpToSection(id: string) {
   target?.scrollIntoView({ block: "start", behavior: prefersReducedMotion() ? "instant" : "smooth" });
 }
 
-export function OrderDetailLayout({ order, back, heading, priority, rings, children, financialRecords, archivedQuote, finance, statusTitle, personalized, pieces, nextAction, directPayment }: {
+const RingPage = createContext<{ offset: number; count: number; move: (offset: number) => void } | null>(null);
+const SummaryPanels = createContext<{ active?: string | null; select: (id: string | null) => void } | null>(null);
+
+function RingPager({ prices = false }: { prices?: boolean }) {
+  const page = useContext(RingPage);
+  if (!page || page.count <= pageSize) return null;
+  const { offset, count, move } = page;
+  const end = Math.min(offset + pageSize, count);
+  const Previous = prices ? ChevronLeft : ChevronUp;
+  const Next = prices ? ChevronRight : ChevronDown;
+  return <div className={styles.pager}>
+    <button type="button" aria-label={prices ? "Previous ring prices" : "Previous rings"}
+      disabled={!offset} onClick={() => move(offset - pageSize)}><Previous aria-hidden size={17} /></button>
+    <span aria-live={prices ? "off" : "polite"}>{prices && "Rings "}{offset + 1}–{end} <span>of {count}</span></span>
+    <button type="button" aria-label={prices ? "Next ring prices" : "Next rings"}
+      disabled={end === count} onClick={() => move(end)}><Next aria-hidden size={17} /></button>
+  </div>;
+}
+
+function PriceBreakdown({ lines, currency, pieces }: {
+  lines: NonNullable<OrderFinance["breakdown"]>; currency: string; pieces: PreviewRing[];
+}) {
+  const page = useContext(RingPage);
+  const numbers = new Set(pieces.map(piece => piece.itemNo));
+  const linked = new Set(lines.flatMap(line => line.ringNumber ? [line.ringNumber] : []));
+  // Keep aggregate invoices and ambiguous lines intact. Their order is not a ring identifier.
+  const paged = page && page.count > pageSize && linked.size === numbers.size && [...linked].every(n => numbers.has(n));
+  const visible = paged && new Set(pieces.slice(page.offset, page.offset + pageSize).map(piece => piece.itemNo));
+  return <>
+    {paged && <RingPager prices />}
+    <dl className={styles.breakdownItems}>
+      {lines.map(({ label, amount, ringNumber }, index) => {
+        if (visible && ringNumber && !visible.has(ringNumber)) return null;
+        return <div key={index}>
+          <dt>{ringNumber ? <em><span className="sr-only">Ring </span>{String(ringNumber).padStart(2, "0")}</em>
+            : /delivery/i.test(label) && <Truck size={18} aria-hidden />}{label}</dt>
+          <dd>{orderMoney(amount, currency)}</dd>
+        </div>;
+      })}
+    </dl>
+  </>;
+}
+
+export function OrderDetailLayout({ order, invoice, support, hasHandover, receiving, back, heading, priority, rings, children, financialRecords, archivedQuote, finance, statusTitle, personalized, pieces, nextAction, directPayment }: {
   order: OrderHeading; back: ReactNode; heading: Ref<HTMLHeadingElement>; priority?: ReactNode; rings?: ReactNode; children: ReactNode;
-  financialRecords?: ReactNode; archivedQuote?: ReactNode; finance?: OrderFinance; statusTitle?: string; personalized?: boolean;
+  invoice?: ReactNode; support?: ReactNode; hasHandover: boolean; receiving?: ReactNode; financialRecords?: ReactNode; archivedQuote?: ReactNode; finance?: OrderFinance; statusTitle?: string; personalized?: boolean;
   pieces: PreviewRing[]; nextAction?: string; directPayment?: boolean;
 }) {
+  const [selected, select] = useState(() => initialRing(pieces));
+  const [start, move] = useState(() => ringOffset(pieces, selected));
+  const offset = Math.min(start, Math.max(0, Math.floor((pieces.length - 1) / pageSize) * pageSize));
+  const [active, selectPanel] = useState<string | null>();
   const status = orderCustomerStatus(order.status);
   const note = orderStageNote(order.status);
-  const method = order.fulfillmentMode === "DELIVERY" ? "Home delivery" : order.fulfillmentMode === "PICKUP" ? "Store pickup" : undefined;
   const paidShare = finance?.paid !== undefined && finance.amount > 0 && finance.paid >= 0 && finance.paid <= finance.amount
     ? finance.paid / finance.amount : undefined;
   const title = statusTitle ?? status.label;
@@ -169,11 +247,13 @@ export function OrderDetailLayout({ order, back, heading, priority, rings, child
       <header className={styles.statusIntro} data-order-scene-ready>
         <div className={styles.toolbar}>
           {back}
-          <button type="button" onClick={() => jumpToSection("order-payments")}><ReceiptText size={18} aria-hidden /> Order summary</button>
         </div>
         <div className={styles.stage}>
           {personalized !== undefined && <OrderJourney code={order.status} personalized={personalized} />}
-          <OrderPortrait pieces={pieces} key={order.orderNo} />
+          <OrderPortrait pieces={pieces} selected={selected} setSelected={itemNo => {
+            select(itemNo);
+            move(ringOffset(pieces, itemNo));
+          }} />
         </div>
         <div className={styles.statusCopy}>
           <p className={styles.meta}><span className="wrap-anywhere tabular-nums">{order.orderNo}</span>
@@ -188,66 +268,120 @@ export function OrderDetailLayout({ order, back, heading, priority, rings, child
         {inlinePayment && <div className={styles.directPayment}>{priority}</div>}
       </header>
       {!inlinePayment && priority && <div className={styles.priority} id="order-next" tabIndex={-1}>{priority}</div>}
-      <div className={styles.overview} id="order-overview" tabIndex={-1}>
-        <aside tabIndex={-1} id="order-payments" className={styles.summary} aria-labelledby="order-summary-title">
-          <div className={styles.summaryHeading}>
-            <h2 id="order-summary-title" className={styles.summaryTitle}>Order summary</h2>
-            {method && <p className={styles.receivingMethod}>
-              {order.fulfillmentMode === "DELIVERY" ? <Truck aria-hidden size={19} /> : <Package aria-hidden size={19} />}
-              {method}
-            </p>}
-          </div>
-          {finance && (
-            <dl className={styles.finances}>
-              <div className={styles.financeTotal}>
-                <dt>{finance.label}</dt>
-                <dd>
-                  <span className={cn(styles.summaryTotal, "wrap-anywhere tabular-nums")}>{orderMoney(finance.amount, finance.currency)}</span>
-                  {paidShare !== undefined && <span className={styles.balanceTrack} aria-hidden="true">
-                    <span style={{ inlineSize: `${paidShare * 100}%` }} />
-                  </span>}
-                </dd>
+      <RingPage.Provider value={{ offset, count: pieces.length, move }}>
+        <div className={styles.overview} id="order-overview" tabIndex={-1}>
+          {rings}
+          <div className={styles.paper}>
+            <aside tabIndex={-1} id="order-payments" className={styles.summary} aria-labelledby="order-summary-title">
+              <div className={styles.receiptBody}>
+                <div className={styles.summaryHeading}>
+                  <h2 id="order-summary-title" className={styles.summaryTitle}>Order <em>summary</em></h2>
+                </div>
+                {!finance && !invoice && <p className={styles.noTotal}>No order total is available yet.</p>}
+                {finance && (
+                  <dl className={styles.finances}>
+                    <div className={styles.financeTotal}>
+                      <dt>{finance.label}</dt>
+                      <dd>
+                        <span className={cn(styles.summaryTotal, "wrap-anywhere tabular-nums")}>{orderMoney(finance.amount, finance.currency)}</span>
+                        {paidShare !== undefined && <span className={styles.balanceTrack} aria-hidden="true">
+                          <span style={{ inlineSize: `${paidShare * 100}%` }} />
+                        </span>}
+                      </dd>
+                    </div>
+                    {finance.paid !== undefined && <div className={styles.financeFact}><dt>Paid</dt><dd className="tabular-nums">{orderMoney(finance.paid, finance.currency)}</dd></div>}
+                    {finance.remaining !== undefined && finance.remaining !== finance.due && <div className={styles.financeBalance}><dt>Balance</dt><dd className="tabular-nums">{orderMoney(finance.remaining, finance.currency)}</dd></div>}
+                    {finance.due !== undefined && <div className={styles.financeBalance}><dt>Due now</dt><dd className="tabular-nums">{orderMoney(finance.due, finance.currency)}</dd></div>}
+                  </dl>)}
+                <SummaryPanels.Provider value={{ active, select: selectPanel }}>
+                  <div className={styles.financialControls} onKeyDown={event => {
+                    if (event.key !== "Escape" || event.defaultPrevented) return;
+                    const trigger = event.currentTarget.querySelector<HTMLButtonElement>("button[aria-expanded=true]");
+                    if (trigger) {
+                      event.preventDefault();
+                      trigger.focus({ preventScroll: true });
+                      selectPanel(null);
+                    }
+                  }}>
+                    {!!finance?.breakdown?.length && <OrderDisclosure title="Price breakdown" flush>
+                      <PriceBreakdown lines={finance.breakdown} currency={finance.currency} pieces={pieces} />
+                    </OrderDisclosure>}
+                    {financialRecords}
+                  </div>
+                </SummaryPanels.Provider>
               </div>
-              {finance.paid !== undefined && <div className={styles.financeFact}><dt>Paid</dt><dd className="tabular-nums">{orderMoney(finance.paid, finance.currency)}</dd></div>}
-              {finance.remaining !== undefined && finance.remaining !== finance.due && <div className={styles.financeBalance}><dt>Balance</dt><dd className="tabular-nums">{orderMoney(finance.remaining, finance.currency)}</dd></div>}
-              {finance.due !== undefined && <div className={styles.financeBalance}><dt>Due now</dt><dd className="tabular-nums">{orderMoney(finance.due, finance.currency)}</dd></div>}
-            </dl>)}
-          <div className={styles.financialControls}>
-            {Boolean(finance?.breakdown?.length) && finance && <OrderDisclosure title="Price breakdown" flush>
-              <dl className={styles.breakdownItems}>
-                {finance.breakdown?.map(({ label, amount }, index) => <div key={index} className="flex min-w-0 items-baseline justify-between gap-3">
-                  <dt className="min-w-0 wrap-anywhere">{label}</dt>
-                  <dd className="font-semibold tabular-nums">{orderMoney(amount, finance.currency)}</dd>
-                </div>)}
-              </dl>
-            </OrderDisclosure>}
-            {financialRecords}
+              {invoice}
+            </aside>
           </div>
-          {order.fulfillmentModeChange && <p className={styles.fulfillmentChange}>
-            {order.fulfillmentModeChange.reason === "DELIVERY_DECLINES_EXHAUSTED"
-              ? "This order moved to Store pickup after two delivery windows were declined."
-              : "This order moved to Store pickup after two unsuccessful delivery attempts."}
-          </p>}
-        </aside>
-        {rings}
-      </div>
+        </div>
+      </RingPage.Provider>
       {archivedQuote}
-      <div className={styles.records}>{children}</div>
+      <div className={styles.records}>
+        {children}
+        <ReceivingCard order={order} balanceDue={(finance?.remaining ?? finance?.due ?? 0) > 0}
+          onReview={hasHandover && !receiving ? () => jumpToSection("order-next") : undefined} />
+        {receiving}
+        {support}
+      </div>
     </div>
   </div>;
 }
 
 export function OrderSection({ id, title, children, borderless, split }: { id: string; title: string; children: ReactNode; borderless?: boolean; split?: boolean }) {
-  return <section id={id} aria-labelledby={id + "-title"} className={cn(styles.recordSection, "scroll-mt-24", borderless && "border-t-0!", split && styles.splitSection)}>
-    <h2 id={id + "-title"} className={styles.sectionTitle}>{title}</h2>
+  return <section id={id} aria-labelledby={id + "-title"} className={cn(styles.recordSection, "scroll-mt-24", borderless && "border-t-0!")}>
+    <h2 id={id + "-title"} className={styles.sectionTitle}>{id === "order-handover" && (title === "Home delivery" ? <Truck aria-hidden /> : <Package aria-hidden />)}{title}</h2>
     {split ? <div className={styles.sectionContent}>{children}</div> : children}
   </section>;
 }
 
+const LiveTray = createContext(false);
+
 export function OrderRingGallery({ children }: { children: ReactNode }) {
+  const offset = useContext(RingPage)?.offset ?? 0;
+  const items = Children.toArray(children);
+  const tray = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  const hasItems = items.length > 0;
+  useEffect(() => {
+    if (!tray.current || near) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setNear(true);
+        observer.disconnect();
+      }
+    }, { rootMargin: "280px 0px" });
+    observer.observe(tray.current);
+    return () => observer.disconnect();
+  }, [hasItems, near]);
+  // Retain just the outgoing group until its exit ends. A reversal reuses the
+  // keyed page, and a rapid jump never accumulates hidden interactive controls.
+  const [slide, setSlide] = useState<{ current: number; leaving?: number }>({ current: offset });
+  if (slide.current !== offset) {
+    setSlide({ current: offset, leaving: prefersReducedMotion() ? undefined : slide.current });
+  }
+  if (!items.length) return null;
+  const pages = slide.leaving === undefined ? [offset] : [slide.leaving, offset];
   return <section id="order-rings" aria-labelledby="order-rings-title" className={styles.ringPanel}>
-    <h2 id="order-rings-title" className={styles.ringTitle}>Your <em>rings</em> <sup aria-hidden>{Children.count(children)}</sup></h2>
-    <ul className={styles.ringPlates}>{children}</ul>
+    <div className={styles.trayHeader}>
+      <h2 id="order-rings-title" className={styles.ringTitle}>Your <em>rings</em> <sup aria-hidden>{items.length}</sup></h2>
+    </div>
+    <div ref={tray} className={styles.ringDeck}>
+      <RingPager />
+      <div className={styles.ringWindow} data-paged={items.length > pageSize}
+        data-direction={slide.leaving === undefined ? undefined : offset > slide.leaving ? "up" : "down"}>
+        {pages.map(start => <ul key={start} inert={start !== offset} className={styles.ringPlates}
+          onAnimationEnd={event => {
+            if (event.target === event.currentTarget && start === offset) setSlide({ current: offset });
+          }}>
+          {/* Keep the outgoing canvases until the slide ends. The incoming
+              group uses the matching posters during motion, then shares the
+              hero's catalog cache and GLTFLoader geometry, not its camera. */}
+          <LiveTray.Provider value={near && start === (slide.leaving ?? offset)}>
+            {items.slice(start, start + pageSize)}
+          </LiveTray.Provider>
+        </ul>)}
+      </div>
+    </div>
   </section>;
 }
 
@@ -255,9 +389,12 @@ export function OrderRingRow({ itemNo, name, multiple, children, details, previe
   itemNo: number; name: string; multiple: boolean; children?: ReactNode; details?: ReactNode;
   preview?: DesignPreviewDescriptor; materialName?: string; review?: string;
 }) {
+  const live = useContext(LiveTray);
+  const poster = <OrderRingThumbnail design={preview} materialName={materialName} exhibition className={styles.portrait} />;
   return <li className={styles.ring}>
-    <div className={cn(galleryStyles.media, styles.ringArt)} aria-hidden>
-      <OrderRingThumbnail design={preview} materialName={materialName} exhibition className={styles.portrait} />
+    <div className={styles.ringArt}>
+      {live && preview ? <OrderTurntable number={itemNo} ring={{ templateName: name, materialName, preview }}
+        fallbackArtwork={() => poster} /> : poster}
     </div>
     <div className={styles.ringCopy}>
       {(multiple || review) && <p className={styles.ringReference}>
@@ -273,12 +410,18 @@ export function OrderRingRow({ itemNo, name, multiple, children, details, previe
 export function OrderDisclosure({ title, children, onOpen, defaultOpen = false, borderless = false, flush = false }: {
   title: string; children: ReactNode; onOpen?: () => void; defaultOpen?: boolean; borderless?: boolean; flush?: boolean;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [expanded, setExpanded] = useState(defaultOpen);
+  const panels = useContext(SummaryPanels);
   const panel = useId();
+  const open = panels?.active === undefined ? expanded : panels.active === panel;
   return <div className={flush ? styles.disclosureRow : borderless ? undefined : "border-b border-customer-border/30"}>
     <button type="button" aria-expanded={open} aria-controls={panel}
       className={cn(customerUi.disclosure, "flex w-full items-center justify-between gap-2 text-left hover:no-underline", flush ? styles.disclosureButton : "rounded-md px-2 hover:bg-customer-disabled/35")}
-      onClick={() => { if (!open) onOpen?.(); setOpen(!open); }}>
+      onClick={() => {
+        if (!open) onOpen?.();
+        if (panels) panels.select(open ? null : panel);
+        else setExpanded(!open);
+      }}>
       {title}<ChevronDown size={16} aria-hidden className={cn("shrink-0 motion-safe:transition-transform motion-safe:duration-200", open && "rotate-180")} />
     </button>
     <div id={panel} inert={!open} className={cn("grid motion-safe:transition-[grid-template-rows,opacity] motion-safe:duration-200",

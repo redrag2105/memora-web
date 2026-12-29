@@ -138,7 +138,6 @@ export function CustomDossierFixture() {
       <div className="grid justify-items-center gap-3 p-4">
         <p>Receiving · {order.receiving === "pickup" ? "Store pickup" : "Home delivery"}</p>
         {order.outstandingServices.includes("FINGERPRINT") && <p>Fingerprint capture is required in store after verified deposit.</p>}
-        {order.outstandingServices.includes("SOUNDWAVE") && <p>Provide your recording through the authorized source workflow after deposit.</p>}
         <Button variant="customer-secondary" onClick={() => setScreen("dossier")}>View simulated design</Button>
       </div>
     </CheckoutFrame>;
@@ -223,7 +222,7 @@ export function CustomDossierFixture() {
             <dl className="grid grid-cols-2 gap-2 text-sm">
               <dt>Material</dt><dd>{shownMaterial}</dd><dt>Finish</dt><dd>Polished</dd><dt>Ring size</dt><dd>13</dd>
               <dt>Gemstones</dt><dd>No gemstones</dd><dt>Personalization</dt>
-              <dd>{origin === "FROM_PRESET" ? "Fingerprint · Store capture" : "SoundWave · Recording deferred"}</dd>
+              <dd>{origin === "FROM_PRESET" ? "Fingerprint · Store capture" : "SoundWave · Studio recording"}</dd>
             </dl>
             {editing && <fieldset className="flex flex-wrap gap-2"><legend>Metal for revised design</legend>
               {["18K yellow gold", "18K white gold"].map((choice) => <button key={choice} type="button" className={studioSelection}

@@ -85,7 +85,7 @@ function SignatureEditor({ atelier, session, bodyId, studio, studioBody, onPendi
     onPendingEdit(dirty ? { kind: "engraving", apply: ready ? apply : undefined,
       applyLabel: entry.textForReview ? "Save engraving text" : preferenceOnly ? "Save service preference" : "Apply preview",
       reason: ready ? undefined : conflict || textError || (audioBusy ? "Your audio preview is still being processed."
-        : needsAudio ? "Choose the sample waveform to continue. You can add your recording after the first deposit."
+        : needsAudio ? "Use a sample for this preview. Attach the final recording in Studio before ordering."
           : state === "loading" ? "Wait for the sample to load." : "The engraving sample is unavailable. Try again."),
       discard: () => { setDraft(original); setStyle(undefined); setAudioBusy(false); },
     } : undefined);

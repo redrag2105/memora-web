@@ -20,7 +20,7 @@ import styles from "./ivory-creation.module.css";
 
 const samples = {
   FINGERPRINT: { image: "/showcase/atelier/mark-fingerprint.webp", note: "In-store capture after deposit" },
-  SOUNDWAVE: { image: "/showcase/atelier/mark-soundwave.webp", note: "Sample waveform · Record after the first deposit" },
+  SOUNDWAVE: { image: "/showcase/atelier/mark-soundwave.webp", note: "Sample waveform · Preview only" },
   TEXT: { image: "/showcase/atelier/mark-blank.webp", note: "A name, date or message" },
 } as const;
 
@@ -232,7 +232,7 @@ export function OriginalSignatureAtelier({ presentation, editor, protectedMark, 
         method={editor.timing ?? "later"} recording={recording} style={catalog.code ?? editor.style}
         onMethod={(timing) => { onAudioBusy(false); change({ timing }); }} onRecording={onRecording} onBusy={onAudioBusy} />}
       {!placing && legacyWaveform && <p className={styles.note}>
-        To keep the position, use the sample and confirm it on the ring. You can also remove this preview layout and keep SoundWave for recording after deposit.
+        Use the sample to preview placement. Attach the final recording in Studio before ordering.
       </p>}
       {!placing && onSaveAudioTiming && <button type="button" className={`${styles.link} justify-self-start`}
         onClick={onSaveAudioTiming}>Save audio timing</button>}

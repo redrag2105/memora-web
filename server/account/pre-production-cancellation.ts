@@ -74,9 +74,7 @@ export async function preProductionCancellation(request: Request, config: Accoun
     }
     const rings = readOrderRings(payload);
     const knownPackages = rings.length > 0 && rings.every(({ personalizationPackage }) => personalizationPackage !== undefined);
-    const hasPersonalizedRing = rings.some(({ personalizationPackage }) => personalizationPackage === "FINGERPRINT" ||
-      personalizationPackage === "SOUNDWAVE");
-    if (!knownPackages || hasPersonalizedRing !== (status === "AWAITING_P1")) {
+    if (!knownPackages || (audience === "guest" && rings.some(ring => ring.personalizationPackage !== "NONE"))) {
       return post ? json({ error: changed }, 409) : json({ review: null });
     }
     const payments = readOrderPayments(await read("/payments"), orderId);

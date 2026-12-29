@@ -859,7 +859,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
                   return { service: value, selected: pack === value, disabled: checkoutEdit?.scope === "guest" && value !== "NONE",
                     description: checkoutEdit?.scope === "guest" && value !== "NONE" ? "Account required" : price,
                     setupStatus: preview?.prepared ? demoSignatureStatus(preview) : value === "FINGERPRINT"
-                      ? "In-store capture after the first deposit" : "Sample preview · Record after the first deposit",
+                      ? "In-store capture after the first deposit" : "Sample preview · Attach audio in Studio",
                     action: value !== "NONE" && pack === value && checkoutEdit?.scope !== "guest" ? {
                       label: preview?.prepared ? "Edit" : "Set up",
                       run: (trigger: HTMLButtonElement) => atelier.openPublished(engravingScope, value, signature.sample.code, trigger, signature.select),

@@ -26,7 +26,7 @@ export function PackagePanel({
         <Info size={18} className="mt-0.5 shrink-0 text-ring-accent" />
         <p className="font-sans text-base leading-relaxed font-light text-shop-body md:text-[1.05rem]">
           Keep the ring without engraving, or add a fingerprint or soundwave.
-          Personalization is collected after checkout.
+          Attach SoundWave audio in Studio. Fingerprints are captured in store after deposit.
         </p>
       </div>
 

@@ -12,6 +12,7 @@ export type FolioItem = {
   metadata: readonly string[];
   quantity: number;
   amount: number | null;
+  omitMissingPrice?: boolean;
   lines?: readonly FolioLine[];
 };
 
@@ -62,7 +63,7 @@ export function FolioBillItem({ item, thumbnail, detail, expanded }: {
     <div>
       <h3>{item.name}</h3>
       {item.metadata.length > 0 && <p className={styles.metadata}>{item.metadata.join(" · ")}</p>}
-      <div className={styles.line}><span>Qty {item.quantity}</span><PriceAmount className={styles.money} amount={item.amount} /></div>
+      <div className={styles.line}><span>Qty {item.quantity}</span>{(item.amount !== null || !item.omitMissingPrice) && <PriceAmount className={styles.money} amount={item.amount} />}</div>
       {detail}
       {expanded && item.lines && <dl className={styles.itemCharges}>
         {item.lines.map(({id, label, amount}) => <div className={styles.line} key={id}>

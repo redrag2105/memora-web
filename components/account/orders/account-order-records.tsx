@@ -1,27 +1,26 @@
-import type { ReactNode } from "react";
-import { ArrowUpRight, type LucideIcon } from "lucide-react";
+import { engravingNames } from "@/lib/orders/mainflow";
+import { useId, type ReactNode } from "react";
+import { ArrowUpRight, Check, ChevronDown, Clock3, CircleAlert, type LucideIcon } from "lucide-react";
 import { ConsentWithdrawal } from "@/components/account/consent-withdrawal";
 import { OrderPayOsPayment, type PaymentConfirmation } from "@/components/account/order-pay-os-payment";
 import type { AccountOrderView } from "@/lib/account-orders";
-import type { AccountQuoteSummary } from "@/lib/account-order-quote";
 import { orderCustomerStatus } from "@/lib/orders/order-customer-status";
 import { OrderDisclosure, orderMoney as money, orderTime } from "./order-detail-layout";
 import styles from "./order-detail.module.css";
 import { actionClass } from "./order-actions";
-import { QuoteReviewButton } from "./order-quote-review";
 export { actionClass, primaryAction, secondaryAction } from "./order-actions";
 
 export const orderDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Asia/Ho_Chi_Minh" });
 export { orderTime } from "./order-detail-layout";
 const knownLabels = new Map(Object.entries({
   DELIVERY: "Home delivery", PICKUP: "Store pickup", PAYOS: "PayOS",
-  P1: "Initial payment", DEPOSIT_P1: "Initial payment", P2: "Production payment", MILESTONE_P2: "Production payment",
-  P3: "Final payment", FINAL_P3: "Final payment", FULL_PAYMENT: "Full payment",
-  DRAFT: "Draft", READY_FOR_REVIEW: "Ready to send", SUBMITTED: "Awaiting review", IN_REVIEW: "Under review",
-  MANAGER_APPROVED: "Approved by Memora", CHANGES_REQUESTED: "Changes requested", DISCARDED: "Discarded draft",
+  P1: "Deposit", DEPOSIT_P1: "Deposit",
+  P3: "Balance", FINAL_P3: "Balance", FULL_PAYMENT: "Full payment",
+  DRAFT: "Draft", READY_FOR_REVIEW: "Ready to send", SUBMITTED: "Submitted", IN_REVIEW: "Submitted",
+  MANAGER_APPROVED: "Submitted", CHANGES_REQUESTED: "Check fingerprint status", DISCARDED: "Discarded draft",
 }));
 export const personalizationLabels = {
-  FINGERPRINT: "Fingerprint", SOUNDWAVE: "SoundWave",
+  ...engravingNames,
   FINGERPRINT_PROCESSING: "Fingerprint", SOUNDWAVE_PROCESSING: "SoundWave",
 };
 
@@ -96,63 +95,56 @@ export function NextPayment({ orderId, record, refresh, emphasized = true, onPay
 
 export function PaymentActivityRows({ payments, openPayment }: {
   payments: { id: string; paymentStage: string; transactionType?: string; status: string; amount: number; currency: string;
-    requestedAt: string; completedAt?: string | null }[];
+    paymentMethod?: string | null; receiptNo?: string | null; requestedAt: string; completedAt?: string | null }[];
   openPayment: (id: string) => void;
 }) {
-  return <ul className={styles.paymentRows}>{payments.map((payment) => {
+  const group = useId();
+  const time = (p: (typeof payments)[number]) => Date.parse(p.completedAt ?? p.requestedAt);
+  const sorted = [...payments].sort((a, b) => time(b) - time(a));
+  return <ul className={styles.paymentRows}>{sorted.map((payment, index) => {
     const stage = label(payment.paymentStage);
     const amount = money(payment.amount, payment.currency);
     const status = payment.status === "SUCCEEDED" ? payment.transactionType === "REFUND" ? "Refunded" : "Paid" : label(payment.status);
     const date = payment.completedAt ?? payment.requestedAt;
+    const Icon = payment.status === "SUCCEEDED" ? Check : payment.status === "FAILED" ? CircleAlert : Clock3;
+    const paid = status === "Paid";
+    const title = paid && stage === "Deposit" ? "Deposit paid" : paid && stage === "Balance" ? "Balance paid"
+      : `${payment.transactionType === "REFUND" ? "Refund" : stage} · ${status}`;
     return <li key={payment.id}>
-      <button type="button" aria-haspopup="dialog" className={styles.paymentRow} aria-label={`View transaction for ${stage}, ${amount}, ${status}, ${orderTime.format(new Date(date))}`}
-        onClick={() => openPayment(payment.id)}>
-        <span className={styles.paymentLabel}>
-          <strong>{stage}{payment.transactionType && payment.transactionType !== "PAYMENT" && ` · ${label(payment.transactionType)}`}</strong>
-          <time dateTime={date}>{orderTime.format(new Date(date))}</time>
-        </span>
-        <span className={styles.paymentValue}>
-          <strong className="tabular-nums">{amount}</strong>
-          <span className={styles.paymentState} data-status={payment.status}>{status}</span>
-        </span>
-        <ArrowUpRight aria-hidden size={17} />
-      </button>
+      <details name={group} open={index === 0}>
+        <summary className={styles.paymentRow}>
+          <span className={styles.paymentMark} data-status={payment.status}><Icon size={19} aria-hidden /></span>
+          <span className={styles.paymentLabel}>
+            <strong>{title}</strong>
+            <time dateTime={date}>{orderTime.format(new Date(date))}</time>
+          </span>
+          <strong className={styles.paymentValue}>{amount}</strong>
+          <ChevronDown aria-hidden size={16} />
+        </summary>
+        <div className={styles.paymentDetail}>
+          {payment.paymentMethod && <p>Payment method <strong>{label(payment.paymentMethod)}</strong></p>}
+          {payment.receiptNo && <p>Receipt number <strong>{payment.receiptNo}</strong></p>}
+          <button type="button" aria-haspopup="dialog" aria-label={`View transaction for ${stage}, ${amount}, ${status}, ${orderTime.format(new Date(date))}`}
+            onClick={() => openPayment(payment.id)}>
+            {payment.receiptNo ? "View receipt" : "View transaction"} <ArrowUpRight aria-hidden size={16} />
+          </button>
+        </div>
+      </details>
     </li>;
   })}</ul>;
 }
 
-export function OrderQuoteHistory({ quotes, unavailable, reviewedQuote, disabled }: {
-  quotes: AccountQuoteSummary[]; unavailable?: boolean; reviewedQuote?: { id: string; versionNo: number }; disabled?: boolean;
-}) {
-  if (!quotes.length && !unavailable) return null;
-  return <OrderDisclosure title="Quote history" flush defaultOpen={quotes.some(({ id }) => id === reviewedQuote?.id)}>
-    {unavailable ? <p className="text-sm">Quotes are temporarily unavailable.</p> :
-      <ul className={styles.quoteHistory}>
-        {quotes.map((quote) => <li key={quote.id}>
-          <div className="min-w-0 wrap-anywhere">
-            <p className="font-semibold">{quote.quoteNo} · Version {quote.versionNo}</p>
-            <p className="text-customer-muted">{label(quote.status)} · <span className="tabular-nums">{money(quote.totalAmount, quote.currency)}</span></p>
-          </div>
-          <QuoteReviewButton quote={quote} reviewedQuote={reviewedQuote} disabled={disabled} className={actionClass}
-            label={`View quote ${quote.quoteNo}, version ${quote.versionNo}`}>View quote</QuoteReviewButton>
-        </li>)}
-      </ul>}
-  </OrderDisclosure>;
-}
-
-export function OrderRecords({ result, openPayment, refresh, group, excludedQuote, reviewedQuote }: {
+export function OrderRecords({ result, openPayment, refresh, group }: {
   result: AccountOrderView; openPayment: (transactionId: string) => void;
-  reviewedQuote?: { id: string; versionNo: number };
-  refresh: () => void; group: "personalization" | "payments"; excludedQuote?: string;
+  refresh: () => void; group: "personalization" | "payments";
 }) {
   if (group === "payments") return <>
-    {(result.payments.state === "unavailable" || (result.payments.state === "ready" && result.payments.value.length > 0)) &&
       <OrderDisclosure title="Transactions" flush>
-        {result.payments.state === "ready" ? <PaymentActivityRows payments={result.payments.value} openPayment={openPayment} /> :
+        {result.payments.state === "ready" ? (result.payments.value.length
+          ? <PaymentActivityRows payments={result.payments.value} openPayment={openPayment} />
+          : <p>No transactions are listed for this order.</p>) :
           <div className="text-sm">Payment activity is temporarily unavailable. <button type="button" className={actionClass} onClick={refresh}>Retry</button></div>}
-      </OrderDisclosure>}
-    <OrderQuoteHistory quotes={result.quotes.state === "ready" ? result.quotes.value.filter(({ id }) => id !== excludedQuote) : []}
-      unavailable={result.quotes.state === "unavailable"} reviewedQuote={reviewedQuote} />
+      </OrderDisclosure>
   </>;
   return (
     <div className="grid min-w-0 gap-2.5 empty:hidden">
@@ -184,15 +176,4 @@ export function OrderRecords({ result, openPayment, refresh, group, excludedQuot
       </Records></>}
     </div>
   );
-}
-
-export function OrderConfirmations({ record }: { record: AccountOrderView["confirmations"] }) {
-  if (record.state !== "ready") return <p>Confirmation history is temporarily unavailable.</p>;
-  return <ul className="grid gap-3">
-    {record.value.map((confirmation) => <li key={confirmation.id} className="text-sm wrap-anywhere">
-      <p className="font-semibold">{confirmation.quoteNo} · {label(confirmation.status)}</p>
-      <p>Confirmed {orderTime.format(new Date(confirmation.confirmedAt))}</p>
-      {confirmation.invalidatedAt && <p>Invalidated {orderTime.format(new Date(confirmation.invalidatedAt))}</p>}
-    </li>)}
-  </ul>;
 }

@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import { accountClient } from "@/lib/account-client";
 import { accountSignInHref } from "@/lib/account-destination";
 import { CustomerAccess } from "@/components/ui/customer-access";
-import { CustomerMasthead, CustomerPageHeading } from "@/components/ui/customer-page";
+import { StorefrontLink } from "@/components/ui/storefront-link";
+import { ArrowLeft } from "lucide-react";
+import scene from "@/components/ui/customer-scene.module.css";
 import { CustomerState } from "@/components/ui/customer-feedback";
-import { customerUi } from "@/lib/ui/memora-tw";
 import { cartDesignEditor } from "@/lib/catalog/cart-design";
 import { studioCartEditBack } from "@/lib/catalog/studio-retail";
 import { StudioWorkspace } from "./published-ring-designer";
@@ -61,16 +62,14 @@ function LoadCartDesign({ draftId, scope, from, owner, suspended }: {
   if (result?.data) return <StudioWorkspace initialRing={result.data.ring} collectionHref={back.href} backLabel={back.label} owner={owner}
     suspended={suspended} edit={{ scope, seed: result.data.seed }} onReloadSavedDesign={reloadSavedDesign} />;
   if (!result) return <CatalogRouteLoading page="studio" studioFrom={from} />;
-  return <main className={customerUi.page}>
-    <CustomerMasthead back={back} />
-    <div className="mx-auto grid max-w-[1320px] gap-6 px-5 py-12 sm:py-16">
-      <CustomerPageHeading>Edit your ring</CustomerPageHeading>
+  return <main className={scene.design}>
+    <StorefrontLink className={scene.back} href={back.href}><ArrowLeft size={20} aria-hidden />{back.label}</StorefrontLink>
+    <h1 className="sr-only">Edit your ring</h1>
       {result.signIn
-        ? <CustomerAccess title="Open your saved design" description="Sign in and we’ll bring you back to this ring in Studio."
+        ? <CustomerAccess artwork="design" title="Your saved design" description="Sign in to reopen this ring from your bag and continue editing in Studio."
           href={accountSignInHref(`/design/edit/${draftId}?${new URLSearchParams({ scope, ...(from && { from }) })}`)} />
-        : <CustomerState appearance="story" title="Design unavailable" description={result.error} error>
+        : <CustomerState appearance="story" artwork="design" title="Design unavailable" description={result.error} error>
           <button type="button" onClick={reloadSavedDesign}>Try again</button>
         </CustomerState>}
-    </div>
   </main>;
 }

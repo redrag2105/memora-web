@@ -6,9 +6,6 @@ import { canResumePayOs } from "../../../../lib/pay-os-resume.ts";
 import { productionAuthorizationStatus, productionAuthorizationUnavailable, readOrderProductionView } from "../../../../lib/order-production-lock.ts";
 import { pickupAppointmentRoute, pickupBookingFields } from "../../../../server/account/pickup-appointment.ts";
 import { readSalesDocumentPdf, salesDocumentDownload } from "../../../../server/account/sales-document.ts";
-import {
-  hasGuestConfirmationIdentity, loadGuestQuote, readGuestFinalConfirmation, reviewGuestFinalQuote,
-} from "../../../../server/guest/final-confirmation.ts";
 import { guestOrderCookie, guestOrderLinkCookie } from "../../../../server/guest/order-session.ts";
 import { orderHistoryIncomplete, readCompleteOrderHistory } from "../../../../lib/orders/order-history.ts";
 import {
@@ -64,21 +61,7 @@ export async function GET(request: Request) {
       const { page, status } = query;
       return json(readGuestOrderPage(await read(orderListPath(page, status)), page, status));
     }
-    if ("quote" in query) {
-      const selected = await loadGuestQuote(read, query.order, query.quote, query.quoteVersion, "display");
-      if (!selected) return json({ error: missing }, 404);
-      if (!hasGuestConfirmationIdentity(session)) return json(selected.detail);
-      const current = reviewGuestFinalQuote(query.order, selected, session, config.secret);
-      if (!current) return json(selected.detail);
-      if (current.quote.status === "ISSUED") return json({ ...selected.detail, review: current.review });
-      try {
-        const confirmation = await readGuestFinalConfirmation(read, query.order, current, session);
-        return json({ ...selected.detail, ...(confirmation && { confirmation: { ...confirmation, snapshot: current.review.snapshot } }) });
-      } catch (error) {
-        if (error instanceof GuestOrderUpstreamError && error.status === 401) throw error;
-        return json(selected.detail);
-      }
-    }
+    if ("quote" in query) return json({ error: "See your order summary for pricing." }, 410);
     const orderPath = `/orders/${query.order}`;
     const orderPayload = await read(orderPath);
     const result = readGuestOrder(orderPayload, query.order);

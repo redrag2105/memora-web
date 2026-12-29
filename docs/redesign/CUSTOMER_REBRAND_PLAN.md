@@ -8,7 +8,7 @@ Tiếp tục từ mốc 11/12 với hướng **trình diễn theo tinh thần Aw
 | 1 | Guest Tracking, email và mã xác minh | Đặt ảnh chiến dịch và form ở hai nửa của cùng một bố cục. Tiêu đề thay theo bước, thông báo lỗi cạnh thao tác, lối sang Account Orders rõ ràng. Giữ hợp đồng OTP và đích quay lại. |
 | 2 | Order Details | Mở bằng chân dung của đơn và trạng thái đang diễn ra. Đặt thanh tiến độ, thanh toán hoặc giao nhận ngay cạnh nhẫn khi đó là việc cần làm. Phần dưới trình bày báo giá, hóa đơn và lịch sử. Giữ tóm tắt giá dễ đối chiếu và chỉ hiển thị hành động đã được API cấp. |
 | 2 | Your Design và tài liệu đơn | Đưa nhẫn hiện hành lên sân khấu theo tinh thần Studio. Cho đổi phiên bản tại chỗ và dùng kiểu trình bày tài liệu có thứ bậc cho báo giá, hóa đơn và biên nhận. Giữ liên kết chính xác theo nhẫn và phiên bản. |
-| 3 | Studio cá nhân hóa sau cọc | Dùng cùng bố cục Studio mới cho Fingerprint và SoundWave/Text. MF02 yêu cầu xem lại và Submit để khóa bản cuối. Các nút và trạng thái phải theo hợp đồng đã xác minh cho từng nhánh. |
+| 3 | Cá nhân hóa sau cọc | SW đã khóa khi thêm trong Studio cho cả Preset và Custom. Không có màn nộp hoặc xác nhận lại SW. Với FP, hướng dẫn đến MEMORA, sau đó hiển thị bản thật trên web với hai điều khiển tỷ lệ và góc xoay. Giữ bước chốt Text nếu có. |
 | 3 | Thanh toán và giao nhận | Đưa QR/biên nhận, thay đổi người nhận và thông tin nhận hàng vào luồng Order Details. MF03 mở sau Final QC, cho giao tận nhà chọn ngày và buổi, nhận tại MEMORA trong giờ mở cửa. Chốt contract thanh toán số dư, lịch và mã giao nhận trước khi kích hoạt. |
 | 4 | Hậu mãi | Làm lại danh sách, tiếp nhận, chi tiết, báo giá và bàn giao. Thể hiện đúng nhẫn vật lý và tiến độ theo từng yêu cầu. MF04 đưa Guest tới Store, thu phí có điều kiện sau Final QC và gửi QR nhận lại qua email đã xác minh. |
 | 5 | My Memories và link người nhận | Dùng ảnh poster làm tâm điểm. Thể hiện riêng trạng thái đọc Digital Memory, PIN và tình trạng sẵn sàng của WebAR. Dùng Keepsake Atelier cho bước chỉnh poster hiện có. |
@@ -50,6 +50,6 @@ Các lượt cập nhật ảnh cùng một [gallery Customer Web](../../../.wor
 ## Studio handoff from Order Details
 
 - Nút Engraving Studio trong hộp thoại thông số hiện giải thích trạng thái. Bật điều hướng sau khi đội Studio giao điểm vào đã chốt. Dùng đúng `orderId`, `ringId`, phiên bản hiện hành và trạng thái cho phép chỉnh từ dữ liệu đã xác thực. Khi quay lại Order Details, phục hồi đúng nhẫn. Không gắn dữ liệu nhạy cảm vào URL.
-- Trước khi thu gọn Your Design cũ, kiểm tra đường quay về từ SoundWave và Fingerprint, nháp chưa lưu, xem bản khắc đã khóa, hồi phục nguồn và các liên kết sang Digital Memory. Luồng guest hiện chỉ cho đọc dữ liệu mà hợp đồng đơn khách cung cấp.
+- Trước khi thu gọn Your Design cũ, kiểm tra đường quay về từ màn chỉnh FP và Text, nháp chưa lưu, xem bản khắc đã khóa, SW chỉ đọc và các liên kết sang Digital Memory. Luồng guest hiện chỉ cho đọc dữ liệu mà hợp đồng đơn khách cung cấp.
 
 [Mốc rebrand](ROUTE_INVENTORY.md) · [Mainflows hiện hành](../../../mainflows/LATEST/README.md) · [MF01 và các hợp đồng còn mở](../mf01/API_CONTRACT_GAPS.md)

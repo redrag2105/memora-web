@@ -132,7 +132,7 @@ export function ConsultationWorkspace({ view, accountEnabled, guestEnabled, onVi
         </nav>
       )}
       {audience === "unavailable" && <div className="px-4 py-3">
-        <CustomerState appearance={automatic ? "compact" : "story"} title="Session unavailable"
+        <CustomerState artwork="consultation" appearance={automatic ? "compact" : "story"} title="Session unavailable"
           description={automatic ? "We couldn’t check your session. Please try again." : "We couldn’t check your account. Choose how to continue above."} error>
           {automatic && <button type="button" onClick={resolveAgain}>Try again</button>}
         </CustomerState>
@@ -144,6 +144,7 @@ export function ConsultationWorkspace({ view, accountEnabled, guestEnabled, onVi
             className={active ? "flex min-h-0 min-w-0 flex-1 flex-col" : undefined}>
             <AccountConsultation audience={mode} visible={visible && active} onReady={markReady} templateId={templateId} onNavigate={onNavigate}
               concierge={automatic} suggestions={suggestions} productName={productName}
+              onGuestChat={!automatic && bothEnabled && mode === "account" ? () => switchAudience("guest") : undefined}
               canMoveGuest={mode === "account" && guestEnabled} />
           </div>
         );

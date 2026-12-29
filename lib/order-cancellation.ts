@@ -3,7 +3,7 @@ import { orderCancellationStatusSchema } from "./account-orders.ts";
 
 export const postLockCancellationOrderStatus = z.enum(["PRODUCTION_AUTHORIZED", "IN_PRODUCTION", "READY_FOR_HANDOVER"]);
 export const paidPreLockCancellationStatus = z.enum([
-  "AWAITING_P1", "DESIGN_IN_PROGRESS", "PENDING_FINAL_QUOTE", "AWAITING_FINAL_CONFIRMATION", "AWAITING_P2",
+  "AWAITING_P1", "DESIGN_IN_PROGRESS",
 ]);
 const orderId = z.uuid().transform((value) => value.toLowerCase());
 const snapshot = z.string().regex(/^[a-f0-9]{64}$/);

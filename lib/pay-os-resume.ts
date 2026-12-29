@@ -1,20 +1,22 @@
+import { matchesOrderCharge } from "./orders/mainflow.ts";
 import { z } from "zod";
 import { readOrderRings } from "./account-orders.ts";
 
 const id = z.uuid();
 const expiry = z.iso.datetime({ offset: true });
 const money = z.int().positive();
-export const payableOrderStage = z.enum(["DEPOSIT_P1", "MILESTONE_P2", "FINAL_P3", "FULL_PAYMENT"]);
-export const allNonePaymentStage = payableOrderStage.exclude(["MILESTONE_P2"]);
-const expectedStatus = { DEPOSIT_P1: "AWAITING_P1", MILESTONE_P2: "AWAITING_P2", FINAL_P3: "READY_FOR_HANDOVER", FULL_PAYMENT: "READY_FOR_HANDOVER" };
+export const payableOrderStage = z.enum(["DEPOSIT_P1", "FINAL_P3"]);
+// Issued documents can still contain a historical full-payment transaction.
+export const allNonePaymentStage = payableOrderStage.or(z.literal("FULL_PAYMENT"));
 export const payOsCheckoutUrl = z.string().max(512).regex(/^https:\/\/pay\.payos\.vn\/web\/[A-Za-z0-9_-]+$/);
 export const payOsQrPayload = z.string().max(768).regex(/^000201[\x20-\x7e]+6304[\da-f]{4}$/i);
 export const payOsResumeCommand = z.strictObject({ orderId: id, paymentId: id, amount: money });
 export const payOsResumeResult = z.object({ url: payOsCheckoutUrl, expiresAt: expiry });
 
 const order = z.object({ statusCode: z.literal(200), data: z.object({
-  id, status: z.string(), currentQuote: z.object({ quoteId: id, quoteType: z.string(), status: z.string(), currency: z.literal("VND") }),
-  nextPayment: z.object({ stage: payableOrderStage, amountDue: money, currency: z.literal("VND"), canPay: z.literal(true),
+  id, status: z.string(), productTotal: money, pricingSnapshotId: id.optional(),
+  currentQuote: z.object({ quoteId: id, status: z.literal("ACCEPTED"), currency: z.literal("VND") }).nullish(),
+  nextPayment: z.object({ stage: payableOrderStage, amountDue: money, orderTotal: money.optional(), paidAmount: z.int().nonnegative().optional(), currency: z.literal("VND"), canPay: z.literal(true),
     expiresAt: expiry.optional(), pendingAttempt: z.object({ transactionId: id, expiresAt: expiry }).optional() }),
 }) });
 const transaction = z.object({ statusCode: z.literal(200), data: z.object({
@@ -83,20 +85,16 @@ export function readPayableOrder(payload: unknown, orderId: string) {
   const rings = readOrderRings(payload);
   if (rings.length === 0 || rings.some(({ personalizationPackage }) => !personalizationPackage)) return null;
   const allNone = rings.every(({ personalizationPackage }) => personalizationPackage === "NONE");
-  if ((allNone && !allNonePaymentStage.safeParse(stage).success) || (!allNone && stage === "FULL_PAYMENT")) return null;
-  const provisional = stage === "DEPOSIT_P1" && !allNone;
-  const payToConfirm = !allNone && stage === "MILESTONE_P2" && currentQuote.status === "ISSUED";
-  if ((expiresAt && Date.parse(expiresAt) <= Date.now()) || expectedStatus[stage] !== status ||
-      currentQuote.quoteType !== (provisional ? "PROVISIONAL" : "FINAL") ||
-      currentQuote.status !== (provisional || payToConfirm ? "ISSUED" : "ACCEPTED")) return null;
-  return { quoteId: currentQuote.quoteId, stage, amount: amountDue, pendingAttempt, allNone, expiresAt };
+  if (!matchesOrderCharge(status, parsed.productTotal, nextPayment) ||
+      (expiresAt && Date.parse(expiresAt) <= Date.now()) || (!parsed.pricingSnapshotId && !currentQuote)) return null;
+  return { pricingSnapshotId: parsed.pricingSnapshotId, quoteId: currentQuote?.quoteId, stage, amount: amountDue, pendingAttempt, allNone, expiresAt };
 }
 
 export function pendingPayOsOrder(payload: unknown, orderId: string, paymentId: string) {
   const current = readPayableOrder(payload, orderId);
   const attempt = current?.pendingAttempt;
   if (!current || !attempt || attempt.transactionId !== paymentId || Date.parse(attempt.expiresAt) <= Date.now()) return null;
-  return { quoteId: current.quoteId, stage: current.stage, amount: current.amount, expiresAt: attempt.expiresAt, allNone: current.allNone };
+  return { pricingSnapshotId: current.pricingSnapshotId, quoteId: current.quoteId, stage: current.stage, amount: current.amount, expiresAt: attempt.expiresAt, allNone: current.allNone };
 }
 
 export function readPendingPayOsCheckout(payload: unknown, orderId: string, paymentId: string, pending: NonNullable<ReturnType<typeof pendingPayOsOrder>>) {

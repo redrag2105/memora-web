@@ -174,7 +174,7 @@ export function PublicRingEstimate({ ringId, ring, step, saved, seed, restored, 
   const engravingSetup = isDigitalSignatureService(availablePackage)
     ? availablePackage === "FINGERPRINT" ? hasServicePreference ? "Preference saved · In-store capture after first deposit" : "In-store capture after first deposit"
       : currentPreview?.service === "SOUNDWAVE" && currentPreview.method === "now" && currentPreview.recording
-        ? "Audio preview saved in this tab" : hasServicePreference ? "Preference saved · Audio after first deposit" : "Audio after first deposit"
+        ? "Audio preview saved in this tab" : hasServicePreference ? "Preference saved · Attach audio in Studio" : "Attach audio in Studio"
     : undefined;
   const packageLabel = personalizationPackage ? `${publicRingPackageNames[personalizationPackage]}${availablePackage ? "" : " · Needs review"}` : "Choose a package";
   const gemstoneSummary = selected.length > 1 ? `${selected.length} gemstones` : selected[0]?.name ?? "No gemstone";

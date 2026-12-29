@@ -23,8 +23,9 @@ export function AccountCollectionState({ collection, issue, returnTo, titleRef, 
     </CustomerState>
   );
   if (issue === "signed-out") return (
-    <CustomerState titleRef={titleRef} appearance="story" artwork={collection === "Memory cards" ? "memory" : "ring"} title={`Sign in to view your ${collection}.`}
-      description="Sign in to your Memora account to continue.">
+    <CustomerState titleRef={titleRef} appearance="story" artwork={collection === "Memory cards" ? "memory" : "ring"}
+      title={collection === "Memory cards" ? "Your memories" : `Sign in to view your ${collection}.`}
+      description={collection === "Memory cards" ? "Sign in to open the photos, messages and recordings saved with your rings." : "Sign in to your Memora account to continue."}>
       <Button asChild variant="editorial-midnight" size="customer">
         <StorefrontLink href={accountSignInHref(returnTo)}>Sign in</StorefrontLink>
       </Button>

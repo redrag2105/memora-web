@@ -75,7 +75,7 @@ export async function accountRingDraft(request: Request) {
     if (order.order.status !== "DESIGN_IN_PROGRESS" || ring.currentVersionId !== versionId) throw new RequestError(409);
     const version = readRingVersions(await send(versionsPath), orderId, ring).find(({ isCurrent }) => isCurrent);
     if (!version?.draft || !ring.personalizationPackage || version.personalizationPackage !== ring.personalizationPackage ||
-        version.personalizationPackage === "NONE") throw new RequestError(409);
+        version.personalizationPackage !== "FINGERPRINT") throw new RequestError(409);
     return { ...version, draft: version.draft };
   }
 

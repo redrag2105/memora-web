@@ -1,5 +1,7 @@
 "use client";
 
+import type { AccountOrderView } from "@/lib/account-orders";
+import { CreditCard, ClipboardCheck, PackageCheck, Store, Ban } from "lucide-react";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { accountClient } from "@/lib/account-client";
@@ -14,16 +16,20 @@ type ActivityView = { state: "idle" | "loading" } | { state: "error"; message: s
 
 const unavailable = "Order activity is temporarily unavailable. Please try again.";
 const labels = {
-  PRE_P1_ACKNOWLEDGED: "Pre-deposit notice acknowledged",
-  ORDER_CREATED: "Order placed",
-  ORDER_CANCELLED: "Order cancelled",
-};
+  PRE_P1_ACKNOWLEDGED: ["Deposit terms acknowledged", ClipboardCheck],
+  DEPOSIT_P1: ["Deposit received", CreditCard],
+  FINAL_P3: ["Balance received", CreditCard],
+  FULL_PAYMENT: ["Payment received", CreditCard],
+  ORDER_CREATED: ["Order placed", PackageCheck],
+  ORDER_CANCELLED: ["Order cancelled", Ban],
+  STORE_PICKUP: ["Changed to store pickup", Store],
+} as const;
 const formatTime = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
 });
 
-export function AccountOrderTimelinePanel({ orderId, buttonClass }: {
-  orderId: string; buttonClass: string;
+export function AccountOrderTimelinePanel({ orderId, buttonClass, payments }: {
+  orderId: string; buttonClass: string; payments?: AccountOrderView["payments"];
 }) {
   const [view, setView] = useState<ActivityView>({ state: "idle" });
   const panel = useRef<HTMLDivElement>(null);
@@ -78,6 +84,14 @@ export function AccountOrderTimelinePanel({ orderId, buttonClass }: {
     }
   }
 
+  // Only include settled payments that have their own completion timestamp.
+  const paid = payments?.state === "ready" ? payments.value.flatMap(payment => {
+    const code = payment.paymentStage;
+    if (payment.transactionType !== "PAYMENT" || payment.status !== "SUCCEEDED" || !payment.completedAt ||
+      (code !== "DEPOSIT_P1" && code !== "FINAL_P3" && code !== "FULL_PAYMENT")) return [];
+    return [{ code, occurredAt: payment.completedAt, id: payment.id } as const];
+  }) : [];
+
   return (
         <div ref={panel} className={styles.activityContent} aria-busy={view.state === "idle" || view.state === "loading"}>
           {(view.state === "idle" || view.state === "loading") && <div role="status" data-loading-region>
@@ -90,20 +104,42 @@ export function AccountOrderTimelinePanel({ orderId, buttonClass }: {
               href={accountSignInHref(accountOrderStatusHref({ orderId, page: 1 }))}>Sign in</Link>
               : <button type="button" className={`${buttonClass} mt-3`} onClick={() => void readActivity()}>Try again</button>}
           </>}
-          {view.state === "ready" && (view.result.events.length || view.result.fulfillmentModeChange ? (
-            <ol className={styles.activityEvents} aria-label="Recorded order events" aria-live="polite">
-              {[...view.result.events, ...(view.result.fulfillmentModeChange ? [{ code: "STORE_PICKUP" as const,
-                occurredAt: view.result.fulfillmentModeChange.changedAt }] : [])]
-                .sort((left, right) => Date.parse(right.occurredAt) - Date.parse(left.occurredAt)).map(({ code, occurredAt }) => (
-                <li key={code} className={styles.activityEvent}>
-                  <p>{code === "STORE_PICKUP" ? "Changed to Store pickup" : labels[code]}</p>
-                  <p className={styles.activityDate}>
-                    <time dateTime={occurredAt}>{formatTime.format(new Date(occurredAt))}</time> (Vietnam time)
-                  </p>
-                </li>
-              ))}
-            </ol>
-          ) : <p role="status">There’s no recorded activity for this order yet.</p>)}
+          {view.state === "ready" && <RecordedEvents events={[...paid, ...view.result.events]}
+            change={view.result.fulfillmentModeChange} />}
         </div>
   );
+}
+
+type RecordedEvent = { code: keyof typeof labels; occurredAt: string; id?: string };
+
+function RecordedEvents({ events, change }: {
+  events: RecordedEvent[]; change?: AccountOrderTimeline["fulfillmentModeChange"];
+}) {
+  const ordered = [...events];
+  if (change) ordered.push({ code: "STORE_PICKUP", occurredAt: change.changedAt });
+  if (!ordered.length) return <p role="status">There’s no recorded activity for this order yet.</p>;
+  ordered.sort((left, right) => Date.parse(right.occurredAt) - Date.parse(left.occurredAt));
+  return <>
+    <p className={styles.localTime}>Vietnam time</p>
+    <ol className={styles.activityEvents} aria-label="Recorded order events" aria-live="polite">
+      {ordered.map(({ code, occurredAt, id }) => {
+        const [label, Icon] = labels[code];
+        return <li key={id ?? code} className={styles.activityEvent}>
+          <span className={styles.eventIcon}><Icon size={20} aria-hidden /></span>
+          <p>{label}</p>
+          <p className={styles.activityDate}>
+            <time dateTime={occurredAt}>{formatTime.format(new Date(occurredAt))}</time>
+          </p>
+        </li>;
+      })}
+    </ol>
+  </>;
+}
+
+export function GuestOrderActivity({ order }: {
+  order: { createdAt: string; fulfillmentModeChange?: AccountOrderTimeline["fulfillmentModeChange"] };
+}) {
+  return <div className={styles.activityContent}>
+    <RecordedEvents events={[{ code: "ORDER_CREATED", occurredAt: order.createdAt }]} change={order.fulfillmentModeChange} />
+  </div>;
 }

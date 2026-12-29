@@ -86,7 +86,7 @@ export function SignatureDemoAudio({ recording, onRecording, onBusy, studio = fa
   }
   return <div className="grid min-w-0 gap-2" data-studio-audio={studio || undefined}>
     <p className="text-sm text-shop-muted">{studio
-      ? "3–30 seconds · Up to 10 MB. The first 3 seconds are used for this local preview. Provide your official recording after the first deposit."
+      ? "3–30 seconds · Up to 10 MB. The first 3 seconds are used for this local preview. Attach your final recording in Studio before ordering."
       : "3–30 seconds, up to 10 MB. Audio stays in this tab. The preview uses the first three seconds."}</p>
     <div className="flex min-h-11 items-center gap-3">
       <Checkbox id={consentId} appearance="atelier" checked={consented} disabled={busy} onCheckedChange={(checked) => {

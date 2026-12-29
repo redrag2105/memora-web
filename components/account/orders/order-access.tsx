@@ -12,9 +12,9 @@ export function OrderAccessScene({ children, scene }: { children: ReactNode; sce
   return <section className={s.scene} data-order-scene={scene}>
     <OrderTide orderId="access" className={s.tide} />
     <div className={s.art} aria-hidden="true">
-      <Image className={s.signet} src={`/showcase/atelier/${metal}-signet.webp`} width={549} height={585} alt="" unoptimized loading="eager" />
+      <Image className={s.signet} src={`/image/order-rings/showroom/signet-${metal}.webp`} width={548} height={548} alt="" unoptimized loading="eager" />
       <span className={s.silk} />
-      {scene !== "interrupted" && <Image className={s.bypass} src={scene === "linked" ? "/showcase/atelier/yellow-bypass.webp" : "/showcase/atelier/rose-bypass.webp"} width={551} height={585} alt="" unoptimized />}
+      {scene !== "interrupted" && <Image className={s.band} src={scene === "linked" ? "/image/order-rings/showroom/bar-yellow.webp" : "/image/order-rings/showroom/bar-rose.webp"} width={567} height={567} alt="" unoptimized />}
     </div>
     <div className={s.content}>{children}</div>
   </section>;

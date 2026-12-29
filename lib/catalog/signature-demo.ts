@@ -155,7 +155,7 @@ export function demoSignatureStatus(choice: DemoChoice) {
   if (!choice.prepared) return choice.service === "TEXT" ? "Selected · Setup pending" : "Selected · Sample preview";
   if (choice.service === "FINGERPRINT") return "Preview prepared · In-store capture after first deposit";
   if (choice.service === "SOUNDWAVE") return choice.method === "later"
-    ? "Deferred · Record after first deposit" : choice.recording ? "Recording prepared in this tab" : "Selected · Recording pending";
+    ? "Sample waveform · Preview only" : choice.recording ? "Recording prepared in this tab" : "Selected · Recording pending";
   return "Text preview prepared in this tab";
 }
 

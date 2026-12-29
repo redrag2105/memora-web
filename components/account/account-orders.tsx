@@ -15,7 +15,6 @@ import { OrderRingDetailsDialog, type ReadRingDetails } from "./orders/order-rin
 import { OrderTransaction } from "./orders/order-transaction";
 import { OrderDocumentDialog, OrderDocumentLoading } from "./orders/order-document-frame";
 import { OrderDetailSkeleton } from "./orders/order-detail-layout";
-import { AccountOrderTask, useOrderTask } from "./orders/order-task";
 import { actionClass } from "./orders/account-order-records";
 import { OrderGallery } from "@/components/account/orders/order-gallery";
 import { OrderGalleryLoading, RingFolioLoading } from "@/components/account/orders/order-gallery-loading";
@@ -146,20 +145,19 @@ function AccountDocumentRequest({ selection }: { selection: Selection }) {
   if (view.state === "loading") return <OrderDocumentLoading transaction />;
   if (view.state === "signed-out") return <CustomerAccess title="Sign in again" description="Sign in to open this document."
     href={accountSignInHref(accountOrderStatusHref(selection))} />;
-  if (view.state === "payment") return <OrderTransaction orderId={view.result.order.id} payment={view.result.payment}
+  if (view.state === "payment") return <OrderTransaction orderNo={view.result.order.orderNo} orderId={view.result.order.id} payment={view.result.payment}
     canResume={view.result.canResumePayOs} refresh={load} refreshing={checking} />;
   return <CustomerState title="Could not load this document" description={view.state === "error" ? view.message : unavailable} error>
     <button type="button" className={actionClass} disabled={checking} onClick={load}>{checking ? "Checking…" : "Retry"}</button>
   </CustomerState>;
 }
 
-export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = false, initialSelection, deliveryNoticeId, paymentId, transactionId }: {
-  soundwaveEnabled?: boolean; guestOrdersEnabled?: boolean;
+export function AccountOrders({ guestOrdersEnabled = false, initialSelection, deliveryNoticeId, paymentId, transactionId }: {
+  guestOrdersEnabled?: boolean;
   initialSelection: Selection; deliveryNoticeId?: string;
   paymentId?: string; transactionId?: string;
 }) {
   const [selection, setSelection] = useState(initialSelection);
-  const task = useOrderTask();
   const [view, setView] = useState<View>({ state: "loading" });
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [retrying, setRetrying] = useState(false);
@@ -291,8 +289,7 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
   const orderView = view.state === "order" ? view.result : undefined;
   const ringDetails = !hasDocument && !deliveryNoticeId && orderView?.rings.find(({ id }) => id === ringDetailsId);
   const orderHref = accountOrderStatusHref({ ...selection, paymentId, transactionId });
-  const returnToOrder = selection.orderId && task
-    ? `${orderHref}&${new URLSearchParams({ task: "quote", quote: task.id, quoteVersion: String(task.versionNo) })}` : orderHref;
+  const returnToOrder = orderHref;
 
   async function retryList() {
     if (activeRequest.current) return;
@@ -386,9 +383,7 @@ export function AccountOrders({ soundwaveEnabled = false, guestOrdersEnabled = f
       </div> : <AccountOrderOverview result={orderView} back={backButton()} heading={heading}
         refresh={() => load(selection, true)} openRingDetails={setRingDetailsId} openRingClaim={(ringId) => select({ ...selection, ringId, claim: true })}
         openPayment={(paymentId) => navigateAccountOrderSubview({ ...selection, paymentId })}
-        quoteReview={task && { quote: task, content: <AccountOrderTask key={`${task.id}/${task.versionNo}`} result={orderView}
-          task={task} refresh={() => load(selection, true)} /> }}
-        soundwaveEnabled={soundwaveEnabled} />)}
+        />)}
       {orderView && ringDetails && <OrderRingDetailsDialog key={ringDetails.id} orderId={orderView.order.id}
         ring={ringDetails} read={readRingDetails} close={() => setRingDetailsId(undefined)} />}
       {hasDocument && (view.state === "loading" || orderView) && <OrderDocumentDialog title="Transaction details" close={closeDocument} transaction>

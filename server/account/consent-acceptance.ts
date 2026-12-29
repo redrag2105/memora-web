@@ -1,3 +1,4 @@
+import { hasFingerprint } from "../../lib/orders/mainflow.ts";
 import { fetchFromGateway } from "../trusted-client-ip.ts";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
@@ -32,7 +33,7 @@ class UpstreamConsentError extends Error {
 
 export function consentGroups(payload: unknown, rings: Ring[]) {
   if (!rings.length || rings.some((ring, index) => !ring.personalizationPackage || ring.itemNo !== index + 1)) return [];
-  const personalized = rings.filter(({ personalizationPackage }) => personalizationPackage !== "NONE");
+  const personalized = rings.filter(({ personalizationPackage }) => hasFingerprint(personalizationPackage));
   const samePackagePair = personalized.length === 2 &&
     personalized[0].personalizationPackage === personalized[1].personalizationPackage;
   const mode = sourcePlan.safeParse(payload).data?.data.sourcePlanMode;

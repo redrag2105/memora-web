@@ -43,7 +43,7 @@ export function PublishedPersonalizationPanel({ value, allowed, prices, onPackag
       service: serviceByOption[id], selected: value === id && (id !== "none" || !textEngraving?.value),
       description: prices[id] ?? "Price unavailable",
       setupStatus: value === id && setupStatus ? setupStatus : id === "fingerprint" ? "In-store capture after the first deposit"
-        : id === "soundwave" ? "Sample waveform · Record after the first deposit" : undefined,
+        : id === "soundwave" ? "Sample waveform · Preview only" : undefined,
       action: value === id && id !== "none" ? engraving : undefined,
     }));
   if (textEngraving) options.push({

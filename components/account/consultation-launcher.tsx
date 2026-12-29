@@ -45,7 +45,9 @@ export function ConsultationLauncher({ accountEnabled, guestEnabled, children }:
   const visible = available && open;
   const hint = useCompanionGreeting(pathname, available && !visible && returnGreetingPath !== pathname);
 
-  useEffect(() => setReturnGreetingPath(undefined), [pathname]);
+  if (returnGreetingPath !== undefined && returnGreetingPath !== pathname) {
+    setReturnGreetingPath(undefined);
+  }
 
   useEffect(() => {
     if (!available || (route !== "product" && route !== "studio" && pathname !== "/checkout")) return;
@@ -102,11 +104,11 @@ export function ConsultationLauncher({ accountEnabled, guestEnabled, children }:
     setReturnGreetingPath(undefined);
   }
 
-  function show(trigger: HTMLElement) {
+  function show(trigger: HTMLElement, target: "help" | "ai" = "help") {
     if (!available) return;
     opener.current = trigger;
     dismissGreeting();
-    setMode("help");
+    changeMode(target === "ai" && aiEnabled ? "ai" : "help");
     setStarted(true);
     setOpen(true);
     requestAnimationFrame(() => {

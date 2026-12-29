@@ -1,5 +1,6 @@
 "use client";
 
+import { productDeposit } from "@/lib/orders/mainflow";
 import { useId, useState } from "react";
 import { useCatalogRequest } from "@/components/collection/use-catalog-request";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
@@ -36,7 +37,7 @@ const chargeLabels = {
 const sourceReadiness = {
   NONE: undefined,
   FINGERPRINT: "In-store capture required after deposit.",
-  SOUNDWAVE: "Recording required after deposit.",
+  SOUNDWAVE: "SoundWave recordings are final in Studio.",
 } satisfies Record<PublicRingPackage, string | undefined>;
 
 function CheckoutStones({ design }: { design: DesignPreviewDescriptor }) {
@@ -105,8 +106,11 @@ export function CheckoutSummary({ items, quote, editHref, placementUnavailable, 
     kind: "reviewed-quote",
     lines: [{ id: "subtotal", label: "Merchandise subtotal", amount: quote.finalTotal - quote.deliveryAmount }, delivery],
     reviewedTotal: quote.finalTotal,
-    provisional: !quote.autoFinalQuoteEligible,
-    depositEstimate: null,
+    provisional: false,
+    depositEstimate: {
+      amount: productDeposit(quote.finalTotal - quote.deliveryAmount),
+      remaining: quote.finalTotal - productDeposit(quote.finalTotal - quote.deliveryAmount),
+    },
   } : { kind: "checkout-estimate", estimatedTotal: knownEstimate, saved: true, lines: [delivery] };
 
   function thumbnail({ id }: FolioItem) {
@@ -133,6 +137,6 @@ export function CheckoutSummary({ items, quote, editHref, placementUnavailable, 
         trigger={<Button variant="customer-secondary" size="customer">View full bill</Button>} />
     </>} />
     {!previewPricing && !placementUnavailable &&
-      <p className="text-xs leading-relaxed text-customer-muted">Your confirmed deposit and payment deadline appear after the order is placed.</p>}
+      <p className="text-xs leading-relaxed text-customer-muted">Your 50% deposit covers the rings after discounts. Any delivery charge is settled with the balance after quality checks.</p>}
   </div>;
 }

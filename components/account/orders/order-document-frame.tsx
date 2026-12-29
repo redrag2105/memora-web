@@ -14,7 +14,6 @@ export function OrderDocumentDialog({ title, close, closeDisabled, transaction, 
   const opener = useRef<HTMLElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const previousTitle = useRef(title);
-  const accent = title.lastIndexOf(" ") + 1;
   useEffect(() => {
     if (previousTitle.current !== title) {
       heading.current?.closest('[role="dialog"]')?.scrollTo({ top: 0, behavior: "instant" });
@@ -23,7 +22,7 @@ export function OrderDocumentDialog({ title, close, closeDisabled, transaction, 
     }
   }, [title]);
   return <Dialog open onOpenChange={(open) => { if (!open && !closeDisabled) close(); }}>
-    <DialogContent appearance="customer" showCloseButton={!closeDisabled} className={cn(styles.documentDialog, className)}
+    <DialogContent appearance="customer" overlayClassName={styles.documentOverlay} showCloseButton={!closeDisabled} className={cn(styles.documentDialog, className)}
       aria-describedby={undefined} data-order-document-overlay="" data-transaction-dialog={transaction ? "" : undefined}
       onOpenAutoFocus={(event) => {
         event.preventDefault();
@@ -38,13 +37,8 @@ export function OrderDocumentDialog({ title, close, closeDisabled, transaction, 
       }}
       onInteractOutside={(event) => event.preventDefault()}
       onEscapeKeyDown={(event) => { if (closeDisabled) event.preventDefault(); }}>
-      <svg className={styles.documentSilk} aria-hidden viewBox="0 0 400 100" preserveAspectRatio="none">
-        {Array.from({length: 17}, (_, i) =>
-          <path key={i} d={`M0 ${75 - i * 3} C130 ${-85 + i * 9} 220 ${170 - i * 6} 400 ${12 + i * 3}`} />
-        )}
-      </svg>
-      <DialogTitle className={styles.documentTitle} ref={heading} tabIndex={-1}>
-        {title.slice(0, accent)}<em>{title.slice(accent)}</em>
+      <DialogTitle className="sr-only" ref={heading} tabIndex={-1}>
+        {title}
       </DialogTitle>
       {children}
     </DialogContent>

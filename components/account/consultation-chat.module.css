@@ -10,6 +10,9 @@
 
 .launcherGroup { --concierge-edge: max(1.5rem, env(safe-area-inset-right)); display: flex; align-items: center; gap: .625rem; }
 .launcherGroup[hidden] { display: none; }
+:global(body):has([data-order-detail] [data-chat-visible]) .launcherGroup[data-context="order"]:not(:focus-within) {
+  visibility:hidden;
+}
 @media (min-width: 1000px) {
   :global(body):has(main[data-studio-theme] > [data-studio-scene="workbench"]) .launcherGroup[data-context="studio"] {
     inset-inline-end: calc(43% + var(--concierge-edge));

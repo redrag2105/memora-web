@@ -104,10 +104,9 @@ export function PaymentConfirmed({ payment, order, className }: {
   </div>;
 }
 
-export function OrderPayOsPayment({ orderId, scope, due, finalQuoteId, emphasized = true, disabled = false, checkoutFlow = false,
+export function OrderPayOsPayment({ orderId, scope, due, emphasized = true, disabled = false, checkoutFlow = false,
   onAccessExpired, onOrderUpdated, onPaymentConfirmed, onPaymentPending }: {
   orderId: string; scope: "account" | "guest"; due?: Due; emphasized?: boolean; disabled?: boolean;
-  finalQuoteId?: string;
   checkoutFlow?: boolean;
   onAccessExpired?: () => void; onOrderUpdated?: () => void;
   onPaymentConfirmed?: (payment: PaymentConfirmation) => void;
@@ -127,7 +126,7 @@ export function OrderPayOsPayment({ orderId, scope, due, finalQuoteId, emphasize
   const attempt = useRef<PaymentAttempt>(undefined);
   const refresh = useEffectEvent((quiet: boolean) => { void load(undefined, quiet); });
   useEffect(() => {
-    attempt.current = finalQuoteId ? undefined : readDepositReturn(scope, orderId);
+    attempt.current = readDepositReturn(scope, orderId);
     refresh(false);
     const revisit = () => { if (document.visibilityState === "visible") refresh(true); };
     window.addEventListener("focus", revisit);
@@ -140,7 +139,7 @@ export function OrderPayOsPayment({ orderId, scope, due, finalQuoteId, emphasize
       active.current?.abort();
       active.current = null;
     };
-  }, [orderId, finalQuoteId, scope]);
+  }, [orderId, scope]);
 
   useEffect(() => {
     if (!checkout && !checkingOutcome) return;
@@ -164,11 +163,9 @@ export function OrderPayOsPayment({ orderId, scope, due, finalQuoteId, emphasize
     setError(undefined);
     const path = `/api/${scope}/orders/payment`;
     try {
-      const quote = finalQuoteId ? { quote: finalQuoteId } : {};
       const query = new URLSearchParams({ order: orderId, ...(attempt.current && { attempt: attempt.current.id }) });
-      if (finalQuoteId) query.set("quote", finalQuoteId);
       const request = (write?: string) => fetch(write ? path : `${path}?${query}`, {
-        ...(write && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId, snapshot: write, ...quote,
+        ...(write && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ orderId, snapshot: write,
           ...(checkoutFlow && { returnToCheckout: true }) }) }),
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(25_000)]),
         credentials: "same-origin", redirect: "error", cache: "no-store",
@@ -195,7 +192,9 @@ export function OrderPayOsPayment({ orderId, scope, due, finalQuoteId, emphasize
         return;
       }
       const next = orderPaymentView.parse(payload);
-      if (checkoutFlow && (next.state === "review" || next.state === "confirmed") && next.stage !== "DEPOSIT_P1") {
+      if ((next.state === "review" || next.state === "confirmed") &&
+          (next.stage !== "DEPOSIT_P1" && next.stage !== "FINAL_P3" || checkoutFlow && next.stage !== "DEPOSIT_P1" ||
+            due && (next.stage !== due.stage || next.amount !== due.amountDue))) {
         throw new Error("Unexpected checkout payment stage");
       }
       if (next.state === "confirmed") {
@@ -274,7 +273,7 @@ export function OrderPayOsPayment({ orderId, scope, due, finalQuoteId, emphasize
     {validCheckout && amount !== undefined ? <PayOsTransferPanel checkout={validCheckout} amount={amount} /> : <>
       {review && !confirmDeposit && <Button type="button" variant="customer-primary" size="customer" className="mt-4 w-fit"
         disabled={writesBlocked} pending={pending} pendingLabel="Opening payment…" onClick={() => void load(review.snapshot)}>
-        <QrCode size={16} aria-hidden /> {review.pending ? "Open current payment" : finalQuoteId ? "Pay P2" : "Show payment QR"}
+        <QrCode size={16} aria-hidden /> {review.pending ? "Open current payment" : "Show payment QR"}
       </Button>}
       {!view && !error && <div className="mt-4" data-loading-region role="status">
         <span className="sr-only">Checking payment availability…</span>

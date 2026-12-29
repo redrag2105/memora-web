@@ -27,7 +27,7 @@ const topics = {
   purchase: [
     ["Understand the deposit", "Where can I review the deposit and payment terms for my checkout?"],
     ["Delivery and verification", "How can I check delivery or pickup options and verify my contact details?"],
-    ["Plan my engraving", "When can I complete my personalization after the first deposit?"],
+    ["Plan my engraving", "When do I provide my recording or fingerprint?"],
   ],
   order: [
     ["Check my order", "Where can I securely check my order status and available next steps?"],
@@ -75,7 +75,7 @@ const localHelp: Record<Kind, readonly HelpAction[]> = {
   purchase: [
     { label: "Check deposit and payment terms", explanation: "Review the amounts and payment schedule shown in your checkout summary before confirming." },
     { label: "Enter delivery and contact details", explanation: "Choose one of the options shown in Checkout and confirm the delivery address and contact details there." },
-    { label: "Understand personalization timing", explanation: "Follow the instructions shown for the engraving on your ring. Depending on the configuration, source setup may continue after the first deposit." },
+    { label: "Understand personalization timing", explanation: "Attach your final recording in Studio before ordering. For Fingerprint, visit a store after the deposit." },
   ],
   profile: [orderStatus, { label: "Open My Memories", href: "/account/memory" }, { label: "Manage privacy requests", href: "/privacy/requests" }],
   order: [orderStatus, { label: "Where to finish personalization", explanation: "Open your order and look for the personalization steps shown for the ring. Follow the instructions for your selected service." }, careGuide],

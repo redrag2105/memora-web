@@ -104,6 +104,25 @@ export async function deliveryQrRoute(request: Request, scope: "account" | "gues
     if (order.status === "COMPLETED") {
       return command.action === "view" ? respond({ state: "completed" }) : respond({ error: changed }, 409);
     }
+    if (!pickup) {
+      if (command.action !== "view") return respond({ error: changed }, 409);
+      if (!["OUT_FOR_DELIVERY", "IN_TRANSIT"].includes(order.status)) return respond({ state: "waiting", reason: "ORDER_NOT_READY" });
+      const current = await readProgress();
+      if (current.orderStatus !== order.status || !current.sessionId || current.status !== "CREATED") {
+        return respond({ state: "waiting", reason: "SESSION_UNAVAILABLE" });
+      }
+      const { data: session } = deliverySession.parse(await call(`/fulfillment/handover-sessions/${current.sessionId}`));
+      const latest = await readProgress();
+      if (session.sessionId !== current.sessionId || latest.sessionId !== current.sessionId ||
+          latest.orderStatus !== order.status || latest.status !== "CREATED" || session.status !== "CREATED") {
+        return respond({ error: changed }, 409);
+      }
+      if (!session.deliveryCode || Date.parse(session.expiresAt) <= Date.now()) {
+        return respond({ state: "waiting", reason: "SESSION_UNAVAILABLE" });
+      }
+      return respond({ state: "ready", sessionId: current.sessionId, expiresAt: session.expiresAt,
+        qrToken: session.deliveryCode, canReplace: false });
+    }
     if (command.action === "replace") {
       requestedReplacement = true;
       // Retry with the same request ID. BE can return its exact prior replacement before consuming OTP.
@@ -153,10 +172,7 @@ export async function deliveryQrRoute(request: Request, scope: "account" | "gues
 
     if (current.status === "VERIFIED" && !canReplace) return respond({ state: "verified" });
     if (!session?.qrToken || Date.parse(session.expiresAt) <= Date.now()) {
-      const expired = current.status === "EXPIRED" || current.status === "VERIFIED" ||
-        (session && Date.parse(session.expiresAt) <= Date.now());
-      return respond({ state: "waiting", ...(canReplace && { sessionId: current.sessionId }),
-        ...(!pickup && { reason: expired ? "EXPIRED" : "SESSION_UNAVAILABLE" }) });
+      return respond({ state: "waiting", ...(canReplace && { sessionId: current.sessionId }) });
     }
     const latest = await readProgress();
     if (latest.status !== "CREATED" || latest.sessionId !== current.sessionId || latest.orderStatus !== order.status ||

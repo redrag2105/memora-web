@@ -64,8 +64,8 @@ async function requestClaims(selection: Selection, audience: ClaimAudience, sign
 }
 
 
-export function AccountClaims({ audience = "account", initialSelection = { page: 1 } }: {
-  audience?: ClaimAudience; initialSelection?: Selection;
+export function AccountClaims({ audience = "account", initialSelection = { page: 1 }, guestEnabled }: {
+  audience?: ClaimAudience; initialSelection?: Selection; guestEnabled?: boolean;
 }) {
   const [selection, setSelection] = useState(initialSelection);
   const [view, setView] = useState<View>({ state: "loading" });
@@ -167,16 +167,18 @@ export function AccountClaims({ audience = "account", initialSelection = { page:
         <button type="button" className={listLink} onClick={back}><ArrowLeft size={16} aria-hidden /> Back to claims</button>
       } />}
       {view.state === "signed-out" && (
-        audience === "guest" ? <CustomerState appearance="story" titleRef={heading} title="View your guest claims"
+        audience === "guest" ? <CustomerState appearance="story" artwork="claims" titleRef={heading} title="View your guest claims"
           description="Verify the email you used at checkout to access claims for that order.">
           <Link href={`/orders?${new URLSearchParams({ view: "guest", return: guestClaimsHref(selection) })}`}
             className={listAction}>Verify email in Guest Orders</Link>
-        </CustomerState> : <CustomerAccess titleRef={heading} title={selection.claimId ? "Open your claim" : "Track your claims"}
+        </CustomerState> : <CustomerAccess artwork="claims" titleRef={heading} title={selection.claimId ? "Open your claim" : "Track your claims"}
           description="Sign in to see claim updates or respond to a request from Memora."
-          href={accountSignInHref(`/account/claims?${returnQuery}`)} />
+          href={accountSignInHref(`/account/claims?${returnQuery}`)}>
+          {guestEnabled && !selection.claimId && <Link href="/account/claims?view=guest">View guest claims</Link>}
+        </CustomerAccess>
       )}
       {view.state === "error" && (
-        <CustomerState appearance="story" titleRef={heading} title="Could not load claims" description={view.message} error>
+        <CustomerState appearance="story" artwork="claims" titleRef={heading} title="Could not load claims" description={view.message} error>
           <button type="button" className={listAction} onClick={retry}>Try again</button>
           {selection.claimId && <button type="button" className={listLink} onClick={back}>Back to claims</button>}
         </CustomerState>
@@ -206,11 +208,11 @@ export function AccountClaims({ audience = "account", initialSelection = { page:
               </ul>
             </>
           ) : view.result.page === 1 && !selection.status && audience === "account" ?
-            <CustomerState appearance="story" titleRef={heading} title="No claims yet"
+            <CustomerState appearance="story" artwork="claims" titleRef={heading} title="No claims yet"
               description="Open an order to see the service options available for your ring.">
               <Button asChild variant="customer-secondary" size="customer"><Link href="/orders">View my orders</Link></Button>
             </CustomerState> :
-            <CustomerState appearance="story" titleRef={heading} title={view.result.page > 1 ? "There are no claims on this page."
+            <CustomerState appearance="story" artwork="claims" titleRef={heading} title={view.result.page > 1 ? "There are no claims on this page."
               : selection.status ? "No matching claims" : "You have no claims yet."}>
               {selection.status ? <button type="button" onClick={() => select({ page: 1 })}>Clear filters</button>
                 : <Link href={audience === "guest" ? "/orders?view=guest" : "/orders"}>View my orders</Link>}

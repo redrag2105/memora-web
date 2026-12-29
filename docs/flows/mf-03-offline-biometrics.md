@@ -1,5 +1,7 @@
 # Flow: MF-03 Offline Biometrics & IoT Design
 
+> **MF01/MF02 · 30 December 2026** — [Current requirements](../../../mainflows/LATEST/README.md) override the older biometric and engraving scenarios below. For Preset and Custom, Studio warns before adding SoundWave and locks the first successful attachment, including on draft resume. Verify Text and lock its content, font and placement when the Catalog price is confirmed or the Custom request is sent. Only Custom needs Jeweler feasibility review, a Manager quote and customer acceptance before checkout. Every order requires a verified deposit of 50% of the net product total, rounded up once per order to whole đồng and excluding delivery. No second quote, intermediate payment or Manager engraving approval follows it. Only rings with Fingerprint require customer action after deposit. Staff and the customer select the final sample in store with consent. The customer can keep or adjust only scale and rotation at the locked anchor, then submit the real derivative once per ring. Other eligible rings can proceed independently. Manager assigns work and performs Final QC.
+
 ## Objective
 [cite_start]Customer physically visits the store to design a ring using Package 2 (Fingerprint, Heartbeat, Soundwave) via IoT devices[cite: 295, 320]. 
 

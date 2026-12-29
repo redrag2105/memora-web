@@ -174,7 +174,7 @@ export function SoundwaveEngravingFields({ method, recording, style, onMethod, o
   const name = useId();
   if (!allowLocalAudioPreview) return <div className="grid justify-items-start gap-2 text-sm text-customer-muted">
     <p>{method === "now" ? "The previous audio was temporary and can’t be used in Studio."
-      : "Studio uses a sample waveform. Record or upload your own audio from your order after the first deposit is confirmed."}</p>
+      : "This sample shows placement only. Your final recording must be attached in Studio before ordering."}</p>
     {method === "now" && <Button type="button" variant="customer-secondary" size="customer" onClick={() => {
       onRecording(undefined);
       onMethod("later");
@@ -182,7 +182,7 @@ export function SoundwaveEngravingFields({ method, recording, style, onMethod, o
   </div>;
   return <>
     {studio ? <EngravingPlacementChoices label="Audio source" value={method} showCheck={false}
-      options={[{ value: "now", label: "Prepare audio now" }, { value: "later", label: "Record after first deposit" }]}
+      options={[{ value: "now", label: "Prepare audio now" }, { value: "later", label: "Preview a sample" }]}
       onChange={onMethod} />
     :
     <fieldset>
@@ -193,7 +193,7 @@ export function SoundwaveEngravingFields({ method, recording, style, onMethod, o
         <span aria-hidden className="grid size-4 shrink-0 place-items-center rounded-full border border-ring-primary/45 peer-checked:border-ring-primary peer-checked:bg-ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2">
           {method === value && <span className="size-1.5 rounded-full bg-white" />}
         </span>
-        {value === "now" ? "Prepare audio now" : "Record after first deposit"}
+        {value === "now" ? "Prepare audio now" : "Preview a sample"}
       </label>)}</div>
     </fieldset>}
     {method === "now" && <>
@@ -202,7 +202,7 @@ export function SoundwaveEngravingFields({ method, recording, style, onMethod, o
         {!studio && <figcaption className="text-center text-xs text-shop-muted">Waveform from your audio · Temporary preview</figcaption>}
       </figure>}
       <SignatureDemoAudio studio={studio} recording={recording} onRecording={onRecording} onBusy={onBusy} />
-      {!studio && <p className="text-xs text-shop-muted">Audio stays in this tab. Add your authorized recording separately after the first deposit.</p>}
+      {!studio && <p className="text-xs text-shop-muted">Audio stays in this tab. Attach the final recording in Studio before ordering.</p>}
     </>}
   </>;
 }

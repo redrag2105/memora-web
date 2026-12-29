@@ -1,3 +1,4 @@
+import { hasFingerprint } from "../lib/orders/mainflow.ts";
 import { z } from "zod";
 
 const id = z.uuid();
@@ -17,7 +18,7 @@ const sourceSchema = z.object({
   sourceType: z.enum(["FINGERPRINT", "SOUNDWAVE"]),
   status: z.enum(["PENDING", "ACCEPTED", "PROCESSING", "READY", "PROCESSING_FAILED", "DELETED"]),
   acceptedAt: date.nullable(),
-  ringItemIds: z.array(id).max(2),
+  ringItemIds: z.array(id),
   bindingMode: z.enum(["N/A", "SHARED", "SEPARATE"]).nullable(),
 });
 const sourcesResponse = z.object({ statusCode: z.literal(200), data: z.array(sourceSchema) });
@@ -31,7 +32,7 @@ const consentsResponse = z.object({
       status: z.enum(["ACCEPTED", "REVOKED"]),
       acceptedAt: date,
       revokedAt: date.nullable(),
-      ringItemIds: z.array(id).min(1).max(2),
+      ringItemIds: z.array(id).min(1),
     })),
   }),
 });
@@ -41,7 +42,7 @@ export const fingerprintPlacementReferenceSchema = z.object({
     ringItemId: id,
     ringItemVersionId: id,
     sourceId: id,
-    personalizationPackage: z.literal("FINGERPRINT"),
+    personalizationPackage: z.string().refine(hasFingerprint),
     constraints: z.object({
       sizeMinMm: z.number().positive(),
       sizeMaxMm: z.number().positive(),
@@ -101,12 +102,12 @@ export async function readFingerprintConstraints({ orderId, ring, read, readCurr
   read: Read;
   readCurrentRing: () => Promise<RingTarget | undefined>;
 }) {
-  if (ring.personalizationPackage !== "FINGERPRINT") return null;
+  if (!hasFingerprint(ring.personalizationPackage)) return null;
   const evidence = await readActiveFingerprintEvidence(orderId, ring.id, read);
   if (!evidence) return null;
 
   const { data } = fingerprintPlacementReferenceSchema.parse(await read(`/orders/${orderId}/items/${ring.id}/placement`));
-  if (data.ringItemId !== ring.id || data.ringItemVersionId !== ring.currentVersionId ||
+  if (data.personalizationPackage !== ring.personalizationPackage || data.ringItemId !== ring.id || data.ringItemVersionId !== ring.currentVersionId ||
     data.sourceId !== evidence.sourceId) return null;
 
   const [currentRing, currentEvidence] = await Promise.all([
@@ -114,7 +115,7 @@ export async function readFingerprintConstraints({ orderId, ring, read, readCurr
     readActiveFingerprintEvidence(orderId, ring.id, read),
   ]);
   if (currentRing?.id !== ring.id || currentRing.currentVersionId !== ring.currentVersionId ||
-    currentRing.personalizationPackage !== "FINGERPRINT" || currentEvidence?.sourceId !== evidence.sourceId ||
+    !hasFingerprint(currentRing.personalizationPackage) || currentEvidence?.sourceId !== evidence.sourceId ||
     currentEvidence.consentId !== evidence.consentId) return null;
 
   const { sizeMinMm, sizeMaxMm, rotationMinDeg, rotationMaxDeg } = data.constraints;

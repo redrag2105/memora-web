@@ -2,6 +2,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react";
 import styles from "./customer-state.module.css";
+import scene from "./customer-scene.module.css";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "./skeleton";
 import { CustomerStateIllustration, type CustomerStateArtwork } from "./customer-state-illustration";
@@ -64,17 +65,18 @@ export function CustomerState({ title, titleRef, description, children, error = 
   artwork?: CustomerStateArtwork;
 }) {
   const story = appearance === "story";
+  const subject = story && artwork !== "ring" ? artwork : undefined;
   const split = story ? title.lastIndexOf(" ") : -1;
   return <CustomerStateMotion className={styles.frame}>
-    <div className={styles.surface} data-layout={appearance}>
+    <div className={cn(styles.surface, subject && scene.hero)} data-layout={appearance} data-subject={subject}>
+      {story && <CustomerStateIllustration artwork={artwork ?? "ring"} />}
       <div className={styles.copy}>
-        <h2 data-state-part="heading" ref={titleRef} tabIndex={titleRef ? -1 : undefined}>
+        <h2 data-state-part="heading" data-long={title.length > 22 || undefined} ref={titleRef} tabIndex={titleRef ? -1 : undefined}>
           {split > 0 ? <>{title.slice(0, split)} <em>{title.slice(split + 1)}</em></> : title}
         </h2>
         {description && <p data-state-part="description" role={error ? "alert" : "status"}>{description}</p>}
       </div>
       {children && <div data-state-part="actions" className={styles.actions}>{children}</div>}
-      {story && <CustomerStateIllustration artwork={artwork ?? "ring"} />}
     </div>
   </CustomerStateMotion>;
 }

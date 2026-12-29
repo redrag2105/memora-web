@@ -1,8 +1,7 @@
+import { engravingNames, hasFingerprint, matchesOrderCharge } from "./orders/mainflow.ts";
 import { z } from "zod";
 import { describeCartDesign, designPreviewSchema } from "./catalog/design-thumbnail.ts";
-import { editablePlacementStatus } from "./account-ring-constraints.ts";
 import { accountQuoteSummarySchema } from "./account-order-quote.ts";
-import { soundwaveUploadScopeSchema } from "./account-soundwave.ts";
 
 export { readOrderQuotes } from "./account-order-quote.ts";
 
@@ -28,6 +27,8 @@ export const fulfillmentModeChangeSchema = z.object({
 });
 const orderDetailSchema = baseOrderSchema.extend({
   fulfillmentMode: reference.nullish(), updatedAt: date,
+  productTotal: z.int().positive().optional().catch(undefined),
+  estimatedDeliveryFee: z.int().nonnegative().optional().catch(undefined),
   fulfillmentModeChange: fulfillmentModeChangeSchema.nullish().catch(undefined),
   productionWait: orderProductionWaitSchema.optional().catch(undefined),
 });
@@ -39,7 +40,7 @@ export const orderCancellationStatusSchema = z.object({
 const upstreamCancellationStatus = orderCancellationStatusSchema.extend({
   requestId: z.uuid(), orderStatus: reference, decidedAt: date.nullish(),
 });
-const packageType = z.enum(["NONE", "FINGERPRINT", "SOUNDWAVE"]);
+const packageType = z.enum(Object.keys(engravingNames) as (keyof typeof engravingNames)[]);
 const ringSchema = z.object({
   id: z.uuid(), itemNo: z.int().min(1), templateName: label,
   personalizationPackage: packageType.optional().catch(undefined),
@@ -136,6 +137,7 @@ export function orderListPath(page: number, status?: OrderListStatus) {
 }
 
 const lineItemSchema = z.object({
+  ringNumber: z.int().positive().optional().catch(undefined),
   componentType: reference, description: label.nullish(), quantity: z.number().positive(), unitAmount: amount, lineAmount: amount,
 });
 const confirmationSchema = z.object({
@@ -153,7 +155,7 @@ export const accountPaymentViewSchema = z.object({
 });
 const pendingPaymentSchema = z.object({ expiresAt: date.optional() });
 const nextPaymentSchema = z.object({
-  stage: z.enum(["DEPOSIT_P1", "MILESTONE_P2", "FINAL_P3", "FULL_PAYMENT"]),
+  stage: z.enum(["DEPOSIT_P1", "FINAL_P3"]),
   amountDue: nonnegativeAmount,
   paidAmount: nonnegativeAmount,
   orderTotal: nonnegativeAmount.positive(),
@@ -182,13 +184,13 @@ const consentProgressSchema = z.object({
   status: z.enum(["ACCEPTED", "REVOKED"]),
   acceptedAt: date,
   revokedAt: date.nullable(),
-  ringCount: z.number().int().min(1).max(2),
+  ringCount: z.number().int().min(1),
 });
 export const consentWithdrawalReviewSchema = z.object({ proof: z.string().regex(/^[a-f0-9]{64}$/),
-  ringNumbers: z.array(z.int().min(1).max(2)).min(1).max(2) });
+  ringNumbers: z.array(z.int().min(1)).min(1) });
 const consentRecordSchema = consentProgressSchema.omit({ ringCount: true }).extend({
   orderId: z.uuid(), consentId: z.uuid().optional().catch(undefined), policyVersion: reference.optional().catch(undefined),
-  ringItemIds: z.array(z.uuid()).min(1).max(2),
+  ringItemIds: z.array(z.uuid()).min(1),
 });
 export type OrderConsentRecord = z.infer<typeof consentRecordSchema>;
 const sourceStatus = z.enum(["PENDING", "ACCEPTED", "PROCESSING", "READY", "PROCESSING_FAILED"]);
@@ -196,7 +198,7 @@ const sourceProgressSchema = z.object({
   sourceType: z.enum(["FINGERPRINT", "SOUNDWAVE"]),
   status: sourceStatus,
   acceptedAt: date.nullable(),
-  ringCount: z.number().int().nonnegative().max(2),
+  ringCount: z.number().int().nonnegative(),
 });
 
 function section<T extends z.ZodType>(value: T) {
@@ -213,14 +215,13 @@ export const accountRingHistorySchema = z.object({
   order: orderDetailSchema, ring: ringSchema,
   siblings: z.array(ringSchema).optional(),
   versions: z.array(ringVersionSchema.extend({
-    isCurrent: z.boolean(), canCheckSoundwave: z.literal(true).optional(), canRecoverSoundwave: z.literal(true).optional(),
+    isCurrent: z.boolean(),
     draft: ringDraftFields.optional(),
     preview: designPreviewSchema.optional().catch(undefined),
   })).min(1),
   replacementCertificates: ringReplacementCertificatesSchema.optional(),
   designEdit: designEditSchema.optional(),
   soundwaveSourceAvailable: z.literal(true).optional(),
-  unfinishedSoundwaveRing: ringSchema.pick({ id: true, itemNo: true }).optional(),
   memoryCard: z.object({ id: z.uuid(), status: reference }).optional(),
   memorySelected: z.literal(true).optional(),
 });
@@ -240,11 +241,9 @@ export const accountOrderViewSchema = z.object({
   invoice: section(invoiceSchema),
   consents: section(z.array(consentProgressSchema.extend({ withdrawal: consentWithdrawalReviewSchema.optional() }))),
   personalizationSources: section(z.array(sourceProgressSchema)),
-  soundwaveUploadScopes: z.array(soundwaveUploadScopeSchema).optional(),
   personalizationConsent: z.object({
     state: z.enum(["pending", "complete", "unavailable"]), acceptedRingIds: z.array(z.uuid()),
   }).optional(),
-  recordedSoundwaveRings: z.array(z.uuid()).optional(),
   fingerprintSources: z.array(z.object({ ringId: z.uuid(), status: sourceStatus })).optional(),
   memoryCards: z.array(z.object({ ringId: z.uuid(), cardId: z.uuid(), status: reference, hasLetter: z.boolean().optional() })).optional(),
 });
@@ -331,7 +330,7 @@ const receiptResponse = envelope(receiptSchema.extend({ orderId: z.uuid(), trans
 const invoiceResponse = envelope(invoiceSchema.extend({ orderId: z.uuid() }));
 const consentsResponse = envelope(z.object({ items: z.array(consentRecordSchema) }));
 const sourcesResponse = envelope(z.array(z.discriminatedUnion("status", [
-  sourceProgressSchema.omit({ ringCount: true }).extend({ ringItemIds: z.array(z.uuid()).max(2) }),
+  sourceProgressSchema.omit({ ringCount: true }).extend({ ringItemIds: z.array(z.uuid()) }),
   z.object({ status: z.literal("DELETED") }),
 ])));
 
@@ -361,7 +360,7 @@ export function readAccountOrderDetail(payload: unknown, id: string) {
   const payment = upstreamNextPaymentSchema.safeParse(nextPayment);
   return {
     ...detail,
-    nextPayment: payment.success
+    nextPayment: payment.success && (!payment.data.canPay || matchesOrderCharge(order.status, order.productTotal, payment.data))
       ? { state: "ready" as const, value: payment.data }
       : { state: "unavailable" as const },
   };
@@ -445,21 +444,19 @@ export function readRingHistory(payload: unknown, orderId: string, ring: z.infer
   const { data, current } = verifiedRingHistory(payload, orderId, ring);
   const versions = data.versions.toSorted((a, b) => b.versionNo - a.versionNo).map(({ status, revision, templateCode, templateVariantId, memoryEnabled, ...version }) => {
     const isCurrent = version.id === ring.currentVersionId;
-    const currentSoundwave = isCurrent && version.personalizationPackage === "SOUNDWAVE";
-    const draft = isCurrent && status === "DRAFT"
+    const draft = isCurrent && hasFingerprint(version.personalizationPackage) && status === "DRAFT"
       ? ringDraftFields.safeParse({ revision, templateCode, templateVariantId, memoryEnabled }).data : undefined;
     const catalog = ringCatalogFields.safeParse({ templateCode, templateVariantId }).data ??
       (isCurrent && templateCode == null && templateVariantId == null ? ringCatalogFields.safeParse(ring).data : undefined);
     const preview = catalog && version.gemstones
       ? describeCartDesign(catalog.templateCode, catalog.templateVariantId, version.gemstones) : undefined;
     return {
-      ...version, status, isCurrent, ...(currentSoundwave && editablePlacementStatus.safeParse(status).success && { canCheckSoundwave: true as const }),
-      ...(currentSoundwave && status === "DRAFT" && { canRecoverSoundwave: true as const }),
+      ...version, status, isCurrent,
       ...(draft && { draft }), ...(preview && { preview }),
     };
   });
   const edit = data.designEdit;
-  const designEdit = edit && current.personalizationPackage !== "NONE" &&
+  const designEdit = edit && hasFingerprint(current.personalizationPackage) &&
     (!edit.openDraftVersionId || (edit.openDraftVersionId === current.id && ["DRAFT", "READY_FOR_REVIEW"].includes(current.status ?? ""))) &&
     (!edit.canDiscardDraft || Boolean(edit.openDraftVersionId && current.parentVersionId)) &&
     (!edit.canConfirm || current.status === "MANAGER_APPROVED") &&

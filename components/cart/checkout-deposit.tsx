@@ -10,7 +10,7 @@ import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { guestInvoiceViewSchema, guestOrderViewSchema } from "@/lib/guest-orders";
 import { accountOrderViewSchema } from "@/lib/account-orders";
 import { readCheckoutDepositReceipt } from "@/lib/catalog/checkout-deposit-receipt";
-import { publicRingPackageNames } from "@/lib/catalog/public-catalog";
+import { engravingNames, hasFingerprint, productDeposit } from "@/lib/orders/mainflow";
 import type { DesignPreviewDescriptor } from "@/lib/catalog/design-thumbnail";
 import type { FolioDocument } from "@/lib/ui/folio-document";
 import { CheckoutFrame } from "./checkout-frame";
@@ -19,7 +19,7 @@ import { CheckoutRingThumbnail } from "./checkout-summary";
 import styles from "./checkout.module.css";
 
 type DepositRing = FolioItem & { design?: DesignPreviewDescriptor; material?: string; service?: string };
-type DepositOrder = { reference: string; items: DepositRing[]; canPay: boolean; total: number | null; due: number | null };
+type DepositOrder = { reference: string; items: DepositRing[]; canPay: boolean; productTotal: number | null; pickup: boolean; estimatedDeliveryFee?: number; due: number | null };
 
 export function CheckoutDeposit({ orderId, scope }: { orderId: string; scope: "guest" | "account" }) {
   const [result, setResult] = useState<DepositOrder | null>();
@@ -44,9 +44,14 @@ export function CheckoutDeposit({ orderId, scope }: { orderId: string; scope: "g
         const parsed = guestOrderViewSchema.safeParse(payload).data;
         setResult(parsed?.order.id === orderId ? {
           reference: parsed.order.orderNo,
-          items: parsed.rings.map(({ itemNo, templateName }) => ({ id: String(itemNo), name: templateName, metadata: [], quantity: 1, amount: null })),
+          items: parsed.rings.map(({ itemNo, templateName, materialName, targetSize, preview }) => ({
+            id: String(itemNo), name: templateName, material: materialName, design: preview, quantity: 1, amount: parsed.rings.length === 1 ? parsed.order.productTotal ?? null : null, omitMissingPrice: true,
+            metadata: [materialName, targetSize && `Size ${targetSize}`].filter((value): value is string => Boolean(value)),
+          })),
           canPay: Boolean(parsed.paymentsAvailable && parsed.order.status === "AWAITING_P1" && !parsed.order.productionWait),
-          total: null, due: null,
+          productTotal: parsed.order.productTotal ?? null,
+          pickup: parsed.order.fulfillmentMode === "PICKUP", estimatedDeliveryFee: parsed.order.estimatedDeliveryFee,
+          due: parsed.order.productTotal && parsed.order.status === "AWAITING_P1" ? productDeposit(parsed.order.productTotal) : null,
         } : null);
       } else {
         const parsed = accountOrderViewSchema.safeParse(payload).data;
@@ -56,12 +61,13 @@ export function CheckoutDeposit({ orderId, scope }: { orderId: string; scope: "g
         setResult({
           reference: parsed.order.orderNo,
           items: parsed.rings.map(({ id, templateName, materialName, targetSize, personalizationPackage, preview }) => ({
-            id, name: templateName, material: materialName, design: preview, quantity: 1, amount: null, service: personalizationPackage,
+            id, name: templateName, material: materialName, design: preview, quantity: 1, amount: parsed.rings.length === 1 ? parsed.order.productTotal ?? null : null, omitMissingPrice: true, service: personalizationPackage,
             metadata: [materialName, targetSize && `Size ${targetSize}`,
-              personalizationPackage && publicRingPackageNames[personalizationPackage]].filter((value): value is string => Boolean(value)),
+              personalizationPackage && engravingNames[personalizationPackage]].filter((value): value is string => Boolean(value)),
           })),
           canPay,
-          total: payment?.currency === "VND" ? payment.orderTotal : null,
+          productTotal: parsed.order.productTotal ?? null,
+          pickup: parsed.order.fulfillmentMode === "PICKUP", estimatedDeliveryFee: parsed.order.estimatedDeliveryFee,
           due: canPay && payment?.currency === "VND" ? payment.amountDue : null,
         });
       }
@@ -115,12 +121,10 @@ export function CheckoutDeposit({ orderId, scope }: { orderId: string; scope: "g
   }
   if (accepted && result) {
     const receipt = issuedReceipt?.attemptId === accepted.attemptId ? issuedReceipt : undefined;
-    const fingerprint = result.items.some(({ service }) => service === "FINGERPRINT");
-    const soundwave = result.items.some(({ service }) => service === "SOUNDWAVE");
-    const guidance = fingerprint && soundwave ? "Open your order for fingerprint capture, voice recording and consent instructions."
-      : fingerprint ? "Open your order for fingerprint capture and consent instructions."
-      : soundwave ? "Open your order for voice recording and consent instructions."
-      : "Open your order to track status and see receiving options when they become available.";
+    const fingerprint = result.items.some(({ service }) => hasFingerprint(service));
+    const guidance = fingerprint
+      ? "Visit Memora for fingerprint capture. Then adjust only the scale and rotation and submit each fingerprint once."
+      : "Your design is locked. Track production in your order and settle the balance after quality checks.";
     return <CheckoutFrame stage="complete" orderHref={orderHref}>
       <CheckoutComplete reference={result.reference} animationKey={accepted.attemptId} orderHref={orderHref}
         paid={accepted.amount} remaining={invoiceBalance} guidance={guidance}
@@ -132,7 +136,8 @@ export function CheckoutDeposit({ orderId, scope }: { orderId: string; scope: "g
     </CheckoutFrame>;
   }
   const document: FolioDocument | undefined = !result ? undefined : {
-    kind: "placed-order", orderReference: result.reference, orderTotal: result.total, amountDue: result.due,
+    kind: "placed-order", orderReference: result.reference, productTotal: result.productTotal, amountDue: result.due,
+    pickup: result.pickup, estimatedDeliveryFee: result.estimatedDeliveryFee,
   };
   const summary = document && result ? <FolioBill compact title="Order summary" items={result.items} thumbnail={thumbnail} document={document} />
     : <FolioPaper><h2 className={styles.sectionTitle}>Order summary</h2><p>Order details are unavailable.</p></FolioPaper>;

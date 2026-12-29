@@ -28,7 +28,7 @@ export default async function AccountClaimsPage({ searchParams }: {
   return (
     <AccountPageShell detail={Boolean(selected?.claim)}>
       <AccountListHeader title="Claims" parent={guest ? { href: "/orders?view=guest", title: "Guest orders" } : undefined} />
-      <AccountClaims key={guest ? "guest" : "account"} audience={guest ? "guest" : "account"}
+      <AccountClaims key={guest ? "guest" : "account"} audience={guest ? "guest" : "account"} guestEnabled={isGuestOrdersEnabled()}
         initialSelection={selected && { claimId: selected.claim, page: selected.page ?? 1, status: selected.status }} />
     </AccountPageShell>
   );

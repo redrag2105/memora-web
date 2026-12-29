@@ -1,5 +1,5 @@
 import type { AccountOrderView, OrderDesignSnapshot, OrderListStatus } from "../account-orders.ts";
-import type { AccountQuoteSummary } from "../account-order-quote.ts";
+import { fingerprintSubmitted, hasFingerprint } from "./mainflow.ts";
 
 export const orderTabs = [
   ["all", "All orders"], ["progress", "In progress"], ["ready", "Ready"],
@@ -10,84 +10,55 @@ export type OrderTab = typeof orderTabs[number][0];
 type Status = { label: string; tab: Exclude<OrderTab, "all">; tone: "success" | "warning" | "progress" | "error" };
 
 const statuses = new Map<string, Status>(Object.entries({
-  PENDING_FINAL_QUOTE: { label: "Awaiting final quote", tab: "progress", tone: "progress" },
-  AWAITING_FINAL_CONFIRMATION: { label: "Awaiting final confirmation", tab: "progress", tone: "warning" },
-  AWAITING_P1: { label: "Awaiting initial payment", tab: "progress", tone: "warning" },
-  AWAITING_P2: { label: "Awaiting production payment", tab: "progress", tone: "warning" },
-  AWAITING_P3: { label: "Awaiting final payment", tab: "progress", tone: "warning" },
-  DESIGN_IN_PROGRESS: { label: "Design in progress", tab: "progress", tone: "progress" },
-  PRODUCTION_AUTHORIZED: { label: "Approved for production", tab: "progress", tone: "progress" },
+  AWAITING_P1: { label: "Deposit due", tab: "progress", tone: "warning" },
+  AWAITING_P3: { label: "Balance due", tab: "ready", tone: "warning" },
+  READY_FOR_FULFILLMENT: { label: "Ready to arrange handover", tab: "ready", tone: "success" },
+  READY_FOR_PICKUP: { label: "Ready for pickup", tab: "ready", tone: "success" },
+  WAITING_FOR_RESCHEDULE: { label: "Choose a new delivery date", tab: "ready", tone: "warning" },
+  DELIVERY_FAILED: { label: "Delivery unsuccessful", tab: "progress", tone: "warning" },
+  DESIGN_IN_PROGRESS: { label: "Preparing your order", tab: "progress", tone: "progress" },
+  PRODUCTION_AUTHORIZED: { label: "Ready for crafting", tab: "progress", tone: "progress" },
   IN_PRODUCTION: { label: "In production", tab: "progress", tone: "progress" },
   READY_FOR_HANDOVER: { label: "Ready for handover", tab: "ready", tone: "success" },
+  IN_TRANSIT: { label: "On the way", tab: "progress", tone: "progress" },
+  OUT_FOR_DELIVERY: { label: "Out for delivery", tab: "progress", tone: "progress" },
   COMPLETED: { label: "Completed", tab: "completed", tone: "success" },
   CANCELLED: { label: "Cancelled", tab: "cancelled", tone: "error" },
 } satisfies Record<string, Status>));
 
 export function orderCustomerStatus(code: string) {
+  if (["PENDING_FINAL_QUOTE", "AWAITING_FINAL_CONFIRMATION", "AWAITING_P2"].includes(code))
+    return { label: "Checking order status", tab: "progress" as const, tone: "progress" as const };
   return statuses.get(code) ?? { label: "Status unavailable", tone: "neutral" as const, tab: undefined };
 }
 
 type DesignProgress = { ringId?: string; title?: string; action?: string };
 
-export function allEngravingsApproved(rings: OrderDesignSnapshot["rings"]) {
-  const personalized = rings.filter(({ personalizationPackage }) => personalizationPackage !== "NONE");
-  return personalized.length > 0 && personalized.every(({ review }) => review?.status === "MANAGER_APPROVED");
-}
-
 export function orderDesignProgress(rings: OrderDesignSnapshot["rings"]): DesignProgress {
-  const personalized = rings.filter(({ personalizationPackage }) => personalizationPackage !== "NONE");
-  const requested = personalized.find(({ review }) => review?.status === "CHANGES_REQUESTED");
-  if (requested) return { title: "Design changes requested", ringId: requested.id, action: "View requested changes" };
-  const approved = personalized.filter(({ review }) => review?.status === "MANAGER_APPROVED");
-  if (approved.length === personalized.length && approved.length > 0) {
-    const confirmed = approved.every(({ review }) => review?.customerConfirmedAt);
-    return { title: confirmed ? "Design confirmed" : "Awaiting final quote", ringId: approved[0].id, action: "View order" };
-  }
-  if (approved.length > 0) {
-    const outstanding = personalized.find(({ review }) => review?.status !== "MANAGER_APPROVED");
-    return { title: `${approved.length} of ${personalized.length} designs approved`, ringId: outstanding?.id };
-  }
-  const submitted = personalized.filter(({ review }) => review && ["SUBMITTED", "IN_REVIEW", "MANAGER_APPROVED"].includes(review.status));
-  const unfinished = personalized.find(({ review }) => !review || ["DRAFT", "READY_FOR_REVIEW"].includes(review.status));
-  if (unfinished) {
-    const title = submitted.length > 0 && (personalized.every(({ review }) => review)
-      ? `${submitted.length} of ${personalized.length} designs submitted` : "Design review started");
-    return { ...(title && { title }), ringId: unfinished.id };
-  }
-  const inReview = personalized.find(({ review }) => review?.status === "SUBMITTED" || review?.status === "IN_REVIEW");
-  if (inReview && submitted.length === personalized.length) {
-    return { title: "Design under review", ringId: inReview.id };
-  }
-  return {};
+  const fp = rings.filter(ring => hasFingerprint(ring.personalizationPackage));
+  const pending = fp.find(ring => !fingerprintSubmitted(ring.review?.status));
+  if (pending) return { title: "Fingerprint needed", ringId: pending.id, action: "View fingerprint steps" };
+  return fp.length ? { title: "Fingerprint submitted", action: "View order" } : { action: "View order" };
 }
 
 export function orderRingReviewLabel(review: AccountOrderView["rings"][number]["review"]) {
-  switch (review?.status) {
-    case "DRAFT": return "In design";
-    case "READY_FOR_REVIEW": return "Ready to submit";
-    case "SUBMITTED":
-    case "IN_REVIEW": return "Under review";
-    case "CHANGES_REQUESTED": return "Changes requested";
-    case "MANAGER_APPROVED": return review.customerConfirmedAt ? "Design confirmed" : "Approved by Memora";
-  }
+  if (fingerprintSubmitted(review?.status)) return "Fingerprint submitted";
+  if (review?.status === "READY_FOR_REVIEW") return "Ready to submit";
 }
 
 export function orderJournalAction(code: string) {
   switch (code) {
-    case "AWAITING_FINAL_CONFIRMATION": return "Review quote";
     case "AWAITING_P1":
-    case "AWAITING_P2":
     case "AWAITING_P3": return "View payment";
-    case "DESIGN_IN_PROGRESS": return "View design progress";
+    case "DESIGN_IN_PROGRESS": return "View order";
     case "READY_FOR_HANDOVER": return "View handover";
     default: return "View order";
   }
 }
 
 const paymentStages = new Map(Object.entries({
-  P1: "Initial payment", DEPOSIT_P1: "Initial payment",
-  P2: "Production payment", MILESTONE_P2: "Production payment",
-  P3: "Final payment", FINAL_P3: "Final payment", FULL_PAYMENT: "Full payment",
+  P1: "Deposit", DEPOSIT_P1: "Deposit",
+  P3: "Balance", FINAL_P3: "Balance", FULL_PAYMENT: "Full payment",
 }));
 
 export function orderPaymentStageLabel(stage: string) {
@@ -95,19 +66,14 @@ export function orderPaymentStageLabel(stage: string) {
 }
 
 const notes = new Map([
-  ["PENDING_FINAL_QUOTE", "We’re preparing the final quote for your order."],
+  ["AWAITING_P1", "Your deposit is 50% of the ring total after discounts. Delivery is settled after quality checks."],
+  ["READY_FOR_FULFILLMENT", "All rings passed quality checks. Confirm how you’d like to receive them and review your balance."],
   ["IN_PRODUCTION", "Your rings are being crafted. We’ll update this order when they’re ready for the next stage."],
   ["READY_FOR_HANDOVER", "Check the receiving arrangements for your order."],
 ]);
 
 export function orderStageNote(code: string) {
   return notes.get(code);
-}
-
-export function orderQuoteToReview(status: string, quotes: readonly AccountQuoteSummary[]) {
-  if (status !== "AWAITING_FINAL_CONFIRMATION") return;
-  const issued = quotes.filter((quote) => quote.quoteType === "FINAL" && quote.status === "ISSUED");
-  return issued.length === 1 ? issued[0] : undefined;
 }
 
 const listStatuses: Partial<Record<OrderTab, OrderListStatus>> = {

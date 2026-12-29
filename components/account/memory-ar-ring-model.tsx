@@ -40,7 +40,7 @@ export function MemoryArRingModel({ model }: { model?: MemoryArModel }) {
       {model && status !== "unavailable" && <RingCanvasErrorBoundary fallback={fallback}>
         <div className="absolute inset-0" aria-label={`3D preview of ${model.name}. Drag to rotate, scroll or pinch to zoom.`}>
           <RingCanvas modelUrl={model.modelUrl} metalColor={metalPreviewColor(model.material)} autoRotate={false}
-            command={command}
+            command={command} lightPreset="showroom"
             onReady={available} onUnavailable={unavailable}
             templateCode={model.templateCode} engravingRingId={model.ringId} engravingKind={kind}
             engravingAnchor={model.engravingAnchor} gemstoneAnchorMetadata={model.gemstoneAnchorMetadata}

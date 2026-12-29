@@ -9,7 +9,7 @@
 
 ## Preserved contracts
 
-The existing shared material, size, gemstone, engraving and Keepsake components remain the source of interactions. Original and Preset keep their respective validation and purchase contracts. The demo remains simulated. Eligible Memory requires Fingerprint or SoundWave, and SoundWave and Memory keep the existing post-deposit options. Product Detail, Cart, Checkout and order receipts continue to use their existing pricing, authorization and revalidation. No UI-side quantity restriction or new checkout prerequisite was added.
+The existing shared material, size, gemstone, engraving and Keepsake components remain the source of interactions. Original and Preset keep their respective validation and purchase contracts. The demo remains simulated. Eligible Memory requires Fingerprint or SoundWave, and Memory retains its own timing. Studio locks SW on successful attachment for both design paths. After deposit, FP uses walk-in capture followed by scale and rotation only on the web. Product Detail, Cart, Checkout and order receipts continue to use their existing pricing, authorization and revalidation. No UI-side quantity restriction or new checkout prerequisite was added.
 
 The Commerce implementation still determines live P1. The agreed 50% Lunar preview remains a preview. Commercial multi-engraving, Text, authorized early SoundWave transfer and automatic attachment of device Memory drafts remain backend gaps. The lower gallery still needs higher-resolution catalog assets for pieces that have only a 192 px render.
 

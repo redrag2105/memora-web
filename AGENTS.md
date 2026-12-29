@@ -1,5 +1,11 @@
 # Memora customer web
 
+## Engraving target · 2026-12-30
+
+For Preset and Custom, Studio warns before adding SoundWave and locks the first successful attachment, including on draft resume. Verify Text and lock its content, font and placement when the Catalog price is confirmed or the Custom request is sent. Only Custom needs Jeweler feasibility review, a Manager quote and customer acceptance before checkout. Every order requires a verified deposit of 50% of the net product total, rounded up once per order to whole đồng and excluding delivery. No second quote, intermediate payment or Manager engraving approval follows it. Only rings with Fingerprint require customer action after deposit. Staff and the customer select the final sample in store with consent. The customer can keep or adjust only scale and rotation at the locked anchor, then submit the real derivative once per ring. Other eligible rings can proceed independently. Manager assigns work and performs Final QC. The Studio team owns the warning. Do not offer deferred audio in Orders or treat a sample print as production evidence.
+
+MF03 requires a separate Store-to-Shipper code for the checked manifest and a six-digit recipient code per order and delivery attempt issued on departure. Each has its own equivalent QR. Return undelivered parcels to MEMORA the same day. Allow one free retry for customer-caused failures, then require store pickup after the second such failure. MEMORA-caused retries are free and do not count. No COD.
+
 Start with [the current handoff](docs/CURRENT_STATE.md). Renaissance work follows the [creative direction](docs/redesign/ART_DIRECTION.md), [motion system](docs/redesign/MOTION_SYSTEM.md), [route inventory](docs/redesign/ROUTE_INVENTORY.md) and [skill routing](docs/skills/ROUTING.md). Check HEAD, the active branch and the worktree before edits. Preserve user work and follow the branch specified for the task. Use `apply_patch` for source edits. Commits, pushes, merges and production deployment require explicit authorization.
 
 ## Product and data

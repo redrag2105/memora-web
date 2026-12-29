@@ -13,7 +13,7 @@ import { OrderMessage } from "./order-access";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { AccountPageShell } from "../account-page-shell";
 
-export function OrdersWorkspace({ guestEnabled, soundwaveEnabled }: { guestEnabled: boolean; soundwaveEnabled: boolean }) {
+export function OrdersWorkspace({ guestEnabled }: { guestEnabled: boolean }) {
   const params = new URLSearchParams(useOrdersLocation());
   const guest = guestEnabled && params.getAll("view").length === 1 && params.get("view") === "guest";
   const parsed = readOrderStatusSelection(Object.fromEntries(
@@ -74,7 +74,7 @@ export function OrdersWorkspace({ guestEnabled, soundwaveEnabled }: { guestEnabl
             deliveryNoticeId={deliveryNoticeId} returnTo={returnTo} /> :
             <AccountOrders key={`account-${key}`} initialSelection={orderId ? { ...parsed, paymentId: undefined, transactionId: undefined } : { page: 1 }}
               paymentId={paymentId} transactionId={transactionId}
-              guestOrdersEnabled={guestEnabled} soundwaveEnabled={soundwaveEnabled} deliveryNoticeId={deliveryNoticeId} />}
+              guestOrdersEnabled={guestEnabled} deliveryNoticeId={deliveryNoticeId} />}
         </div>
     </AccountPageShell>
   );

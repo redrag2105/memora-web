@@ -89,7 +89,7 @@ export function OrderTurntable({ ring, orbit, number, wheelZoom = false, fallbac
           <Canvas frameRef={frameRef} modelUrl={scene.modelUrl} metalColor={scene.metalColor} gemstones={scene.gemstones}
             gemstoneAnchorMetadata={scene.anchors} showGemstones={scene.gemstones.length > 0}
             autoRotate={false} initialOrbit={orbit} transformedParent pageScroll wheelZoom={wheelZoom}
-            lightPreset="jewelry" onReady={show} onUnavailable={fail} command={command} />
+            lightPreset="showroom" onReady={show} onUnavailable={fail} command={command} />
         </RingCanvasErrorBoundary>
       </div>}
     </div>

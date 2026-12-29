@@ -1,7 +1,5 @@
 import { z } from "zod";
 import { accountRingConstraintsSchema, editablePlacementStatus, fingerprintPlacementReferenceSchema } from "./account-ring-constraints.ts";
-import { soundwaveDuration } from "./account-soundwave.ts";
-import { privateRecording } from "./personalization-audio.ts";
 import { designPreview } from "./account-design-review.ts";
 
 const id = z.uuid().transform((value) => value.toLowerCase());
@@ -12,7 +10,7 @@ const coordinates = z.object({
   center: measurement, heightMm: measurement, sizeMm: measurement.positive(), rotationDeg: measurement,
 });
 const supportedSurface = z.enum(["PLANE", "CYLINDER"]);
-const ringLabel = z.object({ itemNo: z.int().min(1).max(2), templateName: z.string().min(1).max(500) }).optional();
+const ringLabel = z.object({ itemNo: z.int().positive(), templateName: z.string().min(1).max(500) }).optional();
 const arSuggestions = {
   SOUNDWAVE: z.enum(["CHANGE_STYLE", "CHOOSE_ANOTHER_SEGMENT"]),
   FINGERPRINT: z.enum(["ENLARGE", "CHOOSE_ANOTHER_VERSION"]),
@@ -38,25 +36,6 @@ export const placementCheckQuery = z.strictObject({ order: id, ring: id, version
 export const placementCheckInput = z.strictObject({
   orderId: id, ringId: id, versionId: id, surfaceId, revision, ...coordinates.shape,
 });
-export const soundwavePlacementCheckQuery = placementCheckQuery.extend({ package: z.literal("SOUNDWAVE") });
-export const soundwavePlacementCheckInput = z.strictObject({
-  package: z.literal("SOUNDWAVE"), orderId: id, ringId: id, versionId: id, revision,
-  segmentStartMs: z.int().min(0).max(27_000),
-  waveStyle: z.enum(["CLASSIC", "HAIRLINE", "OSCILLOSCOPE"]),
-});
-export const soundwavePlacementCheckViewSchema = z.object({
-  revision, durationMs: soundwaveDuration,
-  ring: ringLabel,
-  segmentStartMs: soundwavePlacementCheckInput.shape.segmentStartMs,
-  waveStyle: soundwavePlacementCheckInput.shape.waveStyle,
-  canSave: z.literal(true).optional(),
-  hasPlacement: z.literal(true).optional(),
-  memoryEnabled: z.literal(true).optional(),
-  arAdvice: arSuggestions.SOUNDWAVE.optional(),
-  arVerdict: arVerdict.optional(),
-  recording: privateRecording.optional(),
-  preview: designPreview.optional(),
-}).refine(({ segmentStartMs, durationMs }) => segmentStartMs + 3000 <= durationMs);
 export const placementCheckViewSchema = accountRingConstraintsSchema.extend({
   surface: z.object({ id: surfaceId, type: supportedSurface }), initial: coordinates, datum: coordinates.optional(), revision, canSave: z.literal(true).optional(),
   ring: ringLabel, arAdvice: arSuggestions.FINGERPRINT.optional(),
@@ -135,36 +114,6 @@ export function isSavedFingerprintPlacement(
 
 // The stored placement's artwork binding is not exposed. Only use the
 // saved placement details to detect changes to the context.
-const soundwavePlacement = z.object({ statusCode: z.literal(200), data: z.object({
-  ringItemId: id, ringItemVersionId: id, sourceId: id, personalizationPackage: z.literal("SOUNDWAVE"),
-  editable: z.literal(true), versionStatus: editablePlacementStatus,
-  constraints: z.object({
-    mappingVersion: z.string().max(120).default(""), constraintsHash: z.string().regex(/^[0-9a-f]{64}$/i),
-  }),
-  placement: z.object({
-    placementHash: z.string().regex(/^[0-9a-f]{64}$/i),
-    updatedAt: z.iso.datetime({ offset: true }),
-    segmentStartMs: soundwavePlacementCheckInput.shape.segmentStartMs.optional(),
-    segmentEndMs: z.int().min(3000).max(30_000).optional(),
-    waveStyle: soundwavePlacementCheckInput.shape.waveStyle.optional(),
-  }).optional(),
-}) });
-
-export function readSoundwavePlacementCheckContext(payload: unknown, binding: { ringId: string; versionId: string; sourceId: string }) {
-  const data = soundwavePlacement.safeParse(payload).data?.data;
-  return data?.ringItemId === binding.ringId && data.ringItemVersionId === binding.versionId &&
-    data.sourceId === binding.sourceId ? data : null;
-}
-
-export function isSavedSoundwavePlacement(
-  saved: ReturnType<typeof readSoundwavePlacementCheckContext>,
-  selected: Pick<z.output<typeof soundwavePlacementCheckInput>, "segmentStartMs" | "waveStyle">,
-) {
-  const placement = saved?.placement;
-  return saved?.versionStatus === "DRAFT" && placement?.segmentStartMs === selected.segmentStartMs &&
-    placement.segmentEndMs === selected.segmentStartMs + 3000 && placement.waveStyle === selected.waveStyle;
-}
-
 const validation = z.object({
   statusCode: z.literal(200),
   data: z.object({

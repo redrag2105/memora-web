@@ -5,7 +5,7 @@
 | B01/B05 | Catalog and authorized owner | Exact preset artifact, immutable reference artwork, catalog revision, selected variant, owner-scoped durable draft and configuration head. |
 | B05/B10 | Signed-in owner and assigned Jeweler | Idempotent publish and authoritative readback, ownership, immutable request snapshots, revision conflict details, assigned decision and timestamp, compatibility evidence and blank-source recommendation. |
 | B03/B09 | Authorized technical assignment | Exact artifact access and calibration method, separate source and derived evidence, durable job receipts and derived lineage. |
-| B04/B06 | Personalization service under the approved scope | Approved content and artwork refs, purpose, consent, expiry and revocation, applicable source readiness and deferred acquisition. |
+| B04/B06 | Personalization service under the approved scope | Approved content and artwork refs, purpose, consent, expiry and revocation, immutable Studio SW binding, walk-in FP acquisition after the deposit, FP scale and rotation constraints, and per-ring readiness for assignment. |
 | B11 | Manager and Commerce | Versioned assessment-to-quotation binding, issue/reissue, validity, complete line items, expiry, changed terms and idempotent customer decision readback. |
 | B12 | Commerce, Payments and authenticated owner | Entitlement-to-order binding, verified receiving and contact info, quote price readback, fee and expiry, versioned 50% policy with rounding, payment attempt and exact deposit receipt, idempotent orders and reconciliation. |
 | MF02 | Downstream authorized operation | Immutable paid ring identity, receiving method, source and layout evidence, inventory allocation and separate production authorization. |

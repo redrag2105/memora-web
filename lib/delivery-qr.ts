@@ -18,7 +18,7 @@ export const deliveryQrInput = z.discriminatedUnion("action", [
   z.strictObject({ ...body, action: z.literal("replace"), sessionId: id, challengeId: id, proof, requestId: id, otp }),
 ]);
 export const deliveryQrView = z.discriminatedUnion("state", [
-  z.object({ state: z.literal("ready"), sessionId: id, expiresAt: timestamp, qrToken, canReplace: z.boolean() }),
+  z.object({ state: z.literal("ready"), sessionId: id, expiresAt: timestamp, qrToken: z.union([qrToken, z.string().regex(/^\d{6}$/)]), canReplace: z.boolean() }),
   z.object({ state: z.literal("waiting"), sessionId: id.optional(), reason: z.enum([
     "ORDER_NOT_READY", "NO_CURRENT_DELIVERY_DATE", "AWAITING_PUBLISHED_TRIP", "RECOVERY_IN_PROGRESS", "EXPIRED", "SESSION_UNAVAILABLE",
   ]).optional() }),
@@ -29,7 +29,7 @@ export const replacedDeliveryQr = z.object({ state: z.literal("replaced") });
 
 export const orderForDeliveryQr = z.object({ statusCode: z.literal(200), data: z.object({
   id, status: z.string(), fulfillmentMode,
-  items: z.array(z.object({ personalizationPackage: z.string() })).max(2).optional(),
+  items: z.array(z.object({ personalizationPackage: z.string() })).optional(),
 }) });
 export const deliveryProgress = z.object({ statusCode: z.literal(200), data: z.object({
   orderStatus: z.string(), status, handoverStatus: status, sessionId: id.optional(),
@@ -37,7 +37,7 @@ export const deliveryProgress = z.object({ statusCode: z.literal(200), data: z.o
 }) });
 export const deliverySession = z.object({ statusCode: z.literal(200), data: z.object({
   sessionId: id, status: sessionStatus, expiresAt: timestamp, verificationExpiresAt: timestamp.optional(),
-  claimId: z.never().optional(), qrToken: qrToken.optional(),
+  claimId: z.never().optional(), qrToken: qrToken.optional(), deliveryCode: z.string().regex(/^\d{6}$/).optional(),
 }) });
 export const deliveryChallengeReceipt = z.object({ statusCode: z.literal(202), data: z.object({
   ...challengeBody, expiresInSeconds: ttl, retryAfterSeconds: ttl,

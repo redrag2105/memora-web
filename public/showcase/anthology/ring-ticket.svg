@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 522" preserveAspectRatio="none">
+<defs>
+<linearGradient id="air" x1="0%" y1="0%" x2="100%" y2="0%" gradientUnits="userSpaceOnUse">
+<stop stop-color="#173d62" stop-opacity=".17"/><stop offset=".2" stop-color="#173d62" stop-opacity=".04"/><stop offset=".29" stop-color="#9ecde1" stop-opacity=".24"/><stop offset=".36" stop-color="#d4e6ee" stop-opacity=".69"/><stop offset=".42" stop-color="#f7f6ef" stop-opacity=".95"/><stop offset=".50" stop-color="#fcf9f2"/></linearGradient>
+<linearGradient id="gauze" x2="1" y2="0" gradientUnits="objectBoundingBox">
+<stop stop-color="#dbf5ff" stop-opacity="0"/><stop offset=".44" stop-color="#a6daef" stop-opacity=".2"/><stop offset=".62" stop-color="#f2fbff" stop-opacity=".67"/><stop offset=".9" stop-color="#fff9ed" stop-opacity="0"/></linearGradient>
+<linearGradient id="thread"><stop stop-color="#f8ddab" stop-opacity="0"/><stop offset=".36" stop-color="#fbd890"/><stop offset=".72" stop-color="#ca9d57" stop-opacity=".72"/><stop offset="1" stop-color="#ddb778" stop-opacity="0"/></linearGradient>
+<linearGradient id="ink"><stop stop-color="#0b2844"/><stop offset=".44" stop-color="#0c2a46" stop-opacity=".94"/><stop offset=".8" stop-color="#a5c4d7" stop-opacity=".35"/><stop offset="1" stop-color="#f9f5ed" stop-opacity="0"/></linearGradient>
+</defs>
+<rect width="1080" height="522" fill="url(#air)"/>
+<path d="M0 487 C443 456 275 50 603 5 C334 83 503 528 0 525Z" fill="url(#gauze)"/>
+<path d="M0 397 C463 543 378 -55 748 -14 L750 522 H0Z" fill="url(#gauze)" opacity=".53"/>
+<path d="M0 437 C275 447 336 352 448 189 C362 355 347 539 0 585Z" fill="url(#ink)"/>
+<path d="M0 429 C324 465 366 345 479 220 L479 522 H0Z" fill="url(#ink)"/>
+<path d="M112 418 C432 399 285 41 570 -5" stroke="url(#thread)" stroke-width="1.1" fill="none"/>
+<path d="M125 431 C438 406 288 39 575 -4" stroke="url(#thread)" stroke-width=".55" fill="none"/>
+<defs><linearGradient id="veil"><stop stop-color="#fcf9f2" stop-opacity="0"/><stop offset=".78" stop-color="#fcf9f2" stop-opacity=".94"/><stop offset="1" stop-color="#fcf9f2"/></linearGradient></defs>
+<path d="M320 522 V310 C387 288 466 80 541 40 V522Z" fill="url(#veil)"/>
+</svg>

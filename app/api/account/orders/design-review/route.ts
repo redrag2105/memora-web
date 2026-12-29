@@ -1,3 +1,4 @@
+import { hasFingerprint } from "../../../../../lib/orders/mainflow.ts";
 import { fetchFromGateway } from "../../../../../server/trusted-client-ip.ts";
 import { designAction, designSoundwaveSettings, readDesignPlacement, readDesignTransition } from "../../../../../lib/account-design-review.ts";
 import { readAccountOrderDetail, readOrderRings, readRingHistory } from "../../../../../lib/account-orders.ts";
@@ -72,7 +73,7 @@ async function designReview(request: Request) {
     if (!action) {
       const { preview, placement, sourceId } = readDesignPlacement(await call(`${ringPath}/placement`), ring, version);
       const soundwave = preview && item.personalizationPackage === "SOUNDWAVE" ? designSoundwaveSettings.safeParse(placement).data : undefined;
-      const fingerprint = preview && item.personalizationPackage === "FINGERPRINT" && placement?.sizeMm
+      const fingerprint = preview && hasFingerprint(item.personalizationPackage) && placement?.sizeMm
         ? { sizeMm: placement.sizeMm, rotationDeg: placement.rotationDeg } : undefined;
       if (!includeAudio || !soundwave || !sourceId) return respond({ preview, soundwave, fingerprint });
       const evidence = await readActivePersonalizationEvidence(order, ring, call, "SOUNDWAVE");
@@ -83,46 +84,16 @@ async function designReview(request: Request) {
       return respond({ preview, soundwave, durationMs: source.durationMs,
         recording: readPrivateRecording(waveform, order, evidence.sourceId, getSoundwaveStorageOrigin()) });
     }
+    if (!hasFingerprint(item.personalizationPackage)) return respond({ error: changed }, 409);
     const { versions, designEdit: edit } = readRingHistory(await call(`${ringPath}/versions`), order, item);
     const current = versions.find(({ isCurrent }) => isCurrent);
     if (detail.order.status !== "DESIGN_IN_PROGRESS" || !current || !edit || edit.locked ||
         current.personalizationPackage !== item.personalizationPackage) return respond({ error: changed }, 409);
 
-    if (action.action === "open" && (edit.canOpenCustomerEdit || edit.canOpenRequestedRevision)) {
-      const result = await call(`${ringPath}/versions/draft`, "POST", { expectedVersionId: version });
-      return respond({ version: readDesignTransition(result, target, "DRAFT") });
-    }
-    if (action.action === "discard" && edit.canDiscardDraft && current.parentVersionId) {
-      const result = await call(`${ringPath}/versions/draft?expectedDraftVersionId=${version}`, "DELETE");
-      return respond({ version: readDesignTransition(result, target, "DISCARDED", current.parentVersionId) });
-    }
     const submit = action.action === "submit" && ["DRAFT", "READY_FOR_REVIEW"].includes(current.status ?? "");
-    const confirm = action.action === "confirm" && edit.canConfirm;
-    if ((!submit && !confirm) || !("placementHash" in action)) return respond({ error: changed }, 409);
-    const { preview, placement, sourceId } = readDesignPlacement(await call(`${ringPath}/placement`), ring, version, current.status);
+    if (!submit || !("placementHash" in action)) return respond({ error: changed }, 409);
+    const { preview } = readDesignPlacement(await call(`${ringPath}/placement`), ring, version, current.status);
     if (!preview || preview.placementHash !== action.placementHash) return respond({ error: changed }, 409);
-    if (confirm) {
-      const result = await call(`${ringPath}/design-confirmation`, "POST", { expectedVersionId: version });
-      return respond({ version: readDesignTransition(result, target, "CONFIRMED") });
-    }
-    if (current.status === "DRAFT" && current.personalizationPackage === "SOUNDWAVE") {
-      const evidence = await readActivePersonalizationEvidence(order, ring, call, "SOUNDWAVE");
-      if (!evidence || evidence.sourceId !== sourceId || !soundwaveSourceScope(evidence, items)) return respond({ error: changed }, 409);
-      const path = `/personalization-sources/${sourceId}/wavecode`;
-      const source = readSoundwaveSourceSummary(await call(path));
-      if (source.state !== "ready") return respond({ error: changed }, 409);
-      // A custom per-ring waveform bypasses source-style acceptance. The unchanged source
-      // preview uses the shared source artwork and must be accepted before PERSO-018.
-      if (!source.styleAccepted && placement?.segmentStartMs === source.segmentStartMs && placement.waveStyle === source.style) {
-        const accepted = readSoundwaveSourceSummary(await call(path + "/accept", "POST", { style: source.style }));
-        if (accepted.state !== "ready" || !accepted.styleAccepted || accepted.style !== source.style ||
-            accepted.segmentStartMs !== source.segmentStartMs || accepted.durationMs !== source.durationMs) return respond({ error: changed }, 409);
-      }
-    }
-    const approval = await call(`${ringPath}/customer-approvals`, "POST", {
-      ringItemVersionId: version, placementHash: preview.placementHash,
-    });
-    readDesignTransition(approval, target, "READY_FOR_REVIEW");
     const result = await call(`${ringPath}/submit-review`, "POST", {
       ringItemVersionId: version, expectedPlacementHash: preview.placementHash,
     });

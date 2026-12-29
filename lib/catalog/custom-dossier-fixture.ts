@@ -17,8 +17,8 @@ export function dossierFixtureRequest(origin: CustomRequestInput["origin"]["kind
       referenceArtwork: ["qa-catalog-artwork-v1"], presetConfigurationRef: "qa-preset-selection-v1", explicitConversion: true }
       : { kind: origin },
     configuration: { material, finish: "Polished", size: "13", gemstoneChoice: "none",
-      services: preset ? ["FINGERPRINT"] : ["SOUNDWAVE"], ...(preset ? {} : { sourcePlan: "after-deposit" }),
-      placements: [], marks: [], unresolved: ["fit", "protected-source"] },
+      services: preset ? ["FINGERPRINT"] : ["SOUNDWAVE"],
+      placements: [], marks: [], unresolved: preset ? ["fit", "protected-source"] : ["fit"] },
   };
   return customRequestReceiptSchema.parse({
     binding: { ...head, requestId: previousRequestId ?? `qa-dossier-${idempotencyKey}`, requestRevision: `request-${version}` },
@@ -72,7 +72,9 @@ export function dossierFixtureOrder(quote: NonNullable<ReturnType<typeof dossier
   if (!preview) return;
   return customOrderSchema.parse({
     binding: quote.binding, entitlementId: receipt.entitlement.entitlementId, orderId: "qa-order", ringId: "qa-physical-ring",
-    receiving, contactVerificationRef: "qa-contact-only", blank: quote.blank, sourceRefs: [], outstandingServices: services,
+    receiving, contactVerificationRef: "qa-contact-only", blank: quote.blank,
+    sourceRefs: services.includes("SOUNDWAVE") ? ["qa-studio-recording"] : [],
+    outstandingServices: services.filter(service => service !== "SOUNDWAVE"),
     currency: quote.currency, netMerchandise: quote.netMerchandise, deliveryFee, orderTotal: preview.estimatedOrderTotal,
     deposit: preview.firstDeposit, remainingBalance: preview.remainingBalance, policyVersion: quote.policy.version, idempotencyKey: key,
   });

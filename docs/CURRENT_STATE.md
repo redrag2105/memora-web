@@ -1,5 +1,67 @@
 # Memora web handoff
 
+## Shopping and orders · 2026-12-30
+
+The customer-facing Orders collection starts at verified deposit. An earlier checkout reference identifies a payment attempt, not a paid order. Preserve a recovery path for verified guests before removing unpaid references from Orders. Keep the post-QC balance in Orders. Only purchased rings with completed handover belong in My Rings. A verified gift grant must not reveal the purchaser's order.
+
+Cart groups the shopping bag, unfinished designs and initial deposits awaiting verification. A completed Custom design is still editable until the quote request. Keep Custom quotation status and expiry with the design and take an accepted, valid quote directly to checkout. The other team's My Designs currently resumes drafts but does not implement all these decisions. The current Orders list still includes pre-deposit entries.
+
+The local checkout shows the product total, deposit, delivery estimate and balance. The optional estimatedDeliveryFee field is provisional. Without it, label the remaining product balance as excluding delivery. Store pickup is free. The Cart and Studio fixes were verified in an isolated integration with b374126 and have not been merged.
+
+## Order flow audit · 2026-12-30
+
+The [current mainflows](../../mainflows/LATEST/README.md) supersede earlier integration reports below. Use fixtures for pending contracts until the team announces the new backend. Never treat a preview as permission to charge.
+
+- Presets use catalog pricing. Guest orders contain only unengraved presets. For Custom, the jeweler checks feasibility and the Manager quotes before checkout. Accept or decline there. After placement, retain pricing evidence for reference. Account and Guest order screens no longer request a Final Quote decision or an intermediate production payment.
+- Calculate the deposit once on net products after discounts, rounded up to whole VND. Delivery is excluded. Only a verified deposit starts work. After QC settle the remaining order total including applicable delivery and adjustments. Check stage, amount and pricing snapshot before payment.
+- SoundWave is final at attachment. Lock text before deposit. Only real fingerprints require a post-deposit step. After consent and in-store capture, allow scale and rotation at the fixed anchor and submit once. For mixed orders, keep these actions specific to FP rings.
+- For home delivery, show the customer's six-digit handover code or its QR after departure. Keep the parcel code separate. The first customer retry is free. No redelivery payment is offered. Store pickup remains a separate path.
+- Obsolete post-order confirmation, rejection and paid redelivery routes return HTTP 410. Keep historical transactions readable. Service claims have their own quotation flow.
+
+See [QA coverage](redesign/QA_REPORT.md#mainflow-reconciliation--2026-12-30) for fixture coverage and integration limits.
+
+## Order dialogs · 2026-12-30
+
+Ring specifications and version history share the two-notch ticket with a softened silk edge. Keep the active version first. Verified guests see the preset specifications available for their ring. Keep design history scoped to the account flow.
+
+Use the silk receipt layout for pending and paid transactions in both flows. The guest invoice uses the same artwork with a parchment seal. Quote feedback and fingerprint consent share the centered seal with ivory silk crossing onto the light surface. Keep the blue background clipped separately so it cannot hide the fabric. OrderSeal draws the decorative gold engravings and uses unique SVG identifiers. The adjacent text carries the status.
+
+## Order detail rendering · 2026-12-29
+
+ReceivingCard derives the illustration and small status icon from the same state as the visible text. Reserve the sealed gift for delivered orders. The open boutique indicates pickup readiness and the checked bag confirms collection. Keep decorative SVGs hidden from assistive technology.
+
+Keep the same navy silk and fine gold outlines across all eight receiving states. Use the Memora symbol and wordmark from public/brand for the van and flat-roof storefront. The clock, calendar, movement lines, payment card and bag details communicate the state alongside the text.
+
+Keep the delivery or pickup card beside activity. Show dispatch only on an explicit transport status. Pickup is separate from delivery and does not require an appointment under MF03. The separate order-wide invitation opens the AI drawer directly. The floating launcher yields while that invitation is visible. Demo transit codes are UI fixtures pending the replacement backend contract.
+
+The hero and Your rings use the same showroom lighting and reuse catalog reads and loaded GLTF assets. Each visible ring has independent rotation. Only the current group of up to three mounts live viewers near the viewport. During a page change the previous group exits over the incoming posters. Use the matching light portraits in public/image/order-rings/showroom for loading and fallback.
+
+The vertical selector and itemized prices share the same page. The progress arc shows the current stage. Order activity lists recorded events in reverse time order. Guest activity reads only the verified guest order. Account Transactions remains available with an explicit empty state. Guest transactions require payment access.
+
+## Customer recovery screens · 2026-12-29
+
+Direction C uses a full-width silk backdrop and a subject for each of Claims, Memories, Consultation, Shopping bag and saved cart designs. Keep the support drawer compact. The full consultation page and the floating AI chat share ConsultationWorkspace. Profile links to the full page, which also serves as a fallback for the drawer.
+
+The saved design sign-in prompt belongs to `/design/edit/[draftId]`. An account draft that still requires authentication after session recovery preserves its return URL. A readable draft opens Studio directly. This page does not collect a fingerprint or reopen a paid order.
+
+After deposit, fingerprint placement belongs to the selected order ring and version in `/orders/[orderId]/personalize`. Only scale and rotation are in scope after capture. The first successful SoundWave attachment in Studio is final for both preset and custom rings. After the 50% deposit, the jeweler can proceed without another recording or approval from the customer. Orders no longer accepts SoundWave uploads, recovery, placement changes or review submissions. Legacy links return to the order. Fingerprint previews use a separate read-only route. Keep order history, quote previews and authorized playback available.
+
+Use mainflows/LATEST and the agreed Studio flow above for new work. Historical notes, published v1 consent text and legacy draft fields do not authorize reopening SoundWave. The Studio team owns the initial attachment and its persistence across draft resumes.
+
+## Customer ring lighting
+
+Orders (including guest and search), Order Details and My Jewelry share the live `OrderTurntable`. It and the Memory AR viewer use the `showroom` reflection environment in `public-ring-canvas.tsx`. Keep Studio presets, metal values, static images and thumbnail captures separate. For visual QA compare yellow, rose and white gold, including the inner engraving and a rotated view.
+
+Edge on an isolated Webpack dev copy with fixture orders and local GLBs covered Orders and Order Details at 1920, 390 and 320 px, plus desktop search, rotation and a two-ring order. Captures are under `.workspace-artifacts/customer/ring-lighting-qa`. Focused ESLint and TypeScript passed. My Jewelry and AR share this lighting but were not exercised end to end.
+
+## MF01 and MF02 · 2026-12-30
+
+For Preset and Custom, Studio warns before adding SoundWave and locks the first successful attachment, including on draft resume. Verify Text and lock its content, font and placement when the Catalog price is confirmed or the Custom request is sent. Only Custom needs Jeweler feasibility review, a Manager quote and customer acceptance before checkout. Every order requires a verified deposit of 50% of the net product total, rounded up once per order to whole đồng and excluding delivery. No second quote, intermediate payment or Manager engraving approval follows it. Only rings with Fingerprint require customer action after deposit. Staff and the customer select the final sample in store with consent. The customer can keep or adjust only scale and rotation at the locked anchor, then submit the real derivative once per ring. Other eligible rings can proceed independently. Manager assigns work and performs Final QC. [Service combinations and exceptions](../../mainflows/LATEST/README.md). This is a documentation change. Earlier Audio Studio, deferred upload and review behavior below describe previous implementations. The Studio team owns the warning. Orders should expose only outstanding FP actions.
+
+## Order Details · 2026-12-29
+
+Account and verified guest orders use study D below the existing timeline. The receipt groups the amount, price breakdown, transactions, any older quotes and the invoice action. Show three rings per page. Only paginate prices when invoice ring numbers match the complete set of order rings. Keep aggregate costs intact. Guest tracking uses its available quote and invoice summary. Payment and receipt actions retain their original access checks.
+
 ## Order timeline · 2026-12-29
 
 The detail skeleton omits the unused SVG gradient until the progress path is visible. When refreshing the silk timeline, include Guest Tracking and both quote states in Order Documents. Run the customer gallery's `tools/verify-gallery.cjs` from `memora-web` before repackaging.

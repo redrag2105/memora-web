@@ -31,7 +31,7 @@ export async function orderPaymentRoute(request: Request, scope: "account" | "gu
     ? orderPaymentQuery.safeParse(Object.fromEntries(url.searchParams)).data : undefined;
   const selectedOrder = input?.orderId ?? query?.order;
   const expectedQuote = input?.quote ?? query?.quote;
-  if (!selectedOrder || (expectedQuote && scope !== "account")) return respond({ error: "Select an order and review its payment amount." }, 400);
+  if (!selectedOrder || expectedQuote) return respond({ error: "Select an order and review its payment amount." }, 400);
   const orderId = selectedOrder;
   const sessionExpiry = expiresAt;
   const authorization: Record<string, string> = scope === "guest" ? { "X-Guest-Access": credential } : { Authorization: `Bearer ${credential}` };
@@ -56,11 +56,10 @@ export async function orderPaymentRoute(request: Request, scope: "account" | "gu
   async function review() {
     const payload = await call("");
     const current = readPayableOrder(payload, orderId);
-    if (!current || (scope === "guest" && !current.allNone) || (expectedQuote &&
-        (current.quoteId !== expectedQuote || current.stage !== "MILESTONE_P2"))) return;
+    if (!current || (scope === "guest" && !current.allNone)) return;
     if (current.pendingAttempt && Date.parse(current.pendingAttempt.expiresAt) <= Date.now()) return;
     const proof = createHmac("sha256", secret).update(JSON.stringify([
-      "order-payment", scope, credential, orderId, current.quoteId, current.stage, current.amount, current.pendingAttempt, current.allNone,
+      "order-payment", scope, credential, orderId, current.pricingSnapshotId, current.quoteId, current.stage, current.amount, current.pendingAttempt, current.allNone,
     ])).digest();
     return { payload, current, proof };
   }
@@ -70,13 +69,13 @@ export async function orderPaymentRoute(request: Request, scope: "account" | "gu
     if (query?.attempt) {
       const transaction = await call(`/payments/${query.attempt}`);
       const confirmed = readPayOsConfirmation(transaction, orderId, query.attempt);
-      if (confirmed && (!expectedQuote || confirmed.stage === "MILESTONE_P2")) return respond(confirmed);
+      if (confirmed && (confirmed.stage === "DEPOSIT_P1" || confirmed.stage === "FINAL_P3")) return respond(confirmed);
     }
     const first = await review();
     if (!first || (input && !timingSafeEqual(first.proof, Buffer.from(input.snapshot, "hex")))) {
       return post ? respond({ error: changed }, 409) : respond({ state: "unavailable" });
     }
-    const { amount, stage, quoteId, pendingAttempt, expiresAt: deadline } = first.current;
+    const { amount, stage, quoteId, pricingSnapshotId, pendingAttempt, expiresAt: deadline } = first.current;
     if (input?.returnToCheckout && stage !== "DEPOSIT_P1") return respond({ error: changed }, 409);
     if (!input) {
       const pending = pendingAttempt && pendingPayOsOrder(first.payload, orderId, pendingAttempt.transactionId);
@@ -95,7 +94,8 @@ export async function orderPaymentRoute(request: Request, scope: "account" | "gu
       if (scope === "guest" && !input.returnToCheckout) destination.searchParams.set("view", "guest");
       sent = true;
       created = orderPaymentReceipt.parse(await call("/payments", {
-        paymentStage: stage, expectedQuoteId: quoteId, expectedAmountDue: amount, returnUrl: destination.href, cancelUrl: destination.href,
+        paymentStage: stage, ...(pricingSnapshotId ? { expectedPricingSnapshotId: pricingSnapshotId } : { expectedQuoteId: quoteId }),
+        expectedAmountDue: amount, returnUrl: destination.href, cancelUrl: destination.href,
       })).data;
       if (created.paymentStage !== stage || created.amount !== amount) return respond({ error: uncertain }, 502);
       transactionId = created.transactionId;
@@ -103,7 +103,7 @@ export async function orderPaymentRoute(request: Request, scope: "account" | "gu
 
     const [latest, transaction] = await Promise.all([review(), call(`/payments/${transactionId}`)]);
     const pending = latest && pendingPayOsOrder(latest.payload, orderId, transactionId);
-    if (!pending || pending.quoteId !== quoteId || pending.stage !== stage || pending.amount !== amount ||
+    if (!pending || pending.pricingSnapshotId !== pricingSnapshotId || pending.quoteId !== quoteId || pending.stage !== stage || pending.amount !== amount ||
         (!sent && pending.expiresAt !== pendingAttempt?.expiresAt)) return respond({ error: sent ? uncertain : changed }, sent ? 502 : 409);
     const checkout = readPendingPayOsCheckout(transaction, orderId, transactionId, pending);
     if (!checkout || (created && (created.checkoutUrl !== checkout.url || Date.parse(created.expiresAt) !== Date.parse(pending.expiresAt)))) {

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export function canReviewDirectCancellation(status: string, audience: "account" | "guest") {
-  return status === "PENDING_FINAL_QUOTE" || (status === "AWAITING_P1" && audience === "account");
+  return status === "AWAITING_P1" && (audience === "account" || audience === "guest");
 }
 const orderId = z.uuid().transform((value) => value.toLowerCase());
 const snapshot = z.string().regex(/^[a-f0-9]{64}$/);

@@ -45,7 +45,7 @@
   top:15%;
   transform:rotate(-16deg);
 }
-.bypass {
+.band {
   width:39%;
   top:-2%;
   right:-4%;
@@ -176,7 +176,7 @@
 .scene .choices > :first-child:hover { background:#264660; }
 .footer > :hover { text-decoration:underline; text-underline-offset:4px; }
 .scene[data-order-scene="interrupted"] .signet { top:9%; left:9%; width:82%; transform:rotate(-6deg); }
-.scene[data-order-scene="linked"] .bypass { width:53%; top:1%; right:-3%; }
+.scene[data-order-scene="linked"] .band { width:53%; top:1%; right:-3%; }
 .guestTools {
   display:flex; align-items:center; flex-wrap:wrap; gap:18px; width:min(90%,1640px);
   margin:0 auto; padding:28px 0; color:#122a40; font:500 16px/1.5 var(--luminous-sans);

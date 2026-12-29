@@ -73,7 +73,7 @@ export function AccountSoundwaveSource({ orderId, ringId, versionId, buttonClass
         {source?.state === "ready" && (
           <div>
             {view.state === "ready" && view.sharedSource && (
-              <p className="mb-3">Both rings use this recording. Each ring can have its own engraving settings.</p>
+              <p className="mb-3">This recording is shared across rings.</p>
             )}
             <dl className="grid min-w-0 gap-3 sm:grid-cols-2">
               <div className="min-w-0">

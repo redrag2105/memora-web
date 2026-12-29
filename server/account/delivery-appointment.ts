@@ -4,7 +4,6 @@ import {
   deliveryAppointmentInput, deliveryAppointmentProgress, deliveryAppointmentQuery, deliveryAppointmentReceipt, deliverySettlement,
   deliveryWindowInput, deliveryWindowReceipt, type DeliveryAppointmentView,
 } from "../../lib/delivery-appointment.ts";
-import { feeAmount } from "../../lib/redelivery-payment.ts";
 import { checkoutDeliveryPlace, readDeliveryAddressLookup, readReviewedDeliveryPlace } from "../../lib/delivery-address-lookup.ts";
 import { GuestOrderUpstreamError, guestOrdersJson as respond, guestOrdersRequest, readGuestOrdersBody } from "../guest/orders-http.ts";
 import { getAccountConfig } from "./config.ts";
@@ -124,7 +123,7 @@ export async function deliveryAppointmentRoute(request: Request, scope: "account
         return respond({ error: orderUnavailable }, 404);
       }
     }
-    if (detail.order.status !== "READY_FOR_HANDOVER") return unavailableBooking(null);
+    if (!["READY_FOR_HANDOVER", "READY_FOR_FULFILLMENT", "WAITING_FOR_RESCHEDULE", "AWAITING_P3"].includes(detail.order.status)) return unavailableBooking(null);
 
     const progress = await readProgress();
     const current = progress.deliveryAppointment;
@@ -142,10 +141,9 @@ export async function deliveryAppointmentRoute(request: Request, scope: "account
     }
 
     const { deliveryAddress: approved, redeliveryId, redeliveryAmountDue, rebookReason } = progress;
-    const charged = Boolean(redeliveryId && redeliveryAmountDue === feeAmount && rebookReason !== "OPERATIONAL");
     const freeRebook = Boolean(redeliveryId && rebookReason && (redeliveryAmountDue ?? 0) === 0);
     if (progress.orderStatus !== detail.order.status || progress.status !== "NOT_STARTED" || progress.sessionId ||
-        progress.deliveryChange?.status === "PENDING" || (redeliveryId ? !charged && !freeRebook : Boolean(redeliveryAmountDue || rebookReason)) ||
+        progress.deliveryChange?.status === "PENDING" || (redeliveryId ? !freeRebook : Boolean(redeliveryAmountDue || rebookReason)) ||
         (current && (!date || Date.parse(current.paymentDeadlineAt) <= Date.now()))) {
       return unavailableBooking(date, window);
     }
@@ -186,7 +184,7 @@ export async function deliveryAppointmentRoute(request: Request, scope: "account
     ])).digest();
     if (!input) return respond({ date, ...(holdForPayment && current && { payBy: current.paymentDeadlineAt }), booking: dates.length ? {
       dates, expectedAppointmentId: expected, snapshot: proof(expected).toString("hex"),
-      ...(charged && { redelivery: true }), ...(freeRebook && { freeRebook: true }), ...(holdForPayment && { holdForPayment: true }),
+      ...(freeRebook && { freeRebook: true }), ...(holdForPayment && { holdForPayment: true }),
     } : null, window });
 
     const { expectedAppointmentId, requestId } = input;

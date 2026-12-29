@@ -17,8 +17,6 @@ import { MyDesignsLoading } from "@/components/account/my-designs-loading";
 import { StorefrontLink } from "./storefront-link";
 import { ArrowLeft } from "lucide-react";
 import { BlogHeader } from "@/components/blog/blog-header";
-import { SoundwaveStudioLoading } from "@/components/orders/soundwave-studio-layout";
-import { personalizationReturn, ringFolioReturn } from "@/lib/orders/order-return";
 import { isMyJewelryRoute, myJewelryPath } from "@/lib/my-jewelry-location";
 
 type AccountLoadingLayout = "conversation" | "form";
@@ -133,16 +131,6 @@ export function StorefrontRouteLoading({ pathname, search, accountConsultationEn
     return <AuthenticationLoading destination={accountDestination(search?.get("next"))} entry={accountEntry(search?.get("from"))} message={authLoading} />;
   }
   if (pathname === "/profile/guest-orders") return <CustomerRouteLoading label="Guest orders" />;
-  const personalization = /^\/orders\/([0-9a-f-]{36})\/personalize$/i.exec(pathname);
-  if (personalization) {
-    const orderId = personalization[1];
-    const engraving = search?.get("editor") === "soundwave";
-    const ringId = search?.get(engraving ? "ring" : "upload");
-    if (ringId && /^[0-9a-f-]{36}$/i.test(ringId)) {
-      const backHref = (engraving ? ringFolioReturn : personalizationReturn)(search?.get("return") ?? undefined, orderId, ringId);
-      return <SoundwaveStudioLoading backHref={backHref} ringId={ringId} engraving={engraving} />;
-    }
-  }
   if (pathname.startsWith("/orders/")) return <CustomerRouteLoading label={pathname.endsWith("/personalize") ? "Personalization" : "Order details"} />;
   const account = accountPages.get(pathname);
   if (account) return <AccountRouteLoading {...account} />;

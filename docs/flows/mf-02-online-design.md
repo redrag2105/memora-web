@@ -1,5 +1,7 @@
 # Flow: MF-02 Online Design & Approval
 
+> Historical flow. [MF01 and MF02](../../../mainflows/LATEST/README.md) now require final SW in Studio and sample FP during design. Real FP is captured in store after the verified 50% deposit without an appointment. Only scale and rotation can then be adjusted on the web.
+
 ## Objective
 Customer designs ring online, applying advanced personalization (Voice, Text, Memory Card). System and Manager validate manufacturability. Version control tracks revisions until final Customer approval and payment handoff.
 

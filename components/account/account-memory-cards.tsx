@@ -325,7 +325,7 @@ export function AccountMemoryCards({ initialSelection }: { initialSelection: Sel
           </StorefrontLink>
       } />}
       {view.state === "signed-out" && (
-        <CustomerAccess artwork="memory" titleRef={panelHeading} title="Open your Digital Memories"
+        <CustomerAccess artwork="memory" titleRef={panelHeading} title="Your memories"
           description="Sign in to view your Memory cards and manage who can access them."
           href={accountSignInHref(memoryHref(selection))} />
       )}

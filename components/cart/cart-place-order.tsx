@@ -1,5 +1,6 @@
 "use client";
 
+import { hasFingerprint } from "@/lib/orders/mainflow";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { Collapsible } from "radix-ui";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
@@ -413,7 +414,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
   const previewPricing = phonePreviewEnabled && ticket && !stale && quote
     ? checkoutPreviewPricing(quote.rings.map((ring) => ({ amount: checkoutRingAmount(ring), campaignEligible: true })), lunarMode, previewDelivery)
     : undefined;
-  const previewReady = Boolean(quote?.autoFinalQuoteEligible && previewPricing?.remainingBalance != null);
+  const previewReady = Boolean(previewPricing?.remainingBalance != null);
   const schedule = previewPricing ? { amount: previewPricing.firstDeposit, remaining: previewPricing.remainingBalance } : undefined;
   async function simulatePayment() {
     if (!reviewMode || !previewReady || !previewPricing || previewPricing.remainingBalance === null || blocked || phonePreview.action || demo) return;
@@ -457,7 +458,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
     </Button>
     <p id={`${formId}-requirements`} aria-live="polite" className="text-xs leading-relaxed text-customer-muted">
       {blocked ?? (reviewMode ? phonePreviewEnabled ? "Real payment is unavailable in this preview."
-        : "After placing your order, review the required deposit and confirm payment separately." : "Review your details and order total before placing your order.")}
+        : "After placing your order, pay a 50% deposit on the ring total after discounts. Delivery is settled after quality checks." : "Review your details and order total before placing your order.")}
     </p>
   </div> : undefined;
   const afterSummary = reviewMode && phonePreviewEnabled ? <section className={styles.checkoutAction} aria-label="Development preview">
@@ -466,7 +467,6 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
       onClick={() => void simulatePayment()}>Simulate payment success</Button>
     <p id={`${formId}-preview-action-note`} className="text-xs leading-relaxed text-customer-muted">
       {previewReady ? "No real order or payment will be created."
-        : previewPricing && !quote?.autoFinalQuoteEligible ? "Payment simulation is limited to orders with a final-quote estimate."
         : previewPricing ? "Choose an address with a supported preview fee or switch to store pickup."
           : "This configuration needs a current first-deposit estimate to simulate payment."}
     </p>
@@ -486,8 +486,8 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
             store={pickupStore} schedule={schedule} preview={phonePreviewEnabled}
             previewDelivery={Boolean(previewPricing && fulfillmentMode === "DELIVERY")}
             editingDisabled={locked || Boolean(phonePreview.action)} onEdit={editDetails} />
-          {items.some(({ personalizationPackage }) => personalizationPackage !== "NONE") &&
-            <p className="mt-4 text-sm leading-relaxed text-customer-muted">After your deposit, we’ll guide you through the remaining personalization steps for each ring.</p>}
+          {items.some(({ personalizationPackage }) => hasFingerprint(personalizationPackage)) &&
+            <p className="mt-4 text-sm leading-relaxed text-customer-muted">After your deposit, visit Memora to have your fingerprint captured.</p>}
         </div>}
         <form ref={form} id={formId} onSubmit={placeOrder} className="grid min-w-0 gap-5" aria-busy={pending} noValidate>
           <div hidden={reviewMode} className={reviewMode ? "hidden" : "grid min-w-0 gap-6"}>

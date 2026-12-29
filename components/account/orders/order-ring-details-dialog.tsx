@@ -1,5 +1,6 @@
 "use client";
 
+import { hasFingerprint } from "@/lib/orders/mainflow";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { FileText, PencilLine } from "lucide-react";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
@@ -12,17 +13,17 @@ import type { DesignPreviewDescriptor } from "@/lib/catalog/design-thumbnail";
 import type { GuestOrderView } from "@/lib/guest-orders";
 import { currentRingVersion } from "@/lib/orders/ring-review-context";
 import { OrderDocumentDialog } from "./order-document-frame";
-import { actionClass, Info, label, secondaryAction } from "./account-order-records";
+import { actionClass, label, secondaryAction } from "./account-order-records";
 import { OrderRingThumbnail } from "./order-journal-row";
-import { RingConfiguration, RingVersionHistory } from "./ring-specification";
+import { RingConfiguration, RingFact, RingVersionHistory } from "./ring-specification";
 import styles from "./order-folio.module.css";
 
 type Ring = AccountOrderView["rings"][number];
 type ReadResult = { state: "signed-out" | "unavailable" } | { state: "ready"; history: AccountRingHistory };
 export type ReadRingDetails = (orderId: string, ringId: string, signal: AbortSignal) => Promise<ReadResult>;
 
-function RingSpecificationsLayout({ name, preview, materialName, children }: {
-  name: string; preview?: DesignPreviewDescriptor; materialName?: string; children: ReactNode;
+function RingSpecificationsLayout({ itemNo, orderNo, name, preview, materialName, children }: {
+  itemNo: number; orderNo: string; name: string; preview?: DesignPreviewDescriptor; materialName?: string; children: ReactNode;
 }) {
   return <div className={styles.dialogRingLayout}>
     {preview && <figure className={styles.dialogRingArt}>
@@ -32,24 +33,25 @@ function RingSpecificationsLayout({ name, preview, materialName, children }: {
       <figcaption>Catalog preview</figcaption>
     </figure>}
     <div className={styles.dialogRingContent}>
+      <p className={styles.dialogRingReference}><b>Ring {String(itemNo).padStart(2, "0")}</b><span>{orderNo}</span></p>
+      <p className={styles.documentTitle}>Ring <em>specifications</em></p>
       <h3>{name}</h3>
       {children}
     </div>
   </div>;
 }
 
-export function GuestRingSpecifications({ ring }: { ring: GuestOrderView["rings"][number] }) {
+export function GuestRingSpecifications({ ring, orderNo }: { orderNo: string; ring: GuestOrderView["rings"][number] }) {
   const [open, setOpen] = useState(false);
   const { itemNo, templateName, materialName, targetSize, preview } = ring;
   return <>
     <button type="button" className={secondaryAction} aria-haspopup="dialog" aria-label={`View specifications for ${templateName}, ring ${itemNo}`}
       onClick={() => setOpen(true)}><FileText aria-hidden size={15} /> View specifications</button>
     {open && <OrderDocumentDialog title="Ring specifications" className={styles.ringDetailsDialog} close={() => setOpen(false)}>
-      <p className={styles.dialogRingReference}>Ring {String(itemNo).padStart(2, "0")}</p>
-      <RingSpecificationsLayout name={templateName} preview={preview} materialName={materialName}>
+      <RingSpecificationsLayout itemNo={itemNo} orderNo={orderNo} name={templateName} preview={preview} materialName={materialName}>
         {materialName || targetSize !== undefined ? <dl className={styles.dialogRingSpecs}>
-          {materialName && <Info caption="Material">{materialName}</Info>}
-          {targetSize !== undefined && <Info caption="Ring size">{targetSize}</Info>}
+          {materialName && <RingFact icon="metal" caption="Material">{materialName}</RingFact>}
+          {targetSize !== undefined && <RingFact icon="size" caption="Ring size">{targetSize}</RingFact>}
         </dl> : <CustomerNotice>Additional specifications are unavailable for this ring.</CustomerNotice>}
       </RingSpecificationsLayout>
     </OrderDocumentDialog>}
@@ -70,7 +72,7 @@ function StudioEntry() {
 function RingDetails({ ring, history }: { ring: Ring; history: AccountRingHistory }) {
   const version = currentRingVersion(history, history.order.id, ring.id);
   const edit = history.designEdit;
-  const canWorkInStudio = version && version.personalizationPackage !== "NONE" && history.order.status === orderDesignPhase &&
+  const canWorkInStudio = version && hasFingerprint(version.personalizationPackage) && history.order.status === orderDesignPhase &&
     !version.customerConfirmedAt && !edit?.locked && !edit?.confirmedAt &&
     (version.status === "DRAFT" || version.status === "READY_FOR_REVIEW" || version.status === "CHANGES_REQUESTED" ||
       (!version.status && Boolean(version.draft || edit?.openDraftVersionId)));
@@ -78,15 +80,15 @@ function RingDetails({ ring, history }: { ring: Ring; history: AccountRingHistor
   const hasHistory = history.versions.length > 1 || !version || history.replacementCertificates?.state === "unavailable" ||
     (history.replacementCertificates?.state === "ready" && history.replacementCertificates.value.length > 0);
   const specifications = version ? <>
-    <p className={styles.dialogRingVersion}>Version {version.versionNo}
-      {version.status && version.status !== "REVIEW_NOT_REQUIRED" && ` · ${label(version.status)}`}
+    <p className={styles.dialogRingVersion}>Current design · Version {version.versionNo}
+      {hasFingerprint(version.personalizationPackage) && version.status && version.status !== "REVIEW_NOT_REQUIRED" && ` · ${label(version.status)}`}
     </p>
-    <RingConfiguration version={version} className={styles.dialogRingSpecs}
+    <RingConfiguration illustrated version={version} className={styles.dialogRingSpecs}
       memoryEnabled={version.draft?.memoryEnabled ?? history.memorySelected ?? ring.memoryEnabled} />
     {canWorkInStudio && <StudioEntry />}
   </> : <CustomerNotice>The current design is unavailable. You can still check its recorded versions.</CustomerNotice>;
 
-  return <RingSpecificationsLayout name={version?.templateName ?? ring.templateName} preview={preview} materialName={version?.materialName}>
+  return <RingSpecificationsLayout itemNo={ring.itemNo} orderNo={history.order.orderNo} name={version?.templateName ?? ring.templateName} preview={preview} materialName={version?.materialName}>
     {hasHistory ? <Tabs defaultValue="specifications" activationMode="manual">
       <TabsList className={styles.dialogRingTabs} aria-label="Ring details">
         <TabsTrigger value="specifications">Specifications</TabsTrigger>
@@ -116,7 +118,6 @@ export function OrderRingDetailsDialog({ orderId, ring, read, close }: {
   }, [attempt, orderId, read, ringId]);
 
   return <OrderDocumentDialog title="Ring specifications" className={styles.ringDetailsDialog} close={close}>
-    <p className={styles.dialogRingReference}>Ring {String(ring.itemNo).padStart(2, "0")}</p>
     {view.state === "loading" && <div className={styles.dialogRingLayout} role="status" aria-label="Loading ring specifications">
       <Skeleton className={styles.dialogRingArt} aria-hidden />
       <div className={styles.dialogRingContent}>
