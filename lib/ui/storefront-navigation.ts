@@ -1,4 +1,4 @@
-import { isMyJewelryRoute } from "../my-jewelry-location.ts";
+import { canonicalMyRingsPath } from "../my-rings-location.ts";
 
 export type HeaderVariant = "editorial" | "commerce" | "focused" | "workspace" | "none";
 export type FooterVariant = "maison" | "essential" | "micro" | "none";
@@ -71,7 +71,7 @@ export function storefrontPolicy(pathname: string, state?: StorefrontScreenState
   if (path === "/account/memory" && (state === "memory-editor" || state === "memory-showcase")) {
     return chrome(state === "memory-editor" ? "workspace" : "focused", "none", "reserved");
   }
-  if (utilityPages.has(path) || isMyJewelryRoute(path)) return chrome("commerce", "essential", "reserved", "essential", {
+  if (utilityPages.has(path) || canonicalMyRingsPath(path)) return chrome("commerce", "essential", "reserved", "essential", {
     compatibility: path === "/account/memory" && state !== "memory-list",
   });
   if (essentialPages.has(path)) return chrome("commerce", "essential", "reserved", "essential");

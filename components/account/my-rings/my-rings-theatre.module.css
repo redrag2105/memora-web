@@ -237,7 +237,7 @@
 .artwork::before { content: ""; position: absolute; z-index: -1; inset: 4%; background: radial-gradient(ellipse, var(--glow), transparent 67%); }
 .artwork .poster { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 19px 20px #20334614); }
 .artCaption { position: absolute; inset: auto 0 0; color: var(--muted); text-align: center; font-size: 12px; pointer-events: none; }
-.artwork:has([data-jewelry-placeholder]) .artCaption { display: none; }
+.artwork:has([data-ring-placeholder]) .artCaption { display: none; }
 .placeholder { display: grid; width: 100%; height: 100%; place-content: center; justify-items: center; gap: 9px; color: var(--muted); text-align: center; }
 .placeholder svg { width: 30px; height: 30px; color: var(--gold); }
 .artwork .placeholder svg { width: 62px; height: 62px; }

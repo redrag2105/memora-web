@@ -13,16 +13,17 @@ import { StorefrontLink } from "@/components/ui/storefront-link";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import { claimPageHref } from "@/lib/account-claims";
 import { accountSignInHref } from "@/lib/account-destination";
-import { jewelryClaimHref, readOwnedRingCollection, readOwnedRingDetail, warrantyLabel, type OwnedRing, type OwnedRingCollection } from "@/lib/my-jewelry";
-import { myJewelryHref, myJewelryPath, physicalRingHref } from "@/lib/my-jewelry-location";
-import { MyJewelryTheatre } from "./my-jewelry-theatre";
+import { galleryOrderDate } from "@/lib/orders/order-gallery-query";
+import { ringServiceRequestHref, readOwnedRingCollection, readOwnedRingDetail, warrantyLabel, type OwnedRing, type OwnedRingCollection } from "@/lib/my-rings";
+import { myRingsHref, myRingsPath, myRingsTitle, physicalRingHref } from "@/lib/my-rings-location";
+import { MyRingsTheatre } from "./my-rings-theatre";
 
 type View = { state: "loading" | "signed-out" | "missing" }
   | { state: "unavailable"; signedIn?: boolean }
   | { state: "collection"; collection: OwnedRingCollection }
   | { state: "detail"; ring: OwnedRing };
 
-async function readJewelry(id: string | undefined, signal: AbortSignal): Promise<View> {
+async function readMyRings(id: string | undefined, signal: AbortSignal): Promise<View> {
   const account = await accountClient.session();
   signal.throwIfAborted();
   if (account.state === "signed-out") return { state: "signed-out" };
@@ -42,7 +43,7 @@ async function readJewelry(id: string | undefined, signal: AbortSignal): Promise
   return collection ? { state: "collection", collection } : { state: "unavailable", signedIn: true };
 }
 
-function useJewelryView(physicalId?: string) {
+function useMyRingsView(physicalId?: string) {
   const [view, setView] = useState<View>({ state: "loading" });
   const [keepSelection, setKeepSelection] = useState(true);
   const request = useRef<AbortController | null>(null);
@@ -54,7 +55,7 @@ function useJewelryView(physicalId?: string) {
     function accept(next: View) {
       if (!controller.signal.aborted) setView(next);
     }
-    void readJewelry(physicalId, controller.signal).then(accept, () => accept({ state: "unavailable" }));
+    void readMyRings(physicalId, controller.signal).then(accept, () => accept({ state: "unavailable" }));
   }, [physicalId]);
 
   const retry = useCallback(() => {
@@ -66,7 +67,7 @@ function useJewelryView(physicalId?: string) {
     function resetAccount() {
       setKeepSelection(false);
       if (!physicalId && new URLSearchParams(window.location.search).has("selected")) {
-        window.history.replaceState(null, "", myJewelryPath);
+        window.history.replaceState(null, "", myRingsPath);
       }
       retry();
     }
@@ -123,6 +124,9 @@ function RingDetail({ ring }: { ring: OwnedRing }) {
       <div className="min-w-0 wrap-anywhere">
         <p className="font-semibold">{ring.displaySerial}</p>
         {spec && <p className="text-sm text-customer-muted">{spec}</p>}
+        {ring.receivedAt && <p className="text-sm text-customer-muted">
+          Received <time dateTime={ring.receivedAt}>{galleryOrderDate.format(new Date(ring.receivedAt))}</time>
+        </p>}
         {ring.provenance === "gift" && <p className="text-sm text-customer-muted">Verified gift</p>}
       </div>
     </div>
@@ -136,23 +140,23 @@ function RingDetail({ ring }: { ring: OwnedRing }) {
       </p>}
       {care.access === "granted" && care.maintenance && <p className="text-sm text-customer-muted">{care.maintenance}</p>}
       {care.access === "granted" && care.request && <Button asChild variant="customer-secondary" size="customer" className="w-fit">
-        <StorefrontLink href={jewelryClaimHref(care.request)}>View service request</StorefrontLink>
+        <StorefrontLink href={ringServiceRequestHref(care.request)}>View service request</StorefrontLink>
       </Button>}
     </section>
-    {(ring.purchase || ring.memory) && <div className="mt-4 flex flex-wrap gap-2">
-      {ring.purchase && <Button asChild variant="customer-tertiary" size="customer"><StorefrontLink href={ring.purchase.href}>View order item</StorefrontLink></Button>}
+    {(ring.orderItemHref || ring.memory) && <div className="mt-4 flex flex-wrap gap-2">
+      {ring.orderItemHref && <Button asChild variant="customer-tertiary" size="customer"><StorefrontLink href={ring.orderItemHref}>View order item</StorefrontLink></Button>}
       {ring.memory && <Button asChild variant="customer-tertiary" size="customer"><StorefrontLink href={ring.memory.href}>Open Digital Memory</StorefrontLink></Button>}
     </div>}
   </>;
 }
 
-function JewelryShell({ children, detail, title, back, showServices, heading }: {
+function MyRingsShell({ children, detail, title, back, showServices, heading }: {
   children: ReactNode; detail: boolean; title: string; back?: string; showServices?: boolean;
   heading?: (node: HTMLHeadingElement | null) => void;
 }) {
   return <AccountPageShell detail={detail}>
     {detail && <Button asChild variant="customer-tertiary" size="customer" className="-ml-2 px-2">
-      <StorefrontLink href={back ?? myJewelryPath}><ArrowLeft aria-hidden />My jewelry</StorefrontLink>
+      <StorefrontLink href={back ?? myRingsPath}><ArrowLeft aria-hidden />{myRingsTitle}</StorefrontLink>
     </Button>}
     <header className="flex flex-wrap items-center justify-between gap-3 pt-3 pb-4 sm:pt-5 sm:pb-5">
       <CustomerPageHeading ref={heading} tabIndex={heading ? -1 : undefined} className={`${accountListTitle} wrap-anywhere`}>{title}</CustomerPageHeading>
@@ -165,13 +169,13 @@ function JewelryShell({ children, detail, title, back, showServices, heading }: 
 }
 
 export function UnavailableRing() {
-  return <JewelryShell detail title="Ring details">
+  return <MyRingsShell detail title="Ring details">
     <CustomerState appearance="story" title="Ring unavailable" description="This ring could not be opened from your account." />
-  </JewelryShell>;
+  </MyRingsShell>;
 }
 
-export function MyJewelryWorkspace({ physicalId, selected }: { physicalId?: string; selected?: string }) {
-  const { view, retry, keepSelection } = useJewelryView(physicalId);
+export function MyRingsWorkspace({ physicalId, selected, demoHref }: { physicalId?: string; selected?: string; demoHref?: string }) {
+  const { view, retry, keepSelection } = useMyRingsView(physicalId);
   const restoreAfterRetry = useRef(false);
   const focusHeading = useCallback((node: HTMLHeadingElement | null) => {
     if (node && restoreAfterRetry.current) {
@@ -180,26 +184,33 @@ export function MyJewelryWorkspace({ physicalId, selected }: { physicalId?: stri
     }
   }, []);
   const selectedId = keepSelection ? selected : undefined;
-  const title = physicalId ? "Ring details" : "My jewelry";
+  const title = physicalId ? "Ring details" : myRingsTitle;
   if (view.state === "loading") return <CustomerRouteLoading label={title} />;
   if (view.state === "missing") return <UnavailableRing />;
-  if (view.state === "detail") return <JewelryShell detail title={view.ring.name} back={myJewelryHref(view.ring.physicalId)} heading={focusHeading}>
+  if (view.state === "detail") return <MyRingsShell detail title={view.ring.name} back={myRingsHref(view.ring.physicalId)} heading={focusHeading}>
     <RingDetail ring={view.ring} />
-  </JewelryShell>;
-  if (view.state === "collection" && view.collection.rings.length) return <MyJewelryTheatre collection={view.collection} heading={focusHeading} />;
+  </MyRingsShell>;
+  if (view.state === "collection" && view.collection.rings.length) return <MyRingsTheatre collection={view.collection} heading={focusHeading} />;
 
-  return <JewelryShell detail={Boolean(physicalId)} title={title} heading={focusHeading}
+  const demoAction = demoHref && <Button asChild variant="customer-secondary" size="customer">
+    <a href={demoHref} referrerPolicy="no-referrer">Test demo</a>
+  </Button>;
+  return <MyRingsShell detail={Boolean(physicalId)} title={title} heading={focusHeading}
     showServices={!physicalId && (view.state === "collection" || (view.state === "unavailable" && view.signedIn))}>
-    {view.state === "signed-out" && <CustomerAccess title="Open your jewelry" description="Sign in to see your verified rings and care coverage."
-      href={accountSignInHref(physicalId ? physicalRingHref(physicalId) : myJewelryHref(selectedId))} />}
+    {view.state === "signed-out" && <CustomerAccess title="Open your rings" description="Sign in to see your verified rings and care coverage."
+      href={accountSignInHref(physicalId ? physicalRingHref(physicalId) : myRingsHref(selectedId))}>
+      {demoAction}
+    </CustomerAccess>}
     {view.state === "unavailable" && <CustomerState appearance="story" error
-      title={physicalId ? "Ring details are unavailable" : "Unable to load your jewelry"}
-      description="We couldn’t check your jewelry right now. Please try again.">
+      title={physicalId ? "Ring details are unavailable" : "Unable to load your rings"}
+      description="We couldn’t check your rings right now. Please try again.">
       <Button variant="customer-primary" size="customer" onClick={() => { restoreAfterRetry.current = true; retry(); }}>Try again</Button>
+      {demoAction}
     </CustomerState>}
     {view.state === "collection" && <CustomerState appearance="story" title="No verified rings yet"
       description="Your rings appear here after handover and ownership or gift access are verified.">
       <Button asChild variant="customer-secondary" size="customer"><StorefrontLink href="/orders">View orders</StorefrontLink></Button>
+      {demoAction}
     </CustomerState>}
-  </JewelryShell>;
+  </MyRingsShell>;
 }

@@ -1,4 +1,4 @@
-import { physicalRingId } from "@/lib/my-jewelry-location";
+import { physicalRingId } from "@/lib/my-rings-location";
 import { getAccountConfig } from "@/server/account/config";
 import { readAccountSessionCookie } from "@/server/account/session";
 

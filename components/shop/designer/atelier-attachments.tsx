@@ -7,7 +7,7 @@ import { atelierInspiration, type AtelierAttachment, type AtelierInspirationId }
 import { readAtelierReference } from "@/lib/catalog/atelier-reference-storage";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
-const chip = "flex min-h-11 max-w-full items-center gap-2 rounded-lg border border-ring-primary/12 bg-white/60 px-2 py-1";
+const chip = "flex min-h-11 max-w-full items-center gap-2 rounded-lg border border-ring-primary/12 bg-[var(--studio-field,rgb(255_255_255_/_0.6))] px-2 py-1";
 
 export function useAtelierReferenceUrl(owner: string, id?: string) {
   const [preview, setPreview] = useState<{ owner: string; id: string; url: string | null }>();

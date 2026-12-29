@@ -75,8 +75,6 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
   const [gemstoneResult, setGemstoneResult] = useState<{ key: object; results: GemstonePreviewResult[] }>();
   const [engravingResult, setEngravingResult] = useState<{ key: object; result: EngravingPreviewResult }>();
   const [autoRotate, setAutoRotate] = useState(false);
-  const [hasRotated, setHasRotated] = useState(false);
-  const acknowledgeRotation = useCallback(() => setHasRotated(true), []);
   const [command, setCommand] = useState<StudioViewCommand>();
   const [fittedView, setFittedView] = useState<{ ringId: string; mode: FittedPhotoMode }>();
   const [displayedView, setDisplayedView] = useState<{ ringId: string; mode: FittedPhotoMode | null }>();
@@ -122,14 +120,13 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
     else if (gemstoneResult?.key === gemstoneKey) onDraftGemstoneResults?.(gemstones, gemstoneResult.results);
   }, [gemstoneEditing, gemstones, gemstoneResult, gemstoneKey, modelFailed, onDraftGemstoneResults]);
   const missing = results.some(({ status }) => status === "unavailable");
-  const rotationHint = atelier && hasRotated ? "" : "Drag to rotate";
-  const hint = !ready ? "" : engravingStatus?.status === "shown" ? [engravingLabel ?? "Illustrative engraving", rotationHint].filter(Boolean).join(" · ")
+  const hint = !ready ? "" : engravingStatus?.status === "shown" ? engravingLabel ?? "Illustrative engraving"
     : engravingStatus?.status === "unavailable" ? (engravingStatus.retained
     ? "Showing the previous engraving preview." : "This engraving preview is unavailable.")
       : engraving?.status === "unavailable" ? "Sample engraving could not load."
     : missing ? "Some selected gemstones cannot be shown in 3D."
       : engraving?.status === "loading" || (artwork && !engravingStatus) || (gemstones?.length && !results.length)
-        ? "Updating preview…" : rotationHint;
+        ? "Updating preview…" : "";
   const debug = process.env.NODE_ENV === "development"
     ? modelFailed ? "MODEL_LOAD_FAILED"
       : results.flatMap((result) => result.status === "unavailable" ? [`${result.slotNumber}:${result.reason}`] : []).join(",") || undefined
@@ -210,7 +207,7 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
     <div data-studio-preview-canvas={architectural || undefined}
       className={atelier ? cn("relative min-w-0", full ? "min-h-0 flex-1" : workspace.stageCanvas, styles.exhibitionStage) : studioCanvas}
       data-signature-model-frame={atelier && !full || undefined}>
-      <div className={cn("absolute inset-0", visiblePhoto && "invisible")} inert={Boolean(visiblePhoto)}>
+      <div className={cn("absolute inset-0", visiblePhoto && "invisible")} data-live-ring="" data-active={!visiblePhoto} inert={Boolean(visiblePhoto)}>
       {loading || retrying || (!modelUrl && model.loading) ? <ModelPreviewSkeleton /> : modelFailed ?
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-5 text-center">
           <p role="status" className="text-sm text-shop-muted">The 3D preview could not load.</p>
@@ -235,7 +232,7 @@ export const StudioProductStage = memo(function StudioProductStage({ ringId, rin
             }}>
             <StudioRingCanvas modelUrl={modelUrl} metalColor={metalColor} command={command} preserveView={atelier} pageScroll={Boolean(atelier && !full)}
               autoRotate={autoRotate && !photoMode && !pauseRotation} atelierLighting={atelier ? "pavilion" : false}
-              onInteraction={atelier ? acknowledgeRotation : undefined} onReady={onReady} onUnavailable={onUnavailable}
+              onReady={onReady} onUnavailable={onUnavailable}
               engravingFocus={engravingEditing ? engravingFocus : undefined}
               gemstoneAnchorMetadata={gemstoneAnchorMetadata} gemstones={gemstones} onGemstoneStatus={onGemstoneStatus}
               artwork={artwork} engravingAnchor={engravingAnchor} engravingKind={engraving?.kind} engravingRingId={ringId} clearMissingArtwork={clearMissingArtwork}

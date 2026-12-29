@@ -1,9 +1,9 @@
 import { presetStudioPath, presetStudioSignInLimit, safePresetProductDestination, safePresetStudioDestination } from "./catalog/preset-studio-handoff.ts";
 import { cartDestinationLimit, cartDraftReturnDestination, exactOrderDraftIds } from "./catalog/order-selection.ts";
-import { isMyJewelryRoute, myJewelryHref, myJewelryPath, physicalRingHref, physicalRingId } from "./my-jewelry-location.ts";
+import { canonicalMyRingsPath, myRingsHref, myRingsPath, physicalRingHref, physicalRingId } from "./my-rings-location.ts";
 
 const routes = new Map<string, readonly string[]>([
-  ["/cart", ["ring"]],
+  ["/cart", ["ring", "tab"]],
   ["/checkout", ["ring", "purchase", "resume", "from"]],
   ["/orders", ["order", "view", "page", "status", "ring", "claim", "transaction", "payment", "notice"]],
   ["/account/claims", ["claim", "view", "page", "status"]],
@@ -30,14 +30,15 @@ export function accountDestination(value: unknown): string | undefined {
   const question = value.indexOf("?");
   const path = question === -1 ? value : value.slice(0, question);
   const pathname = path === "/order-status" ? "/orders" : path;
-  if (isMyJewelryRoute(pathname)) {
-    if (pathname === myJewelryPath) {
+  const ringsPath = canonicalMyRingsPath(pathname);
+  if (ringsPath) {
+    if (ringsPath === myRingsPath) {
       const selection = new URLSearchParams(question === -1 ? "" : value.slice(question + 1));
-      if (!selection.size) return myJewelryPath;
+      if (!selection.size) return myRingsPath;
       const id = physicalRingId.safeParse(selection.get("selected")).data;
-      return selection.size === 1 && id ? myJewelryHref(id) : undefined;
+      return selection.size === 1 && id ? myRingsHref(id) : undefined;
     }
-    const id = physicalRingId.safeParse(pathname.slice(myJewelryPath.length + 1)).data;
+    const id = physicalRingId.safeParse(ringsPath.slice(myRingsPath.length + 1)).data;
     return id && question === -1 ? physicalRingHref(id) : undefined;
   }
   const cartRoute = pathname === "/checkout" || pathname === "/cart";
@@ -82,6 +83,7 @@ export function accountDestination(value: unknown): string | undefined {
       continue;
     }
     for (const item of values) {
+      if (pathname === "/cart" && key === "tab" && item !== "deposit" && item !== "designs") return;
       if (!(preset ? presetFields[key as keyof typeof presetFields] : /^[\w-]{1,64}$/).test(item)) return;
       accepted.append(key, item);
     }

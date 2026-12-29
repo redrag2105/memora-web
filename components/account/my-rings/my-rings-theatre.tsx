@@ -11,11 +11,11 @@ import { StorefrontLink } from "@/components/ui/storefront-link";
 import { useStorefrontSupport } from "@/components/ui/storefront-support";
 import { claimPageHref } from "@/lib/account-claims";
 import { orderRingThumbnailPath } from "@/lib/catalog/order-ring-thumbnail";
-import { jewelryReelPage, jewelryReelPageSize, jewelryService, selectOwnedRing, warrantyLabel, type OwnedRing, type OwnedRingCollection } from "@/lib/my-jewelry";
-import { myJewelryHref, physicalRingHref, physicalRingId } from "@/lib/my-jewelry-location";
+import { ringReelPage, ringReelPageSize, ringServiceAction, selectOwnedRing, warrantyLabel, type OwnedRing, type OwnedRingCollection } from "@/lib/my-rings";
+import { myRingsHref, myRingsTitle, physicalRingHref, physicalRingId } from "@/lib/my-rings-location";
 import { galleryOrderDate } from "@/lib/orders/order-gallery-query";
 import { storeContactLink } from "@/lib/ui/storefront-links";
-import styles from "./my-jewelry-theatre.module.css";
+import styles from "./my-rings-theatre.module.css";
 
 const serviceActions = {
   "provide-information": "Provide information",
@@ -26,7 +26,7 @@ const serviceActions = {
 
 const memoryActions = { available: "View memory", pending: "Check memory", locked: "Open memory" } as const;
 
-function JewelryTide() {
+function RingsTide() {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -72,23 +72,23 @@ function artworkPath(ring: OwnedRing) {
   return publishedAtelierPortrait(preview.templateCode, material) ?? orderRingThumbnailPath(preview, material);
 }
 
-function JewelryPoster({ src, hero = false, unavailable = true }: { src?: string; hero?: boolean; unavailable?: boolean }) {
+function RingPoster({ src, hero = false, unavailable = true }: { src?: string; hero?: boolean; unavailable?: boolean }) {
   const [failed, setFailed] = useState<string>();
   if (src && failed !== src) return <Image alt="" src={src} width={hero ? 585 : 96} height={hero ? 585 : 96}
     unoptimized loading={hero ? "eager" : "lazy"} onError={() => setFailed(src)} className={styles.poster} />;
-  return <span className={styles.placeholder} data-jewelry-placeholder>
+  return <span className={styles.placeholder} data-ring-placeholder>
     <Gem aria-hidden strokeWidth={1.2} />
     {hero && unavailable && <span>Preview unavailable</span>}
   </span>;
 }
 
-function JewelryArtwork({ ring, previous, next, position }: { ring: OwnedRing; previous?: OwnedRing; next?: OwnedRing; position: number }) {
+function RingArtwork({ ring, previous, next, position }: { ring: OwnedRing; previous?: OwnedRing; next?: OwnedRing; position: number }) {
   useWarmOrderModels([previous?.preview, next?.preview]);
   const src = artworkPath(ring);
   return <figure className={styles.artwork}>
     {ring.preview ? <OrderTurntable number={position} ring={{ templateName: ring.name, materialName: ring.material, preview: ring.preview }}
-      fallbackArtwork={unavailable => <JewelryPoster hero src={src} unavailable={unavailable} />} />
-      : <JewelryPoster hero />}
+      fallbackArtwork={unavailable => <RingPoster hero src={src} unavailable={unavailable} />} />
+      : <RingPoster hero />}
     {ring.preview && <figcaption className={styles.artCaption}>Design preview</figcaption>}
   </figure>;
 }
@@ -101,7 +101,7 @@ function RingAction({ href, label, primary = false, compact = false }: { href: s
   </Button>;
 }
 
-function ServiceRow({ service }: { service: NonNullable<ReturnType<typeof jewelryService>> }) {
+function ServiceRow({ service }: { service: NonNullable<ReturnType<typeof ringServiceAction>> }) {
   const { summary, urgent, href } = service;
   const action = summary?.state === "action-required" && summary.action ? serviceActions[summary.action] : "View request";
   const Icon = urgent ? CircleAlert : Clock3;
@@ -118,7 +118,7 @@ function ServiceRow({ service }: { service: NonNullable<ReturnType<typeof jewelr
 function RingIdentity({ ring, heading }: { ring: OwnedRing; heading: Ref<HTMLHeadingElement> }) {
   const spec = [ring.material, ring.size && `Size ${ring.size}`].filter(Boolean).join(" · ");
   const coverage = ring.care.access === "granted" ? ring.care.warranty : undefined;
-  const service = jewelryService(ring);
+  const service = ringServiceAction(ring);
   const active = coverage?.status === "active";
   const WarrantyIcon = active ? ShieldCheck : coverage?.status === "expired" ? Clock3 : CircleAlert;
   return <div className={styles.identity}>
@@ -152,7 +152,7 @@ function RingIdentity({ ring, heading }: { ring: OwnedRing; heading: Ref<HTMLHea
   </div>;
 }
 
-export function MyJewelryTheatre({ collection: { rings, actionableRequestCount }, heading }: {
+export function MyRingsTheatre({ collection: { rings, actionableRequestCount }, heading }: {
   collection: OwnedRingCollection; heading?: Ref<HTMLHeadingElement>;
 }) {
   const selections = useSearchParams().getAll("selected");
@@ -176,21 +176,21 @@ export function MyJewelryTheatre({ collection: { rings, actionableRequestCount }
 
   if (!ring) return null;
   const index = rings.indexOf(ring);
-  const { items, page, pages, offset } = jewelryReelPage(rings, ring);
+  const { items, page, pages, offset } = ringReelPage(rings, ring);
   const select = (next: OwnedRing, focus: "ring" | "reel" | null) => {
     if (next === ring) return;
     focusAfterSelection.current = focus;
-    window.history.replaceState(null, "", myJewelryHref(next.physicalId));
+    window.history.replaceState(null, "", myRingsHref(next.physicalId));
   };
   const move = (delta: number) => {
-    const next = rings[(page + delta) * jewelryReelPageSize];
+    const next = rings[(page + delta) * ringReelPageSize];
     if (next) select(next, "reel");
   };
 
-  return <main className={styles.theatre} aria-labelledby="my-jewelry-title">
-    <JewelryTide />
+  return <main className={styles.theatre} aria-labelledby="my-rings-title">
+    <RingsTide />
     <header className={styles.top}>
-      <h1 id="my-jewelry-title" ref={heading} tabIndex={heading ? -1 : undefined}>My jewelry
+      <h1 id="my-rings-title" ref={heading} tabIndex={heading ? -1 : undefined}>{myRingsTitle}
         <sup aria-hidden="true">{rings.length}</sup>
         <span className="sr-only">, {rings.length} {rings.length === 1 ? "ring" : "rings"}</span>
       </h1>
@@ -205,17 +205,17 @@ export function MyJewelryTheatre({ collection: { rings, actionableRequestCount }
     <p className="sr-only" role="status">Selected ring {ring.name}, {ring.displaySerial}</p>
     <div className={styles.stage} key={`${ring.physicalId}:${ring.currentVersionId}`}>
       <RingIdentity ring={ring} heading={ringHeading} />
-      <JewelryArtwork ring={ring} previous={rings[index - 1]} next={rings[index + 1]} position={index + 1} />
+      <RingArtwork ring={ring} previous={rings[index - 1]} next={rings[index + 1]} position={index + 1} />
     </div>
     <div className={styles.bottom}>
       {rings.length > 1 && <div className={styles.reel} data-count={items.length} role="group" aria-label="Select a ring">
         {items.map(item => {
           const current = item === ring;
-          const urgent = jewelryService(item)?.urgent;
+          const urgent = ringServiceAction(item)?.urgent;
           return <button key={item.physicalId} ref={current ? activeTile : undefined} type="button" className={styles.tile}
             aria-pressed={current} aria-label={`${item.name}, ${item.displaySerial}${urgent ? ", action needed" : ""}`}
             onClick={() => select(item, window.matchMedia("(max-width: 800px)").matches ? "ring" : null)}>
-            <span className={styles.miniature} aria-hidden="true"><JewelryPoster src={artworkPath(item)} /></span>
+            <span className={styles.miniature} aria-hidden="true"><RingPoster src={artworkPath(item)} /></span>
             <span className={styles.tileText}><strong>{item.name}</strong><span>{item.displaySerial}</span>
               {urgent && <span className={styles.attention}>Action needed</span>}
             </span>

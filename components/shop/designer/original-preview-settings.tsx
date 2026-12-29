@@ -57,7 +57,7 @@ export function OriginalPreviewSettings({ appearance, light, ready, camera, setA
       </div>
       <fieldset><legend>Appearance</legend>
         <div className={styles.options}>{appearances.map(({ id, label }) => <button key={id} type="button"
-          className={studioSelection} aria-pressed={appearance === id} onClick={() => setAppearance(id)}>{label}</button>)}</div>
+          className={studioSelection} data-studio-selection="" aria-pressed={appearance === id} onClick={() => setAppearance(id)}>{label}</button>)}</div>
       </fieldset>
       {shapeOnly && <p className={styles.note}>This shape view hides gemstones and engravings. <button type="button" className="underline underline-offset-2"
         onClick={() => setAppearance("design")}>Back to My design</button></p>}
@@ -68,7 +68,7 @@ export function OriginalPreviewSettings({ appearance, light, ready, camera, setA
       </fieldset>
       <fieldset><legend>Camera</legend>
         <div className={styles.options}>{cameras.map(({ id, label }) => <button key={id} type="button"
-          className={studioSelection} aria-pressed={camera === id} onClick={() => setCamera(id)}>{label}</button>)}</div>
+          className={studioSelection} data-studio-selection="" aria-pressed={camera === id} onClick={() => setCamera(id)}>{label}</button>)}</div>
       </fieldset>
       <button type="button" className={styles.reset} onClick={onReset}>Reset preview settings</button>
     </PopoverContent>

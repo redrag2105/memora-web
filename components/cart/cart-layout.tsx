@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type ReactNode, type Ref } from "react";
+import { useContext, useId, type ReactNode, type Ref } from "react";
 import { useSearchParams } from "next/navigation";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -24,38 +24,45 @@ import type { CartBillItem } from "./cart-bill-items";
 import styles from "./cart.module.css";
 import scene from "@/components/ui/customer-scene.module.css";
 import commerce from "@/components/ui/luminous-commerce.module.css";
+import { CartWorkspaceContext, CartWorkspaceNavigation } from "./cart-workspace-navigation";
 
 export const cartAction = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" });
 
-export function CartLayout({ count, notice, toolbar, items, busy, loading, summary, studioReturn, headingRef }: {
+export function CartLayout({ count, notice, toolbar, items, busy, loading, summary, studioReturn, headingRef, workspaceContent }: {
   count?: number; notice?: ReactNode; toolbar?: ReactNode; items: ReactNode; busy?: boolean; loading?: boolean; summary?: ReactNode;
   studioReturn?: string | null;
   headingRef?: Ref<HTMLHeadingElement>;
+  workspaceContent?: ReactNode;
 }) {
-  const motion = useCheckoutMotion("cart", !loading);
+  const workspace = useContext(CartWorkspaceContext);
+  const isBag = workspaceContent === undefined;
+  const active = !workspace || !isBag || workspace === "bag";
+  const motion = useCheckoutMotion("cart", active && !loading);
   const search = useSearchParams();
   const studio = studioReturnDestination(studioReturn ?? search.get("studio"));
   return (
-    <main id="top" className={cn(customerUi.page, commerce.page, styles.page, scene.cart)} data-route-loading={loading ? "Cart" : undefined}>
+    <main id={active ? "top" : undefined} hidden={!active} className={cn(customerUi.page, commerce.page, styles.page, isBag && scene.cart)}
+      data-route-loading={active && loading ? "Cart" : undefined}>
       <div className={cn(commerce.container, styles.container)}>
         <nav className={commerce.crumb} aria-label="Breadcrumb"><Link href="/collection" className="hover:underline">Collection</Link> / <span aria-current="page">Shopping bag</span></nav>
         <header ref={motion} className={styles.header}>
           <div className="min-w-0">
             <CustomerPageHeading className={commerce.title} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>Your shopping bag</CustomerPageHeading>
-            {count !== undefined && count > 0 && <p className={styles.bagCount}>{count} {count === 1 ? "ring" : "rings"} in your bag</p>}
-            {loading && <Skeleton className="mt-2 h-5 w-24" />}
+            {isBag && count !== undefined && count > 0 && <p className={styles.bagCount}>{count} {count === 1 ? "ring" : "rings"} in your bag</p>}
+            {isBag && loading && <Skeleton className="mt-2 h-5 w-24" />}
           </div>
-          {(studio || count !== 0) && <Button asChild variant="customer-secondary" size="customer" className={styles.continueShopping}>
+          {isBag && (studio || count !== 0) && <Button asChild variant="customer-secondary" size="customer" className={styles.continueShopping}>
             <Link href={studio ?? "/collection"}>{studio ? "Continue designing" : "Continue shopping"} <ArrowRight aria-hidden /></Link>
           </Button>}
         </header>
-        <div className={cn(styles.workspace, scene.cartContent)}>
+        {workspace && active && <CartWorkspaceNavigation tab={workspace} search={search.toString()} />}
+        {isBag ? <div className={cn(styles.workspace, scene.cartContent)}>
           <div className={styles.layout} data-summary={summary ? "" : undefined}>
             <section aria-label="Cart items" aria-busy={busy} className="min-w-0">
               {notice && <div className={styles.notice}>{notice}</div>}
               {toolbar}
               <div className="min-w-0 [&>[role=alert]]:mt-3 [&>[role=status]]:mt-3">{items}</div>
-              {!loading && <div className={styles.libraryLink}>
+              {!workspace && !loading && <div className={styles.libraryLink}>
                 <div><h2>My Designs</h2><p>Find the designs you’ve saved in Studio.</p></div>
                 <Button asChild variant="customer-secondary" size="customer"><Link href="/account/designs">View designs <ArrowRight aria-hidden /></Link></Button>
               </div>}
@@ -64,7 +71,7 @@ export function CartLayout({ count, notice, toolbar, items, busy, loading, summa
               {summary}
             </aside>}
           </div>
-        </div>
+        </div> : <section className={styles.workspace}>{workspaceContent}</section>}
       </div>
     </main>
   );

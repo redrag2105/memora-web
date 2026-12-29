@@ -12,6 +12,7 @@ import { StudioOwnerContext, useStudioOwner } from "@/components/shop/designer/u
 import { AtelierLoading } from "@/components/shop/designer/atelier-shell";
 import { OriginalDesignLoading } from "@/components/shop/designer/atelier-creative";
 import styles from "./preset-product.module.css";
+import { CustomReferenceLoading } from "./custom-reference-loading";
 
 export function CustomDesignAccess({ destination, returnHref, children, original }: { destination: string; returnHref?: string; children: ReactNode; original?: boolean }) {
   const router = useRouter();
@@ -40,24 +41,24 @@ export function CustomDesignAccess({ destination, returnHref, children, original
     </StudioOwnerContext.Provider>}
     {!showContent && presetStudioPath.test(destination.split("?", 1)[0]) && <AtelierLoading
       back={{ href: returnHref ?? "/collection", label: returnHref ? "Back to product" : "Collection" }}
-      message={handoffFailed ? "This tab couldn’t keep your setup through sign-in." : failed ? "Your account couldn’t be checked." : "Checking your account…"}
+      message={handoffFailed ? "This tab couldn’t keep your setup through sign-in." : failed ? "Your account couldn’t be checked." : "Preparing your ring…"}
       actions={failed || handoffFailed ? <Button type="button" size="customer" variant="customer-secondary" className="mt-3"
         onClick={() => { setHandoffFailed(false); retry(); }}>Try again</Button> : undefined} />}
-    {!showContent && original && <OriginalDesignLoading message={failed ? "Your account couldn’t be checked." : "Checking your account…"}>
+    {!showContent && original && <OriginalDesignLoading message={failed ? "Your account couldn’t be checked." : "Opening your design…"}>
       {failed && <Button type="button" className="mt-3" size="customer" variant="customer-secondary" onClick={retry}>Try again</Button>}
     </OriginalDesignLoading>}
-    {!showContent && !original && !presetStudioPath.test(destination.split("?", 1)[0]) && <main className={`${styles.boutique} ${styles.referencePage}`}>
+    {!showContent && !original && !presetStudioPath.test(destination.split("?", 1)[0]) && (!failed && !handoffFailed
+      ? <CustomReferenceLoading message="Opening design reference…" returnHref={returnHref} />
+      : <main className={`${styles.boutique} ${styles.referencePage}`}>
     <div className={styles.referenceInner}>
-      {!failed && !handoffFailed ? <p role="status">Checking your account…</p> : <>
         <p role="alert">{handoffFailed
           ? "This tab could not keep your full setup through sign-in. Your selections are still available on the product page."
           : "We couldn’t check your account. Try again to open the design reference."}</p>
         <Button type="button" size="customer" variant="customer-secondary" className="mt-3"
           onClick={() => { setHandoffFailed(false); retry(); }}>Try again</Button>
-      </>}
       {returnHref && <Link href={returnHref} className="mt-3 inline-flex underline">Back to product</Link>}
     </div>
-  </main>}
+    </main>)}
   </>;
 }
 

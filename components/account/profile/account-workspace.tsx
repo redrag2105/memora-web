@@ -181,7 +181,7 @@ export function AccountWorkspace({ account, consultationEnabled, initialView, pe
     onView={open} onLogout={() => go(onLogout)} />}>
     <Button type="button" variant="customer-tertiary" size="customer" className={profileBack} disabled={Boolean(pending)}
       onClick={() => open("account")}><ArrowLeft aria-hidden /> Back to account</Button>
-    {checkingIdentity && !sessionError && <CustomerNotice className="sr-only">Checking your account…</CustomerNotice>}
+    {checkingIdentity && !sessionError && <CustomerNotice className="sr-only">Opening your workspace…</CustomerNotice>}
     <div ref={panel}>
       <ProfileSectionHeading heading={heading} security={security} />
       {sessionError && <div className="mt-4">

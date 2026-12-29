@@ -5,6 +5,12 @@ import { StorefrontLink } from "./storefront-link";
 
 export const originalDesignEntryPath = "/design/new";
 
+export function newOriginalDesignPath() {
+  return typeof crypto.randomUUID === "function"
+    ? `${originalDesignEntryPath}/${crypto.randomUUID()}`
+    : originalDesignEntryPath;
+}
+
 export function DesignFromScratchLink(props: Omit<ComponentProps<typeof StorefrontLink>, "href" | "prefetch" | "onNavigate">) {
   const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(pending.current), []);

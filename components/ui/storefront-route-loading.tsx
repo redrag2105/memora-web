@@ -4,6 +4,8 @@ import { CustomerMasthead, CustomerPageHeading } from "./customer-page";
 import { Skeleton } from "./skeleton";
 import { CatalogRouteLoading } from "@/components/collection/catalog-route-loading";
 import { OriginalDesignLoading } from "@/components/shop/designer/atelier-creative";
+import { GatewayLoading } from "@/components/shop/designer/studio-gate/gateway-lobby";
+import { CustomReferenceLoading } from "@/components/collection/product/custom-reference-loading";
 import { CartSkeleton } from "@/components/cart/cart-layout";
 import { CheckoutLoading } from "@/components/cart/checkout-loading";
 import { OrdersRouteLoading } from "@/components/account/orders/order-gallery-loading";
@@ -17,7 +19,7 @@ import { MyDesignsLoading } from "@/components/account/my-designs-loading";
 import { StorefrontLink } from "./storefront-link";
 import { ArrowLeft } from "lucide-react";
 import { BlogHeader } from "@/components/blog/blog-header";
-import { isMyJewelryRoute, myJewelryPath } from "@/lib/my-jewelry-location";
+import { canonicalMyRingsPath, myRingsPath, myRingsTitle } from "@/lib/my-rings-location";
 
 type AccountLoadingLayout = "conversation" | "form";
 const accountPages = new Map<string, { title: string; layout: AccountLoadingLayout }>([
@@ -103,12 +105,13 @@ function EditorialRouteLoading({ pathname }: { pathname: string }) {
 export function StorefrontRouteLoading({ pathname, search, accountConsultationEnabled = false }: {
   pathname: string; search?: Pick<URLSearchParams, "get">; accountConsultationEnabled?: boolean;
 }) {
-  if (pathname === "/" || pathname === "/collection" || pathname === "/design") return null;
+  if (pathname === "/" || pathname === "/collection") return null;
+  if (pathname === "/design") return <GatewayLoading />;
   if (/^\/collection\/[^/]+\/[^/]+$/.test(pathname)) return <CatalogRouteLoading page="piece" path={pathname} />;
   if (pathname.startsWith("/collection/")) return <CatalogRouteLoading page="collection" path={pathname} />;
   if (pathname === "/design/shared") return <CatalogRouteLoading page="shared" />;
   if (pathname === "/design/new" || pathname.startsWith("/design/new/")) return <OriginalDesignLoading />;
-  if (pathname.startsWith("/design/custom/")) return <CustomerRouteLoading label="Custom design reference" />;
+  if (pathname.startsWith("/design/custom/")) return <CustomReferenceLoading />;
   if (pathname.startsWith("/design/")) return <CatalogRouteLoading page="studio" path={pathname} studioCollection={search?.get("collection")} studioFrom={search?.get("from")} />;
   if (pathname === "/cart") return <CartSkeleton studioReturn={search?.get("studio")} />;
   if (pathname === "/checkout") return <CheckoutLoading />;
@@ -125,7 +128,8 @@ export function StorefrontRouteLoading({ pathname, search, accountConsultationEn
       : <AccountWorkspaceLoading consultationEnabled={accountConsultationEnabled} section={profileSection(search?.get("section") ?? undefined)} />;
   }
   if (pathname === "/account/designs") return <MyDesignsLoading />;
-  if (isMyJewelryRoute(pathname)) return <CustomerRouteLoading label={pathname === myJewelryPath ? "My jewelry" : "Ring details"} />;
+  const ringsPath = canonicalMyRingsPath(pathname);
+  if (ringsPath) return <CustomerRouteLoading label={ringsPath === myRingsPath ? myRingsTitle : "Ring details"} />;
   const authLoading = authLoadingMessages.get(pathname);
   if (authLoading) {
     return <AuthenticationLoading destination={accountDestination(search?.get("next"))} entry={accountEntry(search?.get("from"))} message={authLoading} />;

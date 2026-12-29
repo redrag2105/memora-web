@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { useStudioArrival } from "./editorial/use-studio-content-reveal";
 import { Check, Gem } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
 import { artisanCapabilities, artisanCut, artisanVisualSizeBounds, cutArtwork, settingArtwork, type ArtisanGemId, type ArtisanMaterial } from "@/lib/catalog/artisan-options";
@@ -32,6 +33,8 @@ export function AtelierMaterialChoices<Id extends string>({ material, trying, on
 }) {
   const current = choices.find(({ id }) => id === (trying ?? material));
   const sample = current?.code && metalSamples[current.code];
+  const summary = useRef<HTMLDivElement>(null);
+  useStudioArrival(summary, current?.id ?? "", "detail");
   return <div className={styles.materialLibrary}>
     <div className={styles.materialChoices} role="group" aria-label="Material samples">
       {choices.map(({ id, name, code, disabled, detail }) => <button key={id} type="button"
@@ -42,7 +45,7 @@ export function AtelierMaterialChoices<Id extends string>({ material, trying, on
         {detail && <small>{detail}</small>}
       </button>)}
     </div>
-    <div className={styles.materialProfile} aria-live="polite">
+    <div ref={summary} className={styles.materialProfile} aria-live="polite">
       <div><h3>{current?.name ?? "Explore the metals"}</h3>{sample && <span>{trying ? "Preview only" : sample[0]}</span>}</div>
       <p>{sample?.[1] ?? (current ? "View this metal on the ring to compare its appearance." : "Select a swatch to see how its tone looks on the ring.")}</p>
       {current?.detail && <small>{current.detail}</small>}

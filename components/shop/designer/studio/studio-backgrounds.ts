@@ -5,10 +5,7 @@ const backgrounds = (name: string) => ({
 });
 
 export const STUDIO_BACKGROUNDS = {
-  entry: backgrounds("B_entry"),
-  guiding: backgrounds("B_guiding"),
-  ready: backgrounds("B_ready"),
-  prompt: backgrounds("B_prompt"),
+  dialogue: backgrounds("B_guiding"),
   workbench: backgrounds("A_material"),
 } as const;
 

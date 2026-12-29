@@ -13,38 +13,26 @@
 :global(body):has([data-order-detail] [data-chat-visible]) .launcherGroup[data-context="order"]:not(:focus-within) {
   visibility:hidden;
 }
+
+.launcherGroup[data-context="studio"] {
+  --concierge-edge: max(.65rem, env(safe-area-inset-right));
+}
+.launcherGroup[data-context="studio"] .launcher { inline-size: 3rem; }
 @media (min-width: 1000px) {
-  :global(body):has(main[data-studio-theme] > [data-studio-scene="workbench"]) .launcherGroup[data-context="studio"] {
-    inset-inline-end: calc(43% + var(--concierge-edge));
-  }
+  .launcherGroup[data-context="studio"] { --concierge-rest: max(.65rem, env(safe-area-inset-bottom)); }
 }
-@media (690px <= width < 1000px) {
-  :global(body):has(main[data-studio-theme] > [data-studio-scene="workbench"]) .launcherGroup[data-context="studio"] {
-    position: absolute;
-    inset-block: 7.75rem auto;
-    inset-inline: max(1rem, env(safe-area-inset-left)) auto;
+@media (max-width: 999px) {
+  :global(body):has([data-studio-theme]) .launcherGroup[data-context="studio"] {
+    --concierge-rest: max(.65rem, env(safe-area-inset-bottom));
   }
-  :global(body):has(main[data-studio-theme] > [data-studio-scene="workbench"]) .launcherGroup[data-context="studio"] .launcher {
-    order: -1;
-    inline-size: 3rem;
+  @supports (bottom: anchor(bottom)) {
+    :global(body):has([data-studio-ring-stage]) .launcherGroup[data-context="studio"] {
+      position: absolute;
+      position-anchor: --studio-preview;
+      bottom: calc(anchor(bottom) + .4rem);
+    }
   }
-}
-@media (max-width: 689px) {
-  :global(body):has([data-studio-theme] [data-design-titled]) .launcherGroup[data-context="studio"] {
-    position: absolute;
-    inset-block: 3.1rem auto;
-    inset-inline: max(1rem, env(safe-area-inset-left)) auto;
-  }
-  :global(body):has([data-studio-theme] [data-design-titled]) .launcherGroup[data-context="studio"] .launcher {
-    order: -1;
-    inline-size: 2.75rem;
-  }
-  :global(body):has([data-studio-theme] [data-design-titled]) .launcherGroup[data-context="studio"] .greeting {
-    position: absolute;
-    inset-block-start: calc(100% + .4rem);
-    inset-inline-start: 0;
-    width: max-content;
-  }
+  .launcherGroup[data-context="studio"] .launcher { inline-size: 2.75rem; }
 }
 .launcher, .greeting, .concierge {
   border: 1px solid color-mix(in srgb, var(--color-ring-accent) 40%, transparent);

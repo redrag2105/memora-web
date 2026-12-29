@@ -4,7 +4,7 @@ import {
   canReviewCustomQuote, canUseCustomCheckout, customAcceptanceSchema, customAssessmentSchema, customCheckoutEntitlementSchema,
   customCheckoutPlacementSchema, customOrderSchema, customPaymentAttemptSchema, customPaymentCommandSchema,
   customQuoteDecisionSchema, customQuoteSchema, customRequestInputSchema, customRequestReceiptSchema,
-  sameCustomHead, sameCustomQuote, sameCustomRequest, verifiedCustomDeposit, type CustomRequestInput,
+  customRequestSubmissionSchema, sameCustomHead, sameCustomQuote, sameCustomRequest, verifiedCustomDeposit, type CustomRequestInput,
 } from "@/lib/catalog/custom-dossier";
 
 const dossierSchema = z.strictObject({
@@ -61,15 +61,17 @@ async function readCheckout(authority: CustomAuthority, owner: string, entitleme
 export function createCustomDossierAdapter(authority?: CustomAuthority) {
   return {
     canSubmit: Boolean(authority),
-    async submit(owner: string | undefined, input: unknown): Promise<Result<z.infer<typeof customRequestReceiptSchema>>> {
+    async submit(owner: string | undefined, input: unknown): Promise<Result<z.infer<typeof customRequestSubmissionSchema>>> {
       if (!authority) return { state: "unavailable" };
       if (!owner) return { state: "denied" };
       const command = customRequestInputSchema.safeParse(input).data;
       if (!command || command.head.ownerScope !== owner) return { state: "invalid" };
       try {
-        const receipt = customRequestReceiptSchema.safeParse(await authority.submit(owner, command)).data;
+        const response = await authority.submit(owner, command);
+        const submission = customRequestSubmissionSchema.safeParse(response).data;
+        const receipt = submission?.receipt ?? customRequestReceiptSchema.safeParse(response).data;
         if (receipt && sameCustomHead(receipt.binding, command.head) && JSON.stringify(receipt.design) === JSON.stringify(command)) {
-          return { state: "available", data: receipt };
+          return { state: "available", data: { receipt, trackingOrderId: submission?.trackingOrderId } };
         }
       } catch { /* Reconcile using the same idempotency key and authoritative readback. */ }
       return { state: "recheck" };
