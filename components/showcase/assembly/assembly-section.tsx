@@ -4,7 +4,7 @@ import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, ty
 import { restorePageScroll } from "@/components/landing/lenis-scroll-bridge";
 import { gsap, requestScrollRefresh, useGSAP } from "@/lib/gsap-setup";
 import { homeScrollProfile } from "@/lib/motion";
-import { assemblyNote, assemblyNotes, assemblyPhase, assemblyPhases, assemblyStep, assemblySteps, assemblyTrace, assemblyTraces, sampleAssemblyPose, showroomRevealProgress, showroomRevealStart, weightedGlide, type AssemblyNote, type AssemblyTrace } from "./assembly-score";
+import { stackedAssembly, assemblyNote, assemblyNotes, assemblyPhase, assemblyPhases, assemblyStep, assemblySteps, assemblyTrace, assemblyTraces, sampleAssemblyPose, showroomRevealProgress, showroomRevealStart, weightedGlide, type AssemblyNote, type AssemblyTrace } from "./assembly-score";
 import type { AssemblyModels } from "./assembly-models";
 import type { AssemblyFrame, ScreenFootprint, ScreenQuad } from "./assembly-stage";
 import styles from "./assembly.module.css";
@@ -24,7 +24,7 @@ function clearsProduct({ x, y }: { x: number; y: number }, object: ScreenFootpri
 
 function notePosition(note: AssemblyNote, object: ScreenFootprint, companion: ScreenFootprint | undefined,
   width: number, height: number, noteWidth: number, noteHeight: number): { x: number; y: number } | undefined {
-  const narrow = width <= 720;
+  const narrow = stackedAssembly(width, height);
   const inset = narrow ? 24 : gsap.utils.clamp(42, 76, width * .052);
   const right = width - noteWidth - inset;
   const x = note.dock === "right" && !narrow ? right : inset;
@@ -51,7 +51,7 @@ function notePosition(note: AssemblyNote, object: ScreenFootprint, companion: Sc
 // The flat specimen waits beside the ring, clear of both rings and of the note on screen.
 function specimenPosition(trace: AssemblyTrace, obstacles: ScreenFootprint[], width: number, height: number,
   size: { width: number; height: number }): { x: number; y: number } | undefined {
-  const narrow = width <= 720;
+  const narrow = stackedAssembly(width, height);
   const inset = narrow ? 24 : gsap.utils.clamp(42, 76, width * .052);
   const top = narrow ? 112 : 124;
   const bottom = height - size.height - (narrow ? 64 : 76);
@@ -94,7 +94,11 @@ class StageBoundary extends Component<{ onFailure: () => void; children: ReactNo
 export function AssemblyStoryboard() {
   return (
     <ol className={styles.storyboard} aria-label="The Art of Becoming, illustrated sequence">
-      {assemblyPhases.slice(1).map(({ id, title, copy, image, alt }) => (
+      {[
+        ...assemblyPhases.slice(0, 4),
+        { id: "message", title: "Add a message", copy: "Choose a name, a date or a short message.", image: "/showcase/assembly/text.webp", alt: "The word Always engraved on the band" },
+        ...assemblyPhases.slice(4),
+      ].map(({ id, title, copy, image, alt }) => (
         <li key={id}>
           {/* The stills already match the stage crop and are served at their authored size. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -257,7 +261,7 @@ export function AssemblySection() {
         node.style.setProperty("--scan", scan.toFixed(4));
         node.style.setProperty("--scan-line", Math.min(1, scan * 10, (1 - scan) * 10).toFixed(3));
         node.style.setProperty("--specimen-amount", (smooth(scan * 4) * (1 - smooth((flight - .62) / .38))).toFixed(3));
-        node.style.setProperty("--caption-amount", (smooth(scan * 2 - .4) * (1 - smooth(flight / .22))).toFixed(3));
+        node.style.setProperty("--caption-amount", (smooth(scan * 2 - .4) * (1 - smooth(flight / .4))).toFixed(3));
       };
       sharedFrame.readout = (note, bounds, companion) => {
         if (!note || !bounds || bounds.right < 0 || bounds.left > width || bounds.bottom < 0 || bounds.top > height) {
@@ -323,6 +327,10 @@ export function AssemblySection() {
         const index = assemblyPhase(progress);
         sharedFrame.progress = progress;
         sharedFrame.scroll = phaseScroll;
+        const night = 1 - weightedGlide((progress - .694) / .08);
+        publish(surface, "--night", night.toFixed(4));
+        publish(surface, "--orbit", (progress * 68 - 27).toFixed(2) + "deg");
+        publish(surface, "--beam", (Math.sin(progress * 13 - 1) * 17).toFixed(2) + "%");
         publish(surface, "--glacier-amount", String(gsap.utils.clamp(0, 1, (progress - .866) / .134)));
         publish(surface, "--heading-amount", String(1 - weightedGlide((score.scroll - .026) / .064)));
         publish(surface, "--heading-shift", (-56 * weightedGlide(score.scroll / .1)).toFixed(2) + "px");
@@ -509,6 +517,7 @@ export function AssemblySection() {
         surface?.removeAttribute("data-assembly-progress");
         surface?.removeAttribute("data-assembly-scroll");
         surface?.style.removeProperty("--glacier-amount");
+        for (const prop of ["--night", "--orbit", "--beam"]) surface?.style.removeProperty(prop);
         surface?.style.removeProperty("--heading-amount");
         surface?.style.removeProperty("--heading-shift");
         surface?.style.removeProperty("--disclosure-amount");
@@ -549,11 +558,12 @@ export function AssemblySection() {
     <section ref={container} className={styles.chapter} data-curtain-incoming data-curtain-readiness="poster" data-assembly-live={live || undefined}
       data-assembly-phase={item.id} aria-labelledby="engraving-title">
       <div className={styles.frame} ref={stage}>
+        <div className={styles.atelier} aria-hidden="true"><i /><i /></div>
         <div className={styles.glacier} aria-hidden="true" />
         <header className={styles.heading}>
-          <p>The Art of Becoming</p>
-          <h2 id="engraving-title">Made personal.<br /><em>Piece by piece.</em></h2>
-          <p className={styles.intro}>Choose a form, then make it yours with a fingerprint or soundwave.</p>
+          <p>Chapter II</p>
+          <h2 id="engraving-title">The Art of<br /><em>Becoming</em></h2>
+          <p className={styles.intro}>A touch. A voice. A memory in gold.</p>
         </header>
         <div className={styles.poster} role="img" aria-label={item.alt} aria-hidden={live}>
           {assemblyPhases.slice(Math.max(0, phase - 1), phase + 2).map((still) => (
@@ -579,7 +589,7 @@ export function AssemblySection() {
             if (node) annotations.current.set(id, node);
             else annotations.current.delete(id);
           }}>
-            <strong className={styles.noteTitle}>{title}</strong>{copy && <p>{copy}</p>}
+            <strong className={styles.noteTitle}><span>{title}</span></strong>{copy && <p>{copy}</p>}
           </div>
         ))}
         {assemblyTraces.map(({ id, label }) => (
@@ -598,7 +608,7 @@ export function AssemblySection() {
             </li>
           ))}
         </ol>}
-        <p className={styles.disclosure}>Illustrative design journey · Sample traces</p>
+        <p className={styles.disclosure}>Illustration · Sample traces</p>
       </div>
     </section>
   );

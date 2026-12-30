@@ -1,10 +1,12 @@
 "use client";
 
+import { myDesignsPath, myDesignsHref } from "@/lib/my-designs-location";
 import { studioBackup } from "@/lib/catalog/studio-checkpoint";
 
 import { StudioActionButton, StudioActionRow } from "./editorial/studio-action-row";
 import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 import { Button } from "@/components/ui/button";
 import { OperationalDialog } from "@/components/ui/folio-dialogs";
 import { useDirtyNavigation, type LeaveIntent } from "@/components/ui/use-dirty-navigation";
@@ -530,7 +532,7 @@ function OriginalDraft({ id, account, generationMode, fromDesigns, quoteForDraft
   }
 
   function viewDesigns() {
-    requestSurfaceAction({ kind: "leave", intent: { href: "/account/designs", proceed: () => router.push("/account/designs") } });
+    requestSurfaceAction({ kind: "leave", intent: { href: myDesignsPath, proceed: () => router.push(myDesignsPath) } });
   }
 
   function restoreSavedDraft() {
@@ -707,7 +709,7 @@ function OriginalDraft({ id, account, generationMode, fromDesigns, quoteForDraft
   const activeQuestion = phase === "GUIDING" || needsRefinementQuestion ? shapeDialogueQuestion(guide) : undefined;
   const dialogueActive = Boolean(creative.messages.length || draft.exploratory || phase === "REFINING");
   const floating = canCompose && !manual && !showWorkbench;
-  const initialLead = "Describe your ring’s shape. Choose metal, stones and engraving later.";
+  const initialLead = "Start with the shape. You’ll choose metal, stones and engraving later.";
   const firstIdea = creative.messages.find(({ text }) => Boolean(text));
   function editIdea(message: { id: string; text: string }) {
     setBriefOpen(false);
@@ -769,43 +771,49 @@ function OriginalDraft({ id, account, generationMode, fromDesigns, quoteForDraft
             {guide.references.map((item) => <AtelierAttachmentPreview key={item.id} owner={owner} item={item} onRemove={() => removeReference(item.id)} />)}
           </ul>,
           label: manual ? "Save brief" : phase === "REFINING" ? "Send refinement" : "Send",
-          placeholder: activeQuestion ? "Share your thoughts…" : phase === "REFINING" ? "Add curves, alter the outline…"
+          placeholder: activeQuestion || phase === "GUIDING" && dialogueActive ? "Choose an option or write your own answer…" : phase === "REFINING" ? "Add curves, alter the outline…"
             : manual ? "Describe your idea…" : "I imagine a ring inspired by…",
           secondary: <div className={styles.quietActions} data-atelier-idea-actions={inDialogue && floating || undefined}>
-            {!dialogueActive && !manual && <Button type="button" variant="customer-secondary" size="customer" onClick={() => reviewIdea(creative, true, false)}>Guide me</Button>}
-            {!dialogueActive && (phase === "ENTRY" || phase === "GUIDING") && <button type="button" className={styles.quietLink} onClick={openManual}>Save an idea instead</button>}
+            {!dialogueActive && !manual && <Button type="button" variant="customer-secondary" size="customer" onClick={() => reviewIdea(creative, true, false)}>Help me choose a shape</Button>}
+            {!dialogueActive && !manual && !creative.draft.trim() &&
+              <button type="button" className={styles.quietLink} onClick={() => fillShapeAnswer("A slender band that rises and dips like a wave.")}>Insert example</button>}
+            {!dialogueActive && (phase === "ENTRY" || phase === "GUIDING") && <button type="button" className={styles.quietLink} onClick={openManual}>Save brief without 3D</button>}
             {manual && <button type="button" className={styles.quietLink} onClick={backToGuide}>← Back to shape guide</button>}
             {phase === "REFINING" && !showWorkbench && selected && <button type="button" className={styles.quietLink} onClick={returnToSelected}>Cancel refinement</button>}
           </div>,
         }} />
     </div>;
   }
-  const briefDialog = Boolean(firstIdea || guide.references.length || guide.motifs.length || guide.describedForm.length || guide.privateDirection || savedPreferences.length) &&
+  const briefDialog = Boolean(dialogueActive || firstIdea || guide.references.length || guide.motifs.length || guide.describedForm.length || guide.privateDirection || savedPreferences.length) &&
     <OperationalDialog atelierMotion open={briefOpen} onOpenChange={setBriefOpen} size="selection"
-      title="Your design brief" description="Review the idea and shape details you’ve shared."
+      title="Design brief" description="" contentClassName={styles.studioBriefDialog}
       trigger={<LivingBriefButton />}
       actions={<>
-        <Button type="button" variant="customer-primary" size="customer" onClick={() => setBriefOpen(false)}>Done</Button>
         <Button type="button" variant="customer-tertiary" size="customer"
-          onClick={() => { setBriefOpen(false); openManual(); }}>Save an idea instead</Button>
+          onClick={() => { setBriefOpen(false); openManual(); }}>Save brief without 3D</Button>
+        <Button type="button" variant="customer-primary" size="customer" onClick={() => setBriefOpen(false)}>Done</Button>
       </>}>
-      {briefSummary()}
-      {guide.references.length > 0 && <ul className="mt-3 flex flex-wrap gap-2" aria-label="Design brief references">
+      <div className={styles.studioBriefLayout}><figure className={styles.studioBriefArt}>
+        {guide.references.length > 0 ? <ul aria-label="Design brief references">
         {guide.references.map((item) => <AtelierAttachmentPreview key={item.id} owner={owner} item={item} />)}
-      </ul>}
+        </ul> : <Image src="/showcase/atelier/original-sketch.webp" alt="" width={840} height={840} unoptimized />}
+        <figcaption>{guide.references.length ? "Reference images" : "Studio sketch · Illustration"}</figcaption>
+      </figure><div className={styles.studioBriefCopy}>
+      {briefSummary()}
       {savedPreferences.length > 0 && <details className="mt-3 border-t border-ring-primary/15 pt-2">
         <summary className="min-h-11 cursor-pointer content-center text-sm font-semibold">Preferences to revisit</summary>
         <dl className={styles.briefFields}>{savedPreferences.map(([label, value]) =>
           <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       </details>}
+      </div></div>
     </OperationalDialog>;
   const promptPanel = phase === "PROMPT_REVIEW" && session.review && <div className={styles.promptReview} ref={promptSheet}>
           <div className={styles.shapeHeading}>
-            <StudioPanelHeading id="creation-title" compact as="h1" accent="a form.">Give your idea</StudioPanelHeading>
+            <StudioPanelHeading id="creation-title" compact as="h1" accent="ring shape.">Review your</StudioPanelHeading>
             {reconstructingReferences && <p>Review the images used to reconstruct your shape.</p>}
           </div>
           <section className={`${styles.brief} ${styles.shapeBrief}`} aria-label="Shape prompt">
-          <label className="grid gap-2 font-semibold">{reconstructingReferences ? "Shape brief (saved locally)" : "Shape-only prompt"}
+          <label className="grid gap-2 font-semibold">{reconstructingReferences ? "Shape brief (saved locally)" : "Shape description"}
             <textarea className={styles.prompt} rows={3} maxLength={1200} spellCheck value={session.review.text}
               aria-invalid={promptTooLong || !confirmation || undefined} aria-describedby="shape-prompt-limit" onChange={(event) => {
               const text = event.target.value;
@@ -864,7 +872,7 @@ function OriginalDraft({ id, account, generationMode, fromDesigns, quoteForDraft
               disabled={!confirmation || !remaining || promptTooLong || !canGenerate}
               onClick={() => void generate()}>{fixturesEnabled ? "Confirm & preview sample shape"
                 : reconstructingReferences ? "Approve images & reconstruct 3D shape" : "Confirm & generate 3D shape"}</Button>}
-            {generationUnavailable && <button type="button" className={styles.quietLink} onClick={openManual}>Save an idea instead</button>}
+            {generationUnavailable && <button type="button" className={styles.quietLink} onClick={openManual}>Save brief without 3D</button>}
           </footer>
           {refinementEntry ? <button type="button" className={`${styles.quietLink} justify-self-start`} onClick={closeRefinement}>Back to shape study</button>
             : selected && <button type="button" className={`${styles.quietLink} justify-self-start`} onClick={returnToSelected}>Return to your design</button>}
@@ -899,7 +907,7 @@ function OriginalDraft({ id, account, generationMode, fromDesigns, quoteForDraft
       {failedPreview && <Button type="button" variant="sculptural-studio" size="customer" onClick={() => void reloadPreview()}>Load this model again</Button>}
       {refinementEntry && showWorkbench && <button type="button" className={styles.quietLink} onClick={closeRefinement}>Back to shape study</button>}
       {selected && selected.id !== workbenchEntry?.id && <button type="button" className={styles.quietLink} onClick={returnToSelected}>Return to your design</button>}
-      {!remaining && <button type="button" className={styles.quietLink} onClick={openManual}>Save an idea instead</button>}
+      {!remaining && <button type="button" className={styles.quietLink} onClick={openManual}>Save brief without 3D</button>}
     </footer>
   </section>;
   const lead = phase === "REFINING" ? "Describe a new contour or motif."
@@ -948,7 +956,7 @@ function OriginalDraft({ id, account, generationMode, fromDesigns, quoteForDraft
 
   return <StudioShell data-luminous-atelier="" data-design-origin="CREATE_FROM_SCRATCH" data-creation-state={phase}
     data-design-step={activeStep} data-shape-station="" data-atelier-scene={layout} className={styles.root}
-    header={<AtelierHeader back={fromDesigns ? { href: "/account/designs?resume=1", label: "My Designs" } : { href: "/design", label: "Studio entry" }}
+    header={<AtelierHeader back={fromDesigns ? { href: myDesignsHref({ resume: true }), label: "My Designs" } : { href: "/design", label: "Studio entry" }}
       designTitle={<InlineDesignTitle key={pending ? "generating" : "editing"} title={draft.title} onRename={pending ? undefined : (title) => {
         setDraft((current) => ({ ...current, title }));
       }} />}
@@ -979,6 +987,7 @@ function OriginalDraft({ id, account, generationMode, fromDesigns, quoteForDraft
           </div>}
           guide={<DesignGuideMessage key={`${creative.messages.at(-1)?.id}:${activeQuestion?.id ?? guide.ready}`}
             question={activeQuestion} ready={guide.ready && !activeQuestion} value={creative.draft}
+            form={guide.references.length || refinement ? undefined : guide.describedForm}
             onAnswer={fillShapeAnswer} onReview={() => reviewIdea(creative)} />}>
           {floating && renderComposer(true)}
         </FloatingDialogue>}
@@ -1019,6 +1028,23 @@ function OriginalDraft({ id, account, generationMode, fromDesigns, quoteForDraft
           } })}
           reveal={mode === "choose" && revealingRevision === workbenchEntry.id}
           shapePanel={refinementPanel}
+          studyBrief={<OperationalDialog key={workbenchEntry.id} atelierMotion size="selection" contentClassName={styles.studioBriefDialog}
+            trigger={<button type="button" className={styles.quietLink}>View design brief</button>}
+            title={`${studyName(workbenchEntry)} · Design brief`} description="">
+            <div className={styles.studioBriefLayout}><figure className={styles.studioBriefArt}>
+            {workbenchEntry.referenceIds.length > 0 ? <ul aria-label="Study references">
+              {workbenchEntry.referenceIds.map((referenceId, index) => {
+                const reference = guide.references.find((item) => item.id === referenceId);
+                return reference ? <AtelierAttachmentPreview key={referenceId} owner={owner} item={reference} />
+                  : <li key={referenceId}>Reference {index + 1} unavailable on this device</li>;
+              })}
+            </ul> : <Image src="/showcase/atelier/original-sketch.webp" alt="" width={840} height={840} unoptimized />}
+            <figcaption>{workbenchEntry.referenceIds.length ? "Reference images" : "Studio sketch · Illustration"}</figcaption>
+            </figure><div className={styles.studioBriefCopy}>
+            <h3>Shape description</h3>
+            {workbenchEntry.prompt.trim() ? <p className="whitespace-pre-wrap wrap-anywhere">{workbenchEntry.prompt}</p> : <p>No description was saved for this study.</p>}
+            </div></div>
+          </OperationalDialog>}
           generationsLeft={generationMode === "disabled" ? undefined : remaining}
           revisions={mode === "compare" && screen?.kind === "compare" ? <div className={styles.comparison}>
             <p className={styles.note}>Rotate or zoom either study. The other opens at the same angle and relative zoom.</p>

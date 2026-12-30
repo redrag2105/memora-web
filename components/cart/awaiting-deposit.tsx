@@ -10,6 +10,7 @@ import { FolioPaper } from "@/components/ui/folio";
 import { folioDocumentRows } from "@/lib/ui/folio-document";
 import { PriceAmount } from "@/components/ui/price-amount";
 import { StorefrontLink } from "@/components/ui/storefront-link";
+import { Skeleton } from "@/components/ui/skeleton";
 import { CheckoutRingThumbnail } from "./checkout-summary";
 import { accountOrderStatusHref, accountOrderViewSchema, type AccountOrderView } from "@/lib/account-orders";
 import { accountSignInHref } from "@/lib/account-destination";
@@ -76,14 +77,26 @@ function DepositReadError({ message, retry }: { message: string; retry: () => vo
   </div>;
 }
 
+export function DepositLoading() {
+  return <div className="grid gap-3" aria-busy="true">
+    <p role="status" className="sr-only">Loading orders awaiting deposit…</p>
+    <Skeleton className="h-20 w-full rounded-xl" />
+    <Skeleton className="h-20 w-full rounded-xl" />
+  </div>;
+}
+
+export function DepositHeading() {
+  return <div className={styles.panelHeading}><div><h2>Awaiting Deposit</h2>
+      <p>Open an order to check its first payment. Follow orders after payment in Orders.</p></div>
+      <Button asChild variant="customer-secondary" size="customer"><StorefrontLink href="/orders">View orders <ArrowRight aria-hidden /></StorefrontLink></Button>
+    </div>;
+}
+
 export function AwaitingDeposit({ guestEnabled }: { guestEnabled: boolean }) {
   const { owner, checking, failed, retry } = useStudioOwner(true);
   return <>
-    <div className={styles.panelHeading}><div><h2>Awaiting Deposit</h2>
-      <p>Open an order to check its first payment. Follow orders after payment in Orders.</p></div>
-      <Button asChild variant="customer-secondary" size="customer"><StorefrontLink href="/orders">View orders <ArrowRight aria-hidden /></StorefrontLink></Button>
-    </div>
-    {checking ? <p role="status" className={styles.depositEmpty}>Checking your session…</p>
+    <DepositHeading />
+    {checking ? <DepositLoading />
       : failed ? <DepositReadError retry={retry} message="We couldn’t check your session. Try again to see your orders." />
       : owner?.accountId ? <AccountDeposits key={owner.accountId} guestEnabled={guestEnabled} /> : <DepositAccess guestEnabled={guestEnabled} />}
   </>;
@@ -112,7 +125,7 @@ function AccountDeposits({ guestEnabled }: { guestEnabled: boolean }) {
   }, [limit, request]);
 
   const retry = () => setRequest((previous) => previous + 1);
-  if (!result) return <p role="status" className={styles.depositEmpty}>Checking orders and payment status…</p>;
+  if (!result) return <DepositLoading />;
   if (result.state === "signed-out") return <DepositAccess guestEnabled={guestEnabled} />;
   if (result.state === "error") return <DepositReadError retry={retry}
     message="We couldn’t check your orders right now. You can also open an order directly in Orders." />;

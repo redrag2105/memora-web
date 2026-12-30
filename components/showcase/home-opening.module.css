@@ -54,7 +54,7 @@
 
 .letter > span {
   display: block;
-  transform: translateY(100%);
+  visibility: hidden;
 }
 
 .aperture {

@@ -1,6 +1,24 @@
 # Memora web handoff
 
+**Original Studio · Gemstones** — The stone panel uses a separate surface for band choice, stone options, placement and saved stones. Short desktop viewports scroll the options independently of the Material and Gemstones actions. Local QA used the signed-in sample shape on desktop and mobile. See [Gemstones QA](mf01/STUDIO_GEMSTONES_QA.md). Inventory, scale and manufacturing approval remain outside this preview.
+
+**My Designs** — Open Shopping Bag and select My Designs. Studio return and account links open the tab at `/cart?tab=designs`.
+
+**Product Detail · Compact price ticket** — The catalog and checkout edit share one viewport-sized sticky purchase rail on desktop. Small screens use document flow. The Lunar ticket brings the current price, reference price and savings into a compact row while retaining the preview label. Scoped GSAP feedback runs on controls, decoded photos and price changes. The 3D viewer stays mounted during configuration changes.
+
+**Storefront loading** — Product Detail shares its responsive grid between the page and both route fallbacks, including checkout edit order. Shopping Bag keeps the requested tab during navigation, and My Rings uses the theatre layout while ownership data loads. Product purchase and Digital Memory keep their action labels during background account reads. Session checks and error recovery still govern those actions.
+
+**Homepage · Section 2** — [Ring journey QA](RING_JOURNEY_QA.md). `LuminousHome` mounts `RingJourney` in the existing curtain scene. The earlier assembly score is no longer the active homepage choreography. The two local GLBs, anchor data and example marks are illustrative only.
+
+**Original Studio · Shape design** — See [prompt through 3D verification](mf01/STUDIO_SHAPE_DIALOGUE_QA.md). Review can proceed as soon as guidance is ready. Additional contour questions are optional. Each 3D study opens its own submitted description and references. Keep fitting conditional on calibrated geometry.
+
+**Homepage · The Art of Becoming** — Chapter II uses the existing GSAP scroll score for the camera, light sweep, projected sample and engraving reveal. The live 3D scene needs the published Signet and Bar assets. Reduced motion and short screens retain the illustrated sequence. Check the fingerprint handoff in both scroll directions at poses 0.30–0.46 and the two-ring composition at 0.59.
+
 See [Studio checkpoint and transaction handoff](mf01/STUDIO_STATE_HANDOFF.md) for local recovery, Review blockers and verification by scenario.
+
+## Homepage opening
+
+Direct visits and reloads of `/` play the opening. The aperture expands into the campaign portrait, then GSAP reveals the headline and actions. Internal navigation back to Home, deep links, reduced motion and Skip intro show the hero directly.
 
 ## Shopping and orders · 2026-12-30
 

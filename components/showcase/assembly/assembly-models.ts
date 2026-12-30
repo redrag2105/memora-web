@@ -114,9 +114,25 @@ function makeSourceArt(surface: Surface, { texture, footprint: { width, height }
     uv.setXY(index, u + du, v + dv);
   }
   const material = new ShaderMaterial({
-    uniforms: { groove: { value: texture }, edge: { value: 0 }, strength: { value: 1 } },
+    uniforms: { mid:{value:.5},flash:{value:0},sweep:{value:0},groove: { value: texture }, edge: { value: 0 }, burn: { value: 0 }, strength: { value: 1 } },
     vertexShader: "varying vec2 surfaceUv; void main(){surfaceUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}",
-    fragmentShader: "uniform sampler2D groove;uniform float edge;uniform float strength;varying vec2 surfaceUv;void main(){float a=texture2D(groove,surfaceUv).b*(1.0-smoothstep(edge-.025,edge,surfaceUv.x))*strength;if(a<.015)discard;gl_FragColor=vec4(.095,.135,.23,a);}",
+    fragmentShader: `
+      uniform sampler2D groove;
+      uniform float edge, strength, burn, flash, sweep, mid;
+      varying vec2 surfaceUv;
+      void main() {
+        float x = surfaceUv.x - edge;
+        float ridge = texture2D(groove, surfaceUv).b;
+        float glint = exp(-abs(x) * 58.0) * burn;
+        float ink = mix(1.0, smoothstep(-.025, 0.0, x), burn);
+        float shine = flash * exp(-abs(surfaceUv.x-sweep)*19.0);
+        vec2 a = abs(surfaceUv-vec2(sweep,mid));
+        float spark = flash*(exp(-length(a)*85.)+.68*exp(-a.x*32.-a.y*420.)+.76*exp(-a.y*28.-a.x*420.));
+        float opacity = clamp(ridge*max(strength*max(ink,glint),shine*1.7)+spark,0.,1.);
+        if (opacity < .01) discard;
+        vec3 gold = mix(vec3(.99,.81,.51), vec3(1.,.99,.92), glint);
+        gl_FragColor = vec4(mix(gold,vec3(1.,.99,.94),flash), opacity);
+      }`,
     side: DoubleSide,
     transparent: true,
     depthWrite: false,
@@ -127,22 +143,43 @@ function makeSourceArt(surface: Surface, { texture, footprint: { width, height }
   return { mesh, center, normal, left: u - width * .65, right: u + width * .65 };
 }
 
-async function prepareRing(trace: Trace, signal: AbortSignal) {
+type Example = {
+  ring: Pick<Awaited<ReturnType<typeof readPiece>>, "templateCode" | "gemstoneAnchorMetadata" | "engravingAnchor" | "finish" | "standardStones">;
+  sample: {sampleSvg: string};
+};
+
+// These fixed examples are for the homepage illustration only, never catalog availability.
+async function loadIllustration(trace: Trace, signal: AbortSignal) {
+  const path = "/showcase/assembly/" + trace;
+  const [example, bytes] = await Promise.all([
+    read(path + ".json", signal).then(response => response.json() as Promise<Example>),
+    read(path + ".glb", signal).then(response => response.arrayBuffer()),
+  ]);
+  if (example.ring.templateCode !== pieces[trace].code) throw new Error("Unexpected illustration");
+  return { ...example, bytes };
+}
+
+async function loadPublished(trace: Trace, signal: AbortSignal) {
   const [ring, sample] = await Promise.all([
     readPiece(trace, signal),
-    read("/api/engraving-examples/" + trace + "?sample=" + pieces[trace].sample, signal).then((r) => r.json()),
+    read("/api/engraving-examples/" + trace + "?sample=" + pieces[trace].sample, signal).then(r => r.json()),
   ]);
+  const bytes = await read(ring.modelUrl, signal).then(response => response.arrayBuffer());
+  return { ring, sample, bytes };
+}
+
+async function prepareRing(trace: Trace, signal: AbortSignal, showcase: boolean) {
+  const {ring, sample, bytes} = await (showcase ? loadIllustration : loadPublished)(trace, signal);
   if (typeof sample.sampleSvg !== "string") throw new Error("Showcase sample unavailable");
-  const bytes = await read(ring.modelUrl, signal).then((response) => response.arrayBuffer());
   const json = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 20, new DataView(bytes).getUint32(12, true))));
   if (json.buffers?.some((item: { uri?: string }) => item.uri) || json.images?.length) {
     throw new Error("Showcase expects a self-contained untextured catalog GLB");
   }
   // This loader owns its parsed GLB. Studio and Collection have independent caches.
   const { scene } = await new GLTFLoader().parseAsync(bytes, "");
-  let clearStone: (() => void) | undefined;
+  const clearStones: (() => void)[] = [];
   let cleanupEngraving: (() => void) | undefined;
-  const dispose = () => { cleanupEngraving?.(); clearStone?.(); disposeModel(scene); };
+  const dispose = () => { cleanupEngraving?.(); clearStones.forEach(clear => clear()); disposeModel(scene); };
   try {
     signal.throwIfAborted();
     normalizeRingObject(scene, 2.25);
@@ -169,7 +206,17 @@ async function prepareRing(trace: Trace, signal: AbortSignal) {
       if (!selected || !sapphire) throw new Error("Published sapphire seating unavailable");
       const result = showStudioGemstone(binding, sapphire, true);
       if (result.status === "unavailable") throw new Error(result.reason);
-      clearStone = result.clear;
+      if (result.clear) clearStones.push(result.clear);
+    } else if (showcase) {
+      // Use the Bar's authored seats and footprints for this homepage illustration.
+      for (const [slotNumber, diameter] of [[1, 1.7], [2, 1.3]]) {
+        const result = showStudioGemstone(binding, {
+          slotNumber, name: "Blue sapphire", shape: "ROUND", color: "ROYAL_BLUE",
+          dimensionLengthMm: diameter, dimensionWidthMm: diameter,
+        }, true);
+        if (result.status === "unavailable") throw new Error(result.reason);
+        if (result.clear) clearStones.push(result.clear);
+      }
     }
     const inspected = inspectStudioEngraving(scene, ring.templateCode, trace, ring.engravingAnchor ?? undefined);
     if (!inspected.surface) throw new Error(inspected.reason);
@@ -188,15 +235,18 @@ async function prepareRing(trace: Trace, signal: AbortSignal) {
     const group = new Group();
     group.name = ring.templateCode;
     group.add(scene, source.mesh);
-    return { group, source, relief, stone, bounds, silhouette, sample: sample.sampleSvg as string, dispose };
+    return { group, source, relief, engraving, uv: inspected.surface, stone, bounds, silhouette, sample: sample.sampleSvg as string, dispose };
   } catch (error) {
     dispose();
     throw error;
   }
 }
 
-export async function prepareAssembly(signal: AbortSignal) {
-  const all = await Promise.allSettled([prepareRing("fingerprint", signal), prepareRing("soundwave", signal)]);
+export async function prepareAssembly(signal: AbortSignal, showcase=false) {
+  const all = await Promise.allSettled([
+    prepareRing("fingerprint", signal, showcase),
+    prepareRing("soundwave", signal, showcase),
+  ]);
   const [signet, bar] = all;
   if (signet.status === "fulfilled" && bar.status === "fulfilled" && !signal.aborted) {
     return { signet: signet.value, bar: bar.value, dispose() { signet.value.dispose(); bar.value.dispose(); } };

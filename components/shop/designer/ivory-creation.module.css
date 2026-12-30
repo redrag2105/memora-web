@@ -49,6 +49,14 @@
 .root[data-studio-theme] .generation { justify-items: start; padding: 0; text-align: start; }
 .root[data-studio-theme] .generationSeal { width: 4rem; }
 .root[data-studio-theme] .panelHeading { padding-block-start: 0; }
+.root [data-shape-result] .panelHeading { padding-block-end: 0; }
+.root [data-shape-result] .panelBody { padding-block: 0; }
+.root [data-shape-result] .shapeStudy dl > div:last-child { border-bottom: 0; }
+.root[data-studio-theme] .shapeBrief { border-radius: 1rem; }
+.root[data-studio-theme] .promptReview .prompt { line-height: 1.6; padding: .85rem 1rem; border-radius: .7rem; }
+.root[data-studio-theme] .generationSeal { color: var(--studio-accent); }
+.root[data-studio-theme] .generationSeal::before,
+.root[data-studio-theme] .generationSeal::after { border-color: currentColor; }
 .root[data-studio-theme] .shapeActions { padding-top: 0; border-top: 0; }
 .root[data-studio-theme] .placementFeedback { --pavilion-ink: var(--studio-ink); color: var(--pavilion-ink); }
 .root[data-studio-theme] .placementFeedback[data-placement-error] {
@@ -143,7 +151,8 @@
 .generationSeal::after { inset: 1%; animation-delay: -1.8s; }
 .generationSeal span {
   width: 72%; aspect-ratio: 1; border-radius: 50%;
-  background: radial-gradient(circle, #fffdf1 0%, rgb(255 240 197 / .59) 23%, transparent 70%);
+  border: 2px solid var(--studio-accent);
+  transform: scaleX(.68) rotate(32deg);
 }
 @keyframes studio-halo {
   0% { opacity: 0; transform: scale(.79); }
@@ -243,6 +252,126 @@
 .stoneSwatch { flex: none; border: 1px solid rgb(21 40 52 / .15); border-radius: 50%; }
 .gemScene, .gemField { display: grid; gap: 10px; min-width: 0; }
 .gemScene { gap: 1.25rem; }
+
+.toolPanel[data-gem-panel] {
+  container-type: inline-size;
+  --stone-gold: #835424;
+}
+.root[data-studio-theme="dark"] .toolPanel[data-gem-panel] { --stone-gold: #ebc68d; }
+.root .toolPanel[data-gem-panel] [data-studio-editorial] {
+  font-size: clamp(2rem, 3vw, 3rem);
+  text-shadow: none;
+  color: var(--studio-accent);
+}
+.root .toolPanel[data-gem-panel] .panelHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+.toolPanel[data-gem-panel] .panelHeading > :global([role="alert"]) { flex-basis: 100%; }
+.stoneGuide { color: var(--stone-gold); text-decoration: underline; text-underline-offset: .28em; font-size: .875rem; min-height: 44px; }
+.stoneGuideRows { display: grid; gap: 1rem; }
+.stoneGuideRows dt { font-weight: 650; }
+.stoneGuideRows dd { margin-top: .25rem; line-height: 1.55; }
+.gemScene[data-gem-mode="configure"] { gap: 0; }
+.gemScene[data-gem-mode="configure"] .note { font-size: .875rem; margin-top: .45rem; }
+.stoneTray { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); padding: .55rem 0 1.35rem; }
+.root[data-studio-theme] .stoneTray .gemCard:is([aria-pressed]) {
+  align-content: start;
+  justify-items: center;
+  gap: .9rem;
+  padding: 0;
+  font-size: .8125rem;
+  background: none;
+  border: none;
+  box-shadow: none;
+  color: var(--studio-muted);
+}
+.stoneTray .gemArtwork {
+  height: clamp(3rem, 12cqi, 4.25rem);
+  aspect-ratio: 1;
+  padding: 1.25cqi;
+  border-radius: 50%;
+  background: radial-gradient(ellipse,#fffdf6,#ede4d5);
+  box-shadow: 0 5px 9px #462c1012;
+}
+.stoneTray .gemArtwork img { mix-blend-mode: multiply; }
+.stoneTray [aria-pressed="true"] .gemArtwork { outline: 2px solid var(--stone-gold); outline-offset: 4px; }
+.stoneTray .gemCheck { display: none; }
+.stoneRow {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  min-width: 0;
+  border-top: 1px solid var(--studio-line);
+  min-height: clamp(3.5rem,7.35dvh,4.625rem);
+  color: var(--studio-muted);
+}
+.stoneRow strong { flex: 0 0 20%; font-weight: 650; }
+.stoneRow > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  border-radius: 99px;
+  font-size: .875rem;
+  transition: color var(--motion-micro), background-color var(--motion-micro);
+}
+.stoneRow > button:enabled:hover { background: var(--studio-line); }
+.stoneRow > button[aria-pressed="true"], .stoneRow > button[aria-pressed="true"]:hover { background: var(--studio-cta); color: var(--studio-cta-text); font-weight: 650; }
+.stoneRow > button:disabled { cursor: default; }
+.stoneRow > button.stoneUnit { flex: none; font-weight: 650; font-variant-numeric: tabular-nums; padding-inline: .5rem; }
+.stoneRow [data-slot="slider"] [data-slot="slider-range"],
+.stoneRow [data-slot="slider"] [data-slot="slider-thumb"] { background: var(--stone-gold); }
+.stoneRow [data-slot="slider"] [data-slot="slider-thumb"] { border-color: var(--overlay-paper); outline: 1px solid var(--stone-gold); }
+.stoneRow [data-slot="slider"] [data-slot="slider-thumb"]:focus-visible { outline: 2px solid var(--studio-accent); outline-offset: 3px; }
+.stoneRow > output { white-space: nowrap; margin-left: auto; }
+.stoneRow i { width: 1rem; height: 1rem; border: 1.4px solid; border-radius: 50%; }
+.stoneRow [data-cut="square"] { border-radius: 2px; }
+.stoneRow [data-cut="oval"] { width: .75rem; }
+.stoneRow [data-setting] { position: relative; width: 20px; height: 11px; border: 0; border-bottom: 2px solid; border-radius: 0 0 50% 50%; }
+.stoneRow [data-setting]::before { content: ""; position: absolute; left: 5px; top: -4px; width: 10px; height: 10px; border: 1.4px solid; border-radius: 50%; }
+.stoneRow [data-setting="flush"]::before { top: 1px; }
+.stoneRow [data-setting="rim"]::before { border: 3px double; }
+.root .toolPanel[data-gem-panel="configure"] .settingsFooter { border: 0; padding-top: 0; }
+.toolPanel[data-gem-panel] .settingsFooter:has(.stoneArrow) > div { justify-content: space-between; }
+.root .settingsFooter:has(.stoneArrow) [data-studio-panel-action] { flex: 0 1 auto; }
+.root .settingsFooter:has(.stoneArrow) [data-studio-panel-action]:first-of-type { border: none; background: none; padding-inline: .25rem; color: var(--studio-muted); }
+.root .settingsFooter:has(.stoneArrow) [data-studio-panel-action]:last-of-type { padding-inline: 1.2rem .45rem; gap: 1rem; }
+.stoneArrow { display: grid; place-items: center; border-radius: 50%; width: 2rem; height: 2rem; background: #f1d398; color: #112d40; }
+.root[data-studio-theme="dark"] .stoneArrow { background: #183549; color: #fff5e0; }
+@container (max-width: 27rem) {
+  .root .toolPanel[data-gem-panel] [data-studio-editorial] { font-size: clamp(1.5rem, 8cqi, 2rem); }
+  .stoneGuide { font-size: .75rem; }
+  .stoneRow { gap: .125rem; font-size: .8125rem; }
+  .stoneRow strong { flex-basis: 17%; }
+  .stoneRow > button { gap: .25rem; font-size: .8125rem; }
+  .stoneTray .gemArtwork { height: 13cqi; }
+  .root[data-studio-theme] .stoneTray .gemCard:is([aria-pressed]) { font-size: .75rem; }
+  .root .settingsFooter:has(.stoneArrow) [data-studio-panel-action]:last-of-type { gap: .45rem; padding-left: .85rem; }
+}
+@container (max-width: 20rem) {
+  .stoneRow i { display: none; }
+  .root[data-studio-theme] .stoneTray .gemCard:is([aria-pressed]) { font-size: .6875rem; }
+  .stoneTray { grid-template-columns: 1fr .8fr 1fr 1.2fr 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { .stoneRow > button { transition: none; } }
+.stoneTicket {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  flex-wrap: wrap;
+  border-block: 1px solid var(--studio-line);
+  padding-block: 1rem;
+}
+.stoneTicket .gemThumb { width: 3.5rem; border-radius: 50%; }
+.stoneTicket .gemLine p { font-size: .9rem; }
 .gemDirections {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -474,12 +603,66 @@
   font-size: .875rem;
 }
 .materialProfile p { color: var(--studio-muted); font-size: clamp(1rem, .92rem + .3vw, 1.125rem); line-height: 1.5; }
-.shapeStudy { display: grid; gap: clamp(1rem, 2.4dvh, 1.65rem); }
+[data-studio-swatches] .materialChoices button:is(:hover, [aria-pressed="true"], [data-preview]) {
+  background: transparent;
+  box-shadow: none;
+}
+[data-studio-swatches] .metalSwatch {
+  border: 1px solid color-mix(in srgb, var(--metal-edge) 70%, transparent);
+  background: radial-gradient(circle at 32% 24%, color-mix(in srgb, white 53%, var(--metal-center)), var(--metal-center) 60%, var(--metal-edge));
+  box-shadow: inset 0 2px 3px #fff9, inset 0 -3px 5px #24180940, 0 3px 6px #18140e33;
+}
+[data-studio-swatches] button[data-preview] .metalSwatch { outline-style: dashed; outline-color: var(--studio-ink); }
+[data-studio-swatches] .materialProfile {
+  background: transparent;
+  padding-inline: 0;
+  border-radius: 0;
+  border-block: 1px solid color-mix(in srgb, var(--studio-accent) 46%, var(--studio-line));
+  box-shadow: none;
+}
+.materialReview { border-top: 1px solid var(--studio-line); padding-top: .6rem; }
+.studioBriefDialog[data-salon-size] {
+  width: min(94vw, 57rem);
+  max-width: 57rem;
+  background: linear-gradient(140deg, #e2eef0, #fbf8f0 46%);
+  color: #142d40;
+}
+.studioBriefDialog[data-studio-theme="dark"] { background: linear-gradient(140deg, #294354, #18252f 46%); color: #f8eee0; }
+.studioBriefDialog[data-salon-size] [data-folio-section="footer"] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .5rem;
+  border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
+.studioBriefDialog[data-salon-size] [data-folio-section="footer"] > button { width: auto; min-width: 0; }
+.studioBriefLayout { display: grid; grid-template-columns: minmax(0,.85fr) minmax(0,1.15fr); gap: clamp(1rem, 2vw, 2rem); }
+.studioBriefArt { margin: 0; align-self: start; overflow: hidden; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-radius: 1rem; }
+.studioBriefArt > img { display: block; width: 100%; aspect-ratio: 1.45; object-fit: cover; }
+.studioBriefArt > ul { display: flex; flex-wrap: wrap; gap: .5rem; padding: .65rem; }
+.studioBriefArt figcaption { padding: .6rem .85rem; font-size: .8125rem; }
+.studioBriefCopy { min-width: 0; overflow-wrap: anywhere; }
+.studioBriefCopy h3 { font: 400 1.55rem/1.2 Georgia,serif; margin-bottom: .65rem; }
+.studioBriefCopy dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 1rem; }
+.studioBriefCopy dl > div { border-top: 1px solid color-mix(in srgb, currentColor 23%, transparent); }
+.studioBriefCopy dl > div:first-child { grid-column: 1 / -1; }
+.studioBriefCopy dl > div:only-child, .studioBriefCopy dl > div:last-child:nth-child(even) { grid-column: 1 / -1; }
+.studioBriefCopy dl > div:first-child dd { font: 400 clamp(1.125rem, 1.5vw, 1.45rem)/1.4 Georgia, serif; }
+@media (max-width: 640px) {
+  .studioBriefLayout { grid-template-columns: minmax(0,1fr); }
+  .studioBriefArt > img { max-height: 9rem; }
+}
+.root[data-shape-station] [data-studio-brand] img[src$="memora-symbol.webp"] { display: none; }
+.shapeStudy { display: grid; gap: .75rem; min-width: 0; }
+.studyHeading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .25rem .75rem; }
+.studyHeading h3 { font: 400 clamp(1.25rem, 1.7vw, 1.65rem)/1.2 Georgia, serif; letter-spacing: -.035em; }
+.studyHeading button { padding-inline: 0; min-height: 44px; font-size: .875rem; }
 .shapeStudy > p { max-width: 44ch; color: var(--studio-muted); font-size: var(--pavilion-copy-size); line-height: 1.55; }
 .shapeStudy dl > div { grid-template-columns: minmax(0, .7fr) minmax(0, 1.3fr); gap: .65rem; padding-block: .8rem; align-items: baseline; }
 .shapeStudy dl :is(dt, dd) { grid-column: auto; }
-.shapeStudy dt { font-size: .875rem; letter-spacing: .08em; text-transform: uppercase; }
-.shapeStudy dd { text-align: end; font: 400 clamp(1.05rem, 1.45vw, 1.35rem)/1.36 Georgia, serif; }
+.shapeStudy dl dt { font-size: .9rem; letter-spacing: normal; text-transform: none; }
+.shapeStudy dl dd { text-align: end; font: 600 1rem/1.45 var(--font-sans, sans-serif); overflow-wrap: anywhere; }
 .shapeStudy .direction { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .gemCard:focus-visible { outline: 2px solid var(--pavilion-ink); outline-offset: 2px; }
 .placementSettings { border-block-start: 1px solid rgb(21 40 52 / .12); }

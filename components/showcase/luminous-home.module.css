@@ -98,13 +98,13 @@
   .curtainScene[data-assembly-active] { --assembly-travel: 600svh; }
 }
 
-.curtainScene[data-assembly-active] ~ :global(#showroom[data-showroom-journey]) {
+.curtainScene[data-assembly-active]:not(:has([data-ring-journey])) ~ :global(#showroom[data-showroom-journey]) {
   --showroom-entry: 0;
   --road-overlap: 61svh;
   margin-top: calc(-1 * var(--road-overlap));
   scroll-margin-top: calc(-1 * var(--road-overlap));
 }
-.curtainScene[data-assembly-active] ~ :global(#showroom[data-showroom-journey]) [data-showroom-stage] {
+.curtainScene[data-assembly-active]:not(:has([data-ring-journey])) ~ :global(#showroom[data-showroom-journey]) [data-showroom-stage] {
   --road-edge: calc((1 - var(--showroom-entry)) * var(--road-overlap));
   translate: 0 var(--road-edge);
   clip-path: polygon(0 0, 100% calc(var(--road-edge) * .13), 100% 100%, 0 100%);
@@ -128,4 +128,13 @@
 
 @media (prefers-reduced-motion: reduce) {
   .home *, .home *::before, .home *::after { animation: none; transition: none; }
+}
+/* The gallery enters from below once the delivery frame has cleared. */
+.curtainScene[data-assembly-active]:has([data-ring-journey]) ~ :global(#showroom) {
+  --delivery-overlap: 22svh;
+  margin-top: calc(-1 * var(--delivery-overlap));
+  scroll-margin-top: calc(-1 * var(--delivery-overlap));
+}
+.curtainScene[data-assembly-active]:has([data-ring-journey]) ~ :global(#showroom) [data-showroom-stage] {
+  translate: 0 calc((1 - var(--delivery-gallery-entry, 0)) * var(--delivery-overlap));
 }

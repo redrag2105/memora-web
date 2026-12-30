@@ -39,16 +39,11 @@ export function StudioGate() {
       yTo(y, entering ? y : undefined);
     };
     if (!preference.matches) {
-      const arrival = gsap.timeline({ paused: true, defaults: { ease: "sine.inOut" } })
-        .to("[data-gateway-veil] span", { xPercent: (i) => i ? 102 : -102, duration: 1.45 }, 0)
+      const arrival = gsap.timeline({ paused: true, defaults: { ease: "power2.out" } })
         .from("[data-gateway-camera]", { scale: Number(getComputedStyle(root).getPropertyValue("--arrival-scale")) || 1,
-          duration: 1.65, clearProps: "transform" }, 0)
-        .fromTo("[data-lobby] path", { drawSVG: "0% 0%", opacity: 0 },
-          { drawSVG: "0% 33%", opacity: .85, duration: .48, ease: "sine.in" }, .38)
-        .to("[data-lobby] path", { drawSVG: "100% 100%", opacity: 0, duration: .94, ease: "sine.out" }, .86);
-      arrival.from("[data-gateway-sign] h2, [data-gateway-sign] [id^='gateway-description']", {
-        y: 10, opacity: .7, duration: 1.1, clearProps: "transform,opacity",
-      }, 0);
+          duration: 1.5, clearProps: "transform" }, 0)
+        .from("[data-gateway-shade]", { opacity: 1, duration: 1.18, ease: "sine.inOut", clearProps: "opacity" }, 0)
+        .from("[data-gateway-sign]", { y: 7, duration: .95, clearProps: "transform" }, .06);
       const play = () => { if (root.dataset.phase === "idle") arrival.play(); };
       const settle = () => {
         photo.removeEventListener("load", play);
@@ -60,8 +55,8 @@ export function StudioGate() {
       photo.addEventListener("error", settle, { signal: events.signal });
       root.addEventListener("click", (event) => {
         if (event.target instanceof Element && event.target.closest("[data-portal]")) {
-          // The video shares the camera, so an early click can finish the dolly in motion.
-          arrival.timeScale(1.5).play();
+          // Carry the same camera movement into the first video frame.
+          arrival.play();
         }
       }, { capture: true, signal: events.signal });
       preference.addEventListener("change", settle, { signal: events.signal });

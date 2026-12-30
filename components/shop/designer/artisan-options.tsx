@@ -3,9 +3,10 @@
 import Image from "next/image";
 import { useRef, useState, type ReactNode } from "react";
 import { useStudioArrival } from "./editorial/use-studio-content-reveal";
-import { Check, Gem } from "lucide-react";
+import { Check, ChevronDown, Gem } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Slider } from "@/components/ui/slider";
-import { artisanCapabilities, artisanCut, artisanVisualSizeBounds, cutArtwork, settingArtwork, type ArtisanGemId, type ArtisanMaterial } from "@/lib/catalog/artisan-options";
+import { artisanCapabilities, artisanCut, artisanVisualSizeBounds, cutArtwork, type ArtisanGemId, type ArtisanMaterial } from "@/lib/catalog/artisan-options";
 import type { CustomPlacement, StoneAppearance } from "@/lib/design-geometry/custom-placement";
 import styles from "./ivory-creation.module.css";
 
@@ -20,22 +21,26 @@ const metalSamples = {
   SILVER_SAMPLE: ["Silver", "A bright silver tone with crisp highlights in the preview."],
 } satisfies Record<ArtisanMaterial, readonly [string, string]>;
 
-export function ArtisanMaterialLibrary({ material, trying, onMaterial }: {
+export function ArtisanMaterialLibrary({ material, trying, onMaterial, onReturn, needsReview }: {
   material?: string; trying?: string;
   onMaterial: (id: ArtisanMaterial) => void;
+  onReturn?: () => void;
+  needsReview?: boolean;
 }) {
   return <AtelierMaterialChoices material={material} trying={trying} onMaterial={onMaterial}
+    swatches onReturn={onReturn} needsReview={needsReview}
     choices={artisanCapabilities.materials.map((choice) => ({ ...choice, code: choice.id }))} />;
 }
 
-export function AtelierMaterialChoices<Id extends string>({ material, trying, onMaterial, choices }: {
+export function AtelierMaterialChoices<Id extends string>({ material, trying, onMaterial, choices, swatches, onReturn, needsReview }: {
   material?: string; trying?: string; onMaterial: (id: Id) => void; choices: readonly MaterialChoice<Id>[];
+  swatches?: boolean; onReturn?: () => void; needsReview?: boolean;
 }) {
   const current = choices.find(({ id }) => id === (trying ?? material));
   const sample = current?.code && metalSamples[current.code];
   const summary = useRef<HTMLDivElement>(null);
   useStudioArrival(summary, current?.id ?? "", "detail");
-  return <div className={styles.materialLibrary}>
+  return <div className={styles.materialLibrary} data-studio-swatches={swatches || undefined}>
     <div className={styles.materialChoices} role="group" aria-label="Material samples">
       {choices.map(({ id, name, code, disabled, detail }) => <button key={id} type="button"
         aria-label={detail ? `${name}, ${detail}` : name} aria-pressed={material === id} data-preview={trying === id || undefined}
@@ -46,9 +51,12 @@ export function AtelierMaterialChoices<Id extends string>({ material, trying, on
       </button>)}
     </div>
     <div ref={summary} className={styles.materialProfile} aria-live="polite">
-      <div><h3>{current?.name ?? "Explore the metals"}</h3>{sample && <span>{trying ? "Preview only" : sample[0]}</span>}</div>
+      {(!swatches || current) && <div><h3>{current?.name ?? "Explore the metals"}</h3>
+        {(trying || sample && !swatches) && <span>{trying ? "Preview only" : sample?.[0]}</span>}</div>}
       <p>{sample?.[1] ?? (current ? "View this metal on the ring to compare its appearance." : "Select a swatch to see how its tone looks on the ring.")}</p>
       {current?.detail && <small>{current.detail}</small>}
+      {swatches && trying && onReturn && <button type="button" className={`${styles.link} justify-self-start`} onClick={onReturn}>Return to selected metal</button>}
+      {swatches && !trying && current && needsReview && <small className={styles.materialReview}>Subject to jeweler review</small>}
     </div>
   </div>;
 }
@@ -105,27 +113,28 @@ export function ArtisanGemSpecification({ stone, setting, onGem, onStone, onSett
   const settings = setting === "rim" ? (["prongs", "flush", "rim"] as const) : artisanCapabilities.settings;
   return <>
     <fieldset className={styles.gemField}>
-      <legend>Choose a stone</legend>
-      <p className={styles.note}>Samples · Availability confirmed by your jeweler.</p>
-      <div className={styles.gemGrid}>{artisanCapabilities.gems.map(({ id, label, artwork }) =>
-        <GemstoneOptionCard key={id} label={label} artwork={artwork} selected={sample === id || (!sample && stone.label === label)} onSelect={() => onGem(id)} />)}</div>
+      <legend className="sr-only">Stone samples</legend>
+      <div className={styles.stoneTray}>{artisanCapabilities.gems.map(({ id, label, artwork }) =>
+        <GemstoneOptionCard key={id} label={label.replace(/ (green|red|blue)$/, "")} artwork={artwork} selected={sample === id || (!sample && stone.label === label)} onSelect={() => onGem(id)} />)}</div>
     </fieldset>
-    <fieldset className={styles.gemField}>
-      <legend>Cut</legend>
-      <div className={styles.cutGrid}>{artisanCapabilities.cuts.map((cut) =>
-        <GemstoneOptionCard key={cut} label={artisanCutLabels[cut]} artwork={cutArtwork[cut]} selected={stone.cut === cut}
-          disabled={catalogSize} onSelect={() => onStone(artisanCut(stone, cut))} />)}</div>
-      {catalogSize && <p className={styles.note}>The saved catalog cut and size belong to this stone. Choose a sample to explore other options.</p>}
-    </fieldset>
-    <fieldset className={styles.gemField}>
-      <legend>Setting style</legend>
-      <div className={styles.gemGrid}>{settings.map((id) => <GemstoneOptionCard key={id} label={artisanSettingLabels[id]}
-        artwork={settingArtwork[id]} selected={setting === id} onSelect={() => onSetting(id)} />)}</div>
+    <div className={styles.stoneRow} role="group" aria-label="Cut">
+      <strong>Cut</strong>
+      {artisanCapabilities.cuts.map((cut) =>
+        <button type="button" key={cut} aria-pressed={stone.cut === cut} disabled={catalogSize} onClick={() => onStone(artisanCut(stone, cut))}>
+          <i data-cut={cut} aria-hidden />{artisanCutLabels[cut]}
+        </button>)}
+    </div>
+    {catalogSize && <p className={styles.note}>The saved catalog cut and size belong to this stone. Choose a sample to explore other options.</p>}
+    <div className={styles.stoneRow} role="group" aria-label="Setting">
+      <strong>Setting</strong>
+      {settings.map((id) => <button type="button" key={id} aria-pressed={setting === id} onClick={() => onSetting(id)}>
+        <i data-setting={id} aria-hidden />{id === "prongs" ? "Prong" : id === "flush" ? "Flush" : "Rim"}
+      </button>)}
+    </div>
       {settingNote && <p className={styles.note} role="status">{settingNote}</p>}
       {settingActions}
-    </fieldset>
-    <div className={styles.gemField}>
-      <div className={styles.sizeCaption}><span>Stone size</span><output>{value.toFixed(1)}{unit}</output></div>
+    <div className={styles.stoneRow}>
+      <strong>Size</strong>
       {!readOnly && <Slider appearance="atelier" min={minimum} max={maximum}
         step={nominal.step} value={[sliderValue]} thumbLabel="Stone size" thumbValueText={`${sliderValue.toFixed(1)}${unit}`}
         onValueChange={([next]) => {
@@ -134,14 +143,19 @@ export function ArtisanGemSpecification({ stone, setting, onGem, onStone, onSett
             onStone({ ...stone, requestedSizeMm: undefined, dimensions: { ...dimensions, width: next / 100, length: dimensions.length * ratio, depth: dimensions.depth * ratio } });
           } else onStone({ ...stone, requestedSizeMm: next });
         }} />}
-      {relative && !catalogSize && <button type="button" className={styles.link}
-        onClick={() => onStone({ ...stone, requestedSizeMm: nominal.initial })}>Enter a requested size in mm</button>}
-      {!relative && !catalogSize && dimensions.unit === "normalized" && <button type="button" className={styles.link}
-        onClick={() => onStone({ ...stone, requestedSizeMm: undefined })}>Use visual size instead</button>}
-      <p className={styles.note}>{sizeName} · {readOnly ? "Saved size needs catalog or scale verification."
-        : relative ? value !== sliderValue ? "Adjust the visual size to fit the selected cut." : "Visual scale. Size is relative to the model."
-          : scale === "unavailable" ? "Requested size only. No physical preview is available."
-            : scale === "estimated" ? "Requested size. The 3D preview uses an estimated scale." : "Requested size. Preview uses calibrated geometry."}</p>
+      {!catalogSize && dimensions.unit === "normalized" ? <DropdownMenu>
+        <DropdownMenuTrigger asChild><button type="button" className={styles.stoneUnit} aria-label={`Change size unit, ${value.toFixed(1)}${unit}`}>
+          {value.toFixed(1)}{unit}<ChevronDown size={14} aria-hidden />
+        </button></DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => { if (relative) onStone({ ...stone, requestedSizeMm: nominal.initial }); }}>Millimetres · {sizeName}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => { if (!relative) onStone({ ...stone, requestedSizeMm: undefined }); }}>Visual size · %</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu> : <output>{value.toFixed(1)}{unit}</output>}
     </div>
+    <p className={styles.note}>{readOnly ? "Saved size needs catalog or scale verification."
+      : relative ? value !== sliderValue ? "Adjust the visual size to fit the selected cut." : "Visual size only. Your jeweler will check availability."
+        : scale === "unavailable" ? "Requested size only. No physical preview is available."
+          : scale === "estimated" ? "Approximate preview. Your jeweler will check availability." : "Calibrated preview. Your jeweler will check availability."}</p>
   </>;
 }

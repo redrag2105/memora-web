@@ -24,7 +24,7 @@ export function Navbar({ pathname, presentation, blocked = false, concealed = fa
   pathname: string; presentation: NavbarPresentation; blocked?: boolean; concealed?: boolean;
 }) {
   const morph = presentation === "editorial";
-  const { collection, orders, bag, account, studio, designs } = storefrontLinks;
+  const { collection, orders, bag, account, studio } = storefrontLinks;
   const { frameRef, shellRef, panelRef, menuButton, isOpen, isAtTop, panelExpanded, panelReady,
     closeMenu, navigateFromMenu, toggleMenu } = useStorefrontMenu(pathname, morph, blocked);
   const section = storefrontNavSection(pathname);
@@ -191,10 +191,6 @@ export function Navbar({ pathname, presentation, blocked = false, concealed = fa
                 >
                   {link.label}
                 </Link>
-                {link.href === studio.href && <Link href={designs.href} prefetch={false}
-                  aria-current={current(designs.href)}
-                  className="inline-flex min-h-11 items-center font-medium text-txt-inverse/85 underline-offset-4 hover:underline aria-[current]:text-ring-accent focus-visible:outline-2 focus-visible:outline-ring-accent"
-                  onNavigate={navigateFromMenu}>{designs.label}</Link>}
               </div>
             ))}
           </div>

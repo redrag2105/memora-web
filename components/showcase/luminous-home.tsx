@@ -1,7 +1,8 @@
 import { SiteFooter } from "@/components/ui/site-footer";
 import { AtelierPreview } from "./atelier-preview";
 import { CollectionShowroom } from "./collection-showroom";
-import { AssemblySection, AssemblyStoryboard } from "./assembly/assembly-section";
+import { RingJourney } from "./assembly/ring-journey";
+import { AssemblyStoryboard } from "./assembly/assembly-section";
 import { FirstEncounter } from "./first-encounter";
 import { FlagshipMotion } from "./flagship-motion";
 import { HomeOpening } from "./home-opening";
@@ -18,7 +19,7 @@ export function LuminousHome() {
       <div className={styles.curtainScene} data-curtain-scene>
         <FirstEncounter />
         <div id="capabilities" role="group" tabIndex={-1} className={styles.traceAnchor} aria-labelledby="engraving-title" />
-        <AssemblySection />
+        <RingJourney />
         <span className={styles.assemblyEnd} data-assembly-end aria-hidden="true" />
         <svg width="0" height="0" className={styles.curtainDefinition} aria-hidden="true">
           <defs><clipPath id="memora-curtain" clipPathUnits="objectBoundingBox">

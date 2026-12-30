@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { CustomerAccess } from "@/components/ui/customer-access";
 import { CustomerState } from "@/components/ui/customer-feedback";
 import { CustomerPageHeading } from "@/components/ui/customer-page";
-import { CustomerRouteLoading } from "@/components/ui/customer-route-loading";
+import { MyRingsLoading } from "./my-rings-loading";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { accountClient, accountSessionChanged, getAccountSessionChannel } from "@/lib/account-client";
 import { claimPageHref } from "@/lib/account-claims";
@@ -185,7 +185,7 @@ export function MyRingsWorkspace({ physicalId, selected, demoHref }: { physicalI
   }, []);
   const selectedId = keepSelection ? selected : undefined;
   const title = physicalId ? "Ring details" : myRingsTitle;
-  if (view.state === "loading") return <CustomerRouteLoading label={title} />;
+  if (view.state === "loading") return <MyRingsLoading detail={Boolean(physicalId)} />;
   if (view.state === "missing") return <UnavailableRing />;
   if (view.state === "detail") return <MyRingsShell detail title={view.ring.name} back={myRingsHref(view.ring.physicalId)} heading={focusHeading}>
     <RingDetail ring={view.ring} />

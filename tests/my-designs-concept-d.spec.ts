@@ -58,7 +58,7 @@ test("Concept D recovers verification failures and isolates saved designs on acc
     if (status === "unavailable") return route.fulfill({ status: 503, json: { error: "Unavailable" } });
     return route.fulfill({ json: status === "signed-in" ? { state: status, account: currentAccount } : { state: status } });
   });
-  await page.goto(origin + "/account/designs", { waitUntil: "domcontentloaded" });
+  await page.goto(origin + "/cart?tab=designs", { waitUntil: "domcontentloaded" });
   await expect(page.getByText("Your account couldn’t be verified.")).toBeVisible();
   await expect(page.locator("[data-draft-select]")).toHaveCount(0);
   status = "signed-in";
@@ -97,7 +97,7 @@ for (const width of [1440, 390]) {
       }
       return route.abort();
     });
-    await page.goto(origin + "/account/designs");
+    await page.goto(origin + "/cart?tab=designs");
     const attention = page.locator("#attention-list li");
     await expect(attention).toHaveCount(2);
     await expect(page.locator("[data-draft-select]")).toHaveCount(10);

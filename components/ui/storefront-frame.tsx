@@ -87,7 +87,7 @@ export function StorefrontFrame({ children, accountConsultationEnabled }: { chil
       header === "reserved" && !hasFrameFooter && "[--customer-page-min-height:calc(100dvh_-_var(--storefront-header-height))]",
       hasFrameFooter && "flex min-h-dvh flex-col bg-customer-page [--customer-page-min-height:0px]",
     )}>
-      <RouteReveal pathname={pathname} screenKey={contentKey} covered={transition.coveredScreen === screenKey || pathname === "/collection"}
+      <RouteReveal pathname={pathname} screenKey={contentKey} covered={transition.coveredScreen === screenKey || pathname === "/collection" || pathname === "/design"}
         passage={Boolean(passageFrame)}
         className={cn("min-w-0", hasFrameFooter && "flex flex-1 flex-col [&>main]:flex-1")}>
         <Suspense fallback={<StorefrontRouteLoading pathname={pathname} search={search}

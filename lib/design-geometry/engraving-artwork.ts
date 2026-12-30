@@ -6,11 +6,10 @@ export function engravingFont(font?: string) {
   return font === "sans" ? "Arial, sans-serif" : "Georgia, serif";
 }
 
-export function measureEngravingArtwork(text: string, font?: string) {
+export function measureEngravingArtwork(text: string, font?: string, fontSpec = `600 ${fontSize}px ${engravingFont(font)}`) {
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("2d");
   if (!context) return;
-  const fontSpec = `600 ${fontSize}px ${engravingFont(font)}`;
   const lines = text.normalize("NFC").split("\n");
   context.font = fontSpec;
   const metrics = lines.map((line) => context.measureText(line));

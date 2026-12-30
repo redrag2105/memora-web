@@ -1,5 +1,6 @@
 "use client";
 
+import { myDesignsPath } from "@/lib/my-designs-location";
 import { StudioSoundSwitch } from "@/components/shop/designer/studio/studio-sound";
 
 import Image from "next/image";
@@ -108,7 +109,7 @@ export function AtelierHeader({ back, cart, cartRef, status, draftState, onSave,
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem asChild className="min-h-11">
-            <Link href="/account/designs"><FolderOpen size={15} aria-hidden /> My Designs</Link>
+            <Link href={myDesignsPath}><FolderOpen size={15} aria-hidden /> My Designs</Link>
           </DropdownMenuItem>
           {onRestore && <DropdownMenuItem className="min-h-11" disabled={busy} onSelect={() => setRestoreOpen(true)}>
             <RotateCcw size={15} aria-hidden /> Restore last saved draft

@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, CircleAlert, LoaderCircle, ShieldCheck, ShoppingBag, Truck } from "lucide-react";
+import { ArrowRight, ChevronRight, CircleAlert, LoaderCircle, ShieldCheck, ShoppingBag, Truck } from "lucide-react";
 import { customerToast as toast } from "@/lib/ui/customer-toast";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -46,7 +46,7 @@ import { lunarPreviewPrice } from "@/lib/ui/lunar-campaign";
 import { usePresetQuote } from "./use-preset-quote";
 import { publishedEngravingChoice, reviewPresetSize, reviewPresetStones } from "@/lib/catalog/configuration-validation";
 import { catalogEstimateMoney } from "@/lib/catalog/configuration-estimate";
-import { usePresetMediaFit } from "./use-preset-media-fit";
+import { useProductDetailMotion } from "./use-product-detail-motion";
 import { usePresetValidationFocus } from "./use-preset-validation-focus";
 import { PresetStudioEntry } from "./preset-studio-entry";
 import { EngravingSelection } from "./engraving-controls";
@@ -170,8 +170,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   const search = useSearchParams();
   const navigate = useStorefrontNavigation();
   const purchaseLock = useRef(false);
-  const purchaseRail = useRef<HTMLDivElement>(null);
-  usePresetMediaFit(purchaseRail);
+  const page = useRef<HTMLElement>(null);
   const quoteCheck = useRef<AbortController>(undefined);
   const currentPurchase = useRef<string>(undefined);
   const mounted = useRef(false);
@@ -366,6 +365,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
   const lunarPrice = lunarPreviewPrice(lunarTicket, visiblePrice);
   const demoEstimate = demo ? signatureDemoEstimate(demoState).total : undefined;
   const demoLunarPrice = lunarPreviewPrice(lunarTicket, demoEstimate);
+  useProductDetailMotion(page, demo ? demoLunarPrice?.total ?? demoEstimate : lunarPrice?.total ?? visiblePrice);
   const reference = confirmed && [!sizeValid && `Size ${quoteSize}`, !pack && "No engraving"].filter(Boolean).join(" · ");
   const priceCaption = confirmed ? reference ? `Reference estimate · ${reference}` : "Estimated total"
     : visiblePrice !== undefined ? "Previous estimate" : failed ? "Estimate unavailable" : "Estimate";
@@ -442,6 +442,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
     : "Preview only. This engraving setup can’t be purchased as shown. Review catalog options to purchase.";
   const images = useMemo(() => [...new Set(product.gallery.length ? product.gallery : product.image ? [product.image] : [])],
     [product.gallery, product.image]);
+  const engravingContext = useMemo(() => ({ ringId: product.id, templateCode: catalog.templateCode }), [product.id, catalog.templateCode]);
   const previewColor = presetMetalPreviewColor(material?.name ?? product.metal, material?.materialCode);
   const customArtwork = (variant && orderRingThumbnailPath({ templateCode: catalog.templateCode, variantId: variant.id, stones: [] },
     material?.materialCode ?? material?.name ?? product.metal)) ?? images[0];
@@ -653,10 +654,9 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
     }
   }
 
-  return <main className={styles.boutique} data-preset-product onFocusCapture={focusValidation}
+  return <main ref={page} className={styles.boutique} data-preset-product onFocusCapture={focusValidation}
     data-concierge-product={product.name} data-concierge-template={product.id} data-concierge-block={atelier.active || editingSize || undefined}>
-    <section className={`${styles.contentRail} ${styles.purchase}`} aria-labelledby={`${id}-title`}
-      data-checkout-edit={editingCheckout || undefined}>
+    <section className={`${styles.contentRail} ${styles.purchase}`} aria-labelledby={`${id}-title`}>
       <nav className={styles.breadcrumb} aria-label="Breadcrumb">
         <Link href="/collection">Collections</Link><span aria-hidden>/</span>
         <Link href={`/collection/${slide.id}#pieces`}>{slide.title}</Link>
@@ -669,13 +669,13 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
           {product.description && <p className={styles.lead}>{product.description}</p>}
         </header>
       </div>
-      <div ref={purchaseRail} className={styles.purchaseRail}>
+      <div className={styles.purchaseRail}>
         <div className={styles.mediaColumn} data-pdp-media-column data-signature-ring>
           <PresetProductMedia name={product.name} images={images} catalogRenderOnly={!product.gallery.length && Boolean(product.image)}
             model={model} pauseRotation={atelier.active || keepsakeOpen || (memoryOpen && memoryEligible)}
             engraving={atelier.active ? atelier.preview : signature.sample.preview} engravingFocus={atelier.active ? atelier.focus : undefined}
             engravingEditing={atelier.active}
-            engravingContext={{ ringId: product.id, templateCode: catalog.templateCode }}
+            engravingContext={engravingContext}
             color={previewColor} gemstones={gemstonePreviews} onHandTemplate={product.id}
             onHandConfigurationReady={Boolean(!materialBlocked && !configuration.stonesUnverified &&
               (!configuration.stones.length || stones.length === configuration.stones.length))} />
@@ -694,7 +694,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
         </ul>
         <section className={styles.purchaseSummary} id="purchase-your-ring" tabIndex={-1} aria-label="Purchase your ring"
           data-seasonal={Boolean(lunarTicket) || undefined}>
-          {lunarTicket && <LunarTicketHeader mode={lunarTicket} animated />}
+          {lunarTicket && <LunarTicketHeader mode={lunarTicket} />}
           {demo ? <>
             {demoLunarPrice ? <LunarPreviewFigures price={demoLunarPrice} showDeposit={sizeValid} simulated />
               : demoEstimate !== undefined && <SignatureDemoEstimate total={demoEstimate} />}
@@ -709,7 +709,7 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
             <div className={styles.price}>
               <span>{updatingEstimate && <LoaderCircle size={13} className="motion-safe:animate-spin shrink-0" aria-hidden />}
                 {updatingEstimate ? (visiblePrice === undefined ? "Updating estimate…" : "Updating previous estimate…") : priceCaption}</span>
-              <strong data-previous={!confirmed || undefined}>
+              <strong data-pdp-amount="" data-previous={!confirmed || undefined}>
                 <PriceAmount amount={visiblePrice ?? null} fallback="—" variant="display" compactCurrency={Boolean(lunarTicket)} className={styles.ticketAmount} />
               </strong>
             </div>
@@ -718,13 +718,14 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
           </>}
           <div className={`${styles.actions} ${styles.ticketStub}`}>
             <Button type="button" variant="customer-primary" size="customer" className={styles.buy}
-              pending={!demo && (accountPending || pending === "checkout" || checking === "checkout")}
-              pendingLabel={accountPending ? "Checking account…" : checking ? "Checking…" : editingCheckout ? "Saving changes…" : "Preparing checkout…"}
+              pending={!demo && (pending === "checkout" || checking === "checkout")}
+              pendingLabel={checking ? "Checking price…" : editingCheckout ? "Saving changes…" : "Preparing checkout…"}
               disabled={actionsBlocked || (demo ? demoPurchaseBlocked
-                : accountUnavailable || Boolean(checking) || currentApproval?.mode === "bag" || (!blockedField && !canStartPurchase && !signInRequired))}
+                : accountPending || accountUnavailable || Boolean(checking) || currentApproval?.mode === "bag" || (!blockedField && !canStartPurchase && !signInRequired))}
               onClick={() => void buy("checkout")}>
               {editingCheckout ? currentApproval ? "Confirm price & save" : "Save & return to checkout"
                 : !demo && currentApproval?.mode === "checkout" ? "Confirm & buy" : "Buy Now"}
+              {!editingCheckout && pending !== "checkout" && checking !== "checkout" && <ArrowRight size={16} aria-hidden />}
             </Button>
             {editingCheckout ? <Link className={styles.design} href={returnToCheckout}>Back to checkout</Link>
               : !demo && saved?.draftId ? <Link className={styles.design} href={studioCartHref([saved.draftId])}>
@@ -768,7 +769,6 @@ export function ProductDetailPage({ slide, product, siblings, model, catalog, pr
         {!atelier.active && !editingCheckout && <PresetStudioEntry id={`${id}-custom`} href={studioHref} artwork={customArtwork}
             pending={Boolean(pending)} onNavigate={prepareStudioHandoff} />}
         {editingCheckout && <div className={`${styles.checkoutEdit} mb-4 grid gap-2 text-sm`}>
-          <Link href={returnToCheckout} className={styles.feedbackAction}>Back to checkout</Link>
           {editResult?.error || !checkoutDraftId ? <CustomerNotice tone="error" appearance="panel">{editResult?.error ?? "Open Edit ring from checkout to continue."}</CustomerNotice>
             : !checkoutEdit ? <p role="status">Opening your saved ring…</p> : <p>Your changes will update the ring in checkout.</p>}
         </div>}

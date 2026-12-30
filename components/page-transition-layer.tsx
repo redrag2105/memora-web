@@ -239,7 +239,7 @@ export function NavigationFeedbackProvider({ children }: { children: ReactNode }
       const browsing = state?.collectionBrowsing;
       const known = state?.memoraScrollEntry?.href === href && positions.current.get(state.memoraScrollEntry.id);
       // My Designs restores its account-scoped position after the device library is ready.
-      collectionRestore.current = location.pathname === "/account/designs" ? undefined
+      collectionRestore.current = location.pathname === "/cart" && new URLSearchParams(location.search).get("tab") === "designs" ? undefined
         : browsing?.href === href && Number.isFinite(browsing.top) ? browsing
         : !samePage && known && known.href === href ? known : undefined;
       if (!samePage) return;

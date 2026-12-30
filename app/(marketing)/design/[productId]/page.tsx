@@ -1,3 +1,4 @@
+import { myDesignsPath } from "@/lib/my-designs-location";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createHash } from "node:crypto";
@@ -68,12 +69,12 @@ export default async function DesignProductPage({
         (size !== undefined || Boolean(validated.stones.length) || Boolean(validated.package && validated.package !== "NONE")) }} />;
   }
   const studio = <PublishedRingDesigner key={savedDesign ? `${destination}:${savedDesign}` : destination} initialRing={initialRing} originalPreset={studioRing}
-    collectionHref={savedDesign && !startFresh ? "/account/designs" : chapter ? back : "/design"}
+    collectionHref={savedDesign && !startFresh ? myDesignsPath : chapter ? back : "/design"}
     backLabel={savedDesign && !startFresh ? "My Designs" : chapter ? "Back to product" : "Studio entry"}
     savedDesign={savedDesign} startFresh={startFresh} photos={photos}
     presetHandoff={{ scope, initialChapter, openShapeDialogue: intent === "customize", issues, carried: !issues.length &&
       (size !== undefined || Boolean(validated.stones.length) || Boolean(validated.package && validated.package !== "NONE")) }} />;
   const studioDestination = savedDesign ? `${destination}&design=${savedDesign}${startFresh ? "&fresh=1" : ""}` : destination;
   return <CustomDesignAccess key={studioDestination} destination={studioDestination}
-    returnHref={savedDesign && !startFresh ? "/account/designs" : chapter ? back : undefined}>{studio}</CustomDesignAccess>;
+    returnHref={savedDesign && !startFresh ? myDesignsPath : chapter ? back : undefined}>{studio}</CustomDesignAccess>;
 }

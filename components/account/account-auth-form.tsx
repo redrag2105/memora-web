@@ -83,7 +83,7 @@ export function AccountAuthForm({ mode, pending, openingGoogle, startGoogle, ema
         </fieldset>
       </form>
       {googleAvailable && mode !== "verify" && <div className="grid gap-3.5">
-        <div className="flex items-center gap-4 text-sm text-customer-muted before:h-px before:flex-1 before:bg-customer-border/75 after:h-px after:flex-1 after:bg-customer-border/75">or continue with</div>
+        <div aria-hidden="true" className="border-t border-customer-border/75" />
         <form action={accountFlowHref(googleStartPath, destination)} method="post" aria-busy={openingGoogle} onSubmit={(event) => {
           if (busy || !startGoogle()) event.preventDefault();
         }}>

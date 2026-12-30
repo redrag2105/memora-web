@@ -468,9 +468,10 @@ async function verifyStudio() {
   await capture("creative-space-1440");
   await page.locator("#atelier-prompt").fill("Nhẫn cá koi quấn quanh, vàng hồng và ngọc lục bảo");
   await button("Send").click();
-  await page.getByRole("button", { name: /Review shape prompt/ }).click();
-  await expect(page.getByRole("textbox", { name: "Shape-only prompt" })).toHaveValue(/wraparound/);
-  await expect(page.getByRole("textbox", { name: "Shape-only prompt" })).not.toHaveValue(/emerald|rose gold/i);
+  await expect(page.getByRole("button", { name: "View design brief" })).toBeVisible();
+  await page.getByRole("button", { name: "Review shape description" }).click();
+  await expect(page.getByRole("textbox", { name: "Shape description" })).toHaveValue(/wraparound/);
+  await expect(page.getByRole("textbox", { name: "Shape description" })).not.toHaveValue(/emerald|rose gold/i);
   await expect(page.getByText(/Your 3D model will show the ring’s shape/)).toBeVisible();
   await expect(canvas).toHaveCount(0);
   await capture("shape-prompt-review-1440");
@@ -478,7 +479,7 @@ async function verifyStudio() {
   await expect(button("Source details SoundWave")).toBeVisible({ timeout: 45_000 });
   await expect(page.locator("[data-storefront-navbar], [data-storefront-footer]")).toHaveCount(0);
   await page.goForward({ waitUntil: "commit" });
-  await expect(page.getByRole("textbox", { name: "Shape-only prompt" })).toBeVisible({ timeout: 45_000 });
+  await expect(page.getByRole("textbox", { name: "Shape description" })).toBeVisible({ timeout: 45_000 });
   expect(generationWrites).toBe(0);
   expect(report.errors).toEqual([]);
   report.checks.push("Fresh Original creative entry, Vietnamese shape prompt review, deferred configuration, Back/Forward recovery and no provider write before confirmation");

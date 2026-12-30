@@ -8,12 +8,7 @@ import styles from "./studio-gate.module.css";
 export function GatewayLobby() {
   return <div className={styles.lobby} data-lobby>
     <Image alt="" src={gatewayLobby} width={1920} height={1080} unoptimized preload className={styles.media} />
-    {/* The highlights use the same crop as the lobby photograph, including on phones. */}
-    <svg viewBox="0 0 760 428" preserveAspectRatio="none" className={styles.media} fill="none" aria-hidden>
-      <path d="M86 322V139a105.5 105.5 0 0 1 211 0V322" />
-      <path d="M704 322V68Q704 42 678 42H469Q439 42 439 74V319" />
-    </svg>
-    <div aria-hidden className={styles.veil} data-gateway-veil><span /><span /></div>
+    <div aria-hidden className={styles.arrivalShade} data-gateway-shade />
   </div>;
 }
 

@@ -1,3 +1,4 @@
+import { myDesignsPath } from "@/lib/my-designs-location";
 import { Bookmark } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StorefrontLink } from "@/components/ui/storefront-link";
@@ -9,6 +10,6 @@ export function GatewayDrafts({ disabled }: { disabled: boolean }) {
   </Button>;
 
   return <Button asChild variant="customer-secondary" size="customer" className={styles.draftTrigger}>
-    <StorefrontLink href="/account/designs"><Bookmark size={16} aria-hidden /> My Designs</StorefrontLink>
+    <StorefrontLink href={myDesignsPath}><Bookmark size={16} aria-hidden /> My Designs</StorefrontLink>
   </Button>;
 }

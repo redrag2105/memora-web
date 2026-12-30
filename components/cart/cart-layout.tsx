@@ -1,5 +1,6 @@
 "use client";
 
+import { myDesignsPath } from "@/lib/my-designs-location";
 import { useContext, useId, type ReactNode, type Ref } from "react";
 import { useSearchParams } from "next/navigation";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
@@ -64,7 +65,7 @@ export function CartLayout({ count, notice, toolbar, items, busy, loading, summa
               <div className="min-w-0 [&>[role=alert]]:mt-3 [&>[role=status]]:mt-3">{items}</div>
               {!workspace && !loading && <div className={styles.libraryLink}>
                 <div><h2>My Designs</h2><p>Find the designs you’ve saved in Studio.</p></div>
-                <Button asChild variant="customer-secondary" size="customer"><Link href="/account/designs">View designs <ArrowRight aria-hidden /></Link></Button>
+                <Button asChild variant="customer-secondary" size="customer"><Link href={myDesignsPath}>View designs <ArrowRight aria-hidden /></Link></Button>
               </div>}
             </section>
             {summary && <aside aria-label="Cart summary and tools" className={styles.sidebar}>

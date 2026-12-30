@@ -2,7 +2,6 @@
 
 import { createContext, useLayoutEffect, useRef, type ComponentPropsWithRef, type ReactNode } from "react";
 import { Check, ChevronRight } from "lucide-react";
-import { MemoraBrandLogo } from "@/components/ui/memora-brand-logo";
 import type { AtelierCreativeState } from "@/lib/catalog/atelier-creative-state";
 import { originalShapeGuidance } from "@/lib/catalog/original-shape-guidance";
 import { motionEasing } from "@/lib/motion";
@@ -30,27 +29,64 @@ export function shapeDialogueQuestion(guide: Guide): Question | undefined {
   };
 }
 
-export function DesignGuideMessage({ question, ready, value, onAnswer, onReview }: {
+const optionNotes: Readonly<Record<string, string>> = {
+  Rounded: "Soft curves along the edges",
+  Angular: "Clean, defined edges",
+  "Low profile": "Close to the finger",
+  "High profile": "A more prominent top",
+  Tapered: "Narrows toward the palm",
+  "Slender shank": "A fine band underneath",
+  Wraparound: "Ends sweep past each other",
+  "Sculptural signet": "A broad, raised face",
+  "Open band": "A gap between the ends",
+  "Rounded silhouette": "Soft, continuous curves",
+  "Angular silhouette": "Sharp lines and defined edges",
+  "Twisted band": "A turn along the band",
+  "Koi fish": "A long, flowing body",
+  "Betta fish": "Wide, rippling fins",
+  Goldfish: "A rounded body and fan tail",
+  "Symbolic fish": "A simplified outline",
+};
+
+// Additional shape notes use the same vocabulary as the local guide. Never
+// replace a required clarification, or block review of an already valid brief.
+function optionalDetail(form: readonly string[]) {
+  if (!form.some(term => /rounded|angular|soft curves|geometric|twisted/i.test(term))) {
+    return { text: "How should the edges feel?", suggested: ["Rounded", "Angular"] };
+  }
+  if (!form.some(term => /low profile|high profile|raised/i.test(term))) {
+    return { text: "How high should the ring sit?", suggested: ["Low profile", "High profile"] };
+  }
+  if (!form.some(term => /tapered|slender shank|broad face/i.test(term))) {
+    return { text: "How should the band narrow?", suggested: ["Tapered", "Slender shank"] };
+  }
+}
+
+export function DesignGuideMessage({ question, ready, form, value, onAnswer, onReview }: {
+  form?: readonly string[];
   question?: Question; ready: boolean; value: string;
   onAnswer: (value: string) => void; onReview: () => void;
 }) {
-  const heading = question?.text ?? "Review your shape direction.";
+  const detail = ready && form && !question ? optionalDetail(form) : undefined;
+  const heading = question?.text ?? detail?.text ?? "Ready to review your ring shape?";
+  const options = question?.options ?? detail?.suggested.map(label => ({ id: label, label, value: label }));
   const reply = useRef<HTMLElement>(null);
   useStudioArrival(reply, question || ready ? heading : "", "detail");
   if (!question && !ready) return null;
   return <section ref={reply} className={styles.guide} aria-label="Design guide">
     <span role="status" className="sr-only">{heading}</span>
-    <div className={styles.avatar}><MemoraBrandLogo variant="ocean" layout="symbol" decorative /></div>
     <div className={styles.guideBody}>
       <div className={styles.guideCard}>
-        <p className={styles.speaker}>Memora</p>
+        <p className={styles.speaker}>Memora{detail && " · Optional detail"}</p>
         <h2>{heading}</h2>
-        {question ? <div className={styles.options} role="group" aria-label="Shape suggestions">
-          {question.options.map((option) => <button key={option.id} type="button" aria-pressed={value === option.value}
+        {options && <div className={styles.options} role="group" aria-label="Shape suggestions">
+          {options.map((option) => <button key={option.id} type="button" aria-pressed={value === option.value}
             className={option.id === "unsure" ? styles.other : undefined} onClick={() => onAnswer(option.value)}>
-            <span>{option.label}</span>{value === option.value ? <Check size={15} aria-hidden /> : <ChevronRight size={15} aria-hidden />}
+            <span>{option.label}{optionNotes[option.label] && <small>{optionNotes[option.label]}</small>}</span>
+            {value === option.value ? <Check size={16} aria-hidden /> : <ChevronRight size={16} aria-hidden />}
           </button>)}
-        </div> : <button type="button" className={styles.review} onClick={onReview}>Review shape prompt</button>}
+        </div>}
+        {ready && !value.trim() && <button type="button" className={styles.review} onClick={onReview}>Review shape description</button>}
       </div>
     </div>
   </section>;
@@ -79,7 +115,7 @@ export function ShapeBriefSummary({ idea, motifs, form, referenceCount = 0, onEd
     ["References", referenceCount ? `${referenceCount} ${referenceCount === 1 ? "image" : "images"}` : undefined],
   ] as const;
   const visibleFields = fields.filter(([, value]) => Boolean(value));
-  if (!visibleFields.length) return null;
+  if (!visibleFields.length) return <p className="py-3 text-sm">Your answers will appear here as you describe the ring.</p>;
   return <dl className={styles.summary}>
     {visibleFields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd key={value} dir="auto">{value}</dd>
       {label === "Inspiration" && onEdit && <button type="button" className={styles.textAction} onClick={onEdit}>Edit idea</button>}</div>)}
@@ -87,7 +123,7 @@ export function ShapeBriefSummary({ idea, motifs, form, referenceCount = 0, onEd
 }
 
 export function LivingBriefButton(props: ComponentPropsWithRef<"button">) {
-  return <button {...props} type="button" className={styles.briefAction}>View full brief <ChevronRight size={15} aria-hidden /></button>;
+  return <button {...props} type="button" className={styles.briefAction}>View design brief <ChevronRight size={15} aria-hidden /></button>;
 }
 
 export const DialogueSendContext = createContext<(() => (() => void) | undefined) | undefined>(undefined);
@@ -141,8 +177,8 @@ export function FloatingDialogue({ owner, messages, active, compact, introductio
 
   return <div className={styles.scene} ref={scene} data-dialogue-active={active || undefined} data-dialogue-compact={compact || undefined}>
     {!panel && !active && introduction && <div className={styles.introduction}>{introduction}</div>}
-    {!panel && active && !compact && <header className={styles.chapterHeader}>
-      <StudioPanelHeading id="creation-title" as="h1" compact accent="dialogue.">Shape</StudioPanelHeading>
+    {!panel && active && !compact && <header className="sr-only">
+      <StudioPanelHeading id="creation-title" as="h1" compact accent="shape.">Define your ring</StudioPanelHeading>
     </header>}
     {active && brief && <aside className={styles.livingBrief} aria-label="Design brief">
       <div className={styles.briefPreview}><h2>Design brief</h2>{briefPreview}</div>

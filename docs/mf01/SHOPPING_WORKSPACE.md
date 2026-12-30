@@ -46,7 +46,7 @@ Desktop và mobile dùng chung các quy tắc. Cột tiền dùng `nextPayment` 
 
 ### Các file triển khai
 
-- `app/(marketing)/cart/page.tsx`, `app/(marketing)/account/designs/page.tsx`
+- `app/(marketing)/cart/page.tsx`, `components/cart/my-designs.tsx`.
 - `components/cart/cart-layout.tsx`, `components/cart/cart-workspace.tsx`, `components/cart/cart-workspace-navigation.tsx`, `components/cart/cart-workspace.module.css`
 - `components/cart/awaiting-deposit.tsx`, `lib/orders/initial-deposit.ts`, `lib/shopping-workspace.test.mjs`, `lib/account-destination.ts`
 - `components/account/my-designs.tsx`, `docs/mf01/SHOPPING_WORKSPACE.md`, `docs/CURRENT_STATE.md`

@@ -1,5 +1,6 @@
 "use client";
 
+import { myDesignsPath, myDesignsHref } from "@/lib/my-designs-location";
 import { StudioActionButton, StudioActionRow } from "./editorial/studio-action-row";
 import { distinctCertifiedUnits, presetStoneOption } from "@/lib/catalog/configuration-validation";
 
@@ -554,13 +555,13 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
       setLeaveError(text);
       return false;
     } else if (target) {
-      acknowledgeStudioDraft("preset-studio-device-draft", edit ? undefined : () => openRoute("/account/designs"));
+      acknowledgeStudioDraft("preset-studio-device-draft", edit ? undefined : () => openRoute(myDesignsPath));
       depart(target);
     }
     else {
       setLocalFeedback(undefined);
       acknowledgeStudioDraft("preset-studio-device-draft", edit ? undefined : () => {
-        requestDeparture({ href: "/account/designs", proceed: () => openRoute("/account/designs") });
+        requestDeparture({ href: myDesignsPath, proceed: () => openRoute(myDesignsPath) });
       });
     }
     return true;
@@ -896,13 +897,13 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
   if (missingSavedDesign) return <main className="grid min-h-dvh place-content-center justify-items-center gap-4 bg-customer-page px-5 text-center text-customer-ink">
     <h1 className="font-serif text-3xl">Draft unavailable</h1>
     <p className="text-customer-muted">This saved design couldn’t be found on this device for your account.</p>
-    <Button asChild variant="customer-primary" size="customer"><StorefrontLink href="/account/designs">My Designs</StorefrontLink></Button>
+    <Button asChild variant="customer-primary" size="customer"><StorefrontLink href={myDesignsPath}>My Designs</StorefrontLink></Button>
   </main>;
 
   return <AtelierShell chapters={!edit} origin={edit ? undefined : "PRESET_REFINEMENT"}
     designTitle={!edit ? activeReview.name : undefined}
     designStep={chapter} back={{
-    href: !edit && searchParams.get("entry") === "designs" ? "/account/designs?resume=1"
+    href: !edit && searchParams.get("entry") === "designs" ? myDesignsHref({ resume: true })
       : signatureDemo && demoProductHref ? signatureDemoHref(demoProductHref) : collectionHref,
     label: !edit && searchParams.get("entry") === "designs" ? "My Designs" : backLabel ?? (edit ? "Back to cart" : "Collection"),
   }}
@@ -968,7 +969,7 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
         <Button type="button" variant="customer-secondary" size="customer" disabled={recovering || unresolvedCartSave}
           onClick={() => {
             if (savedDesign) {
-              depart({ href: "/account/designs", proceed: () => openRoute("/account/designs") });
+              depart({ href: myDesignsPath, proceed: () => openRoute(myDesignsPath) });
               return;
             }
             newPresetDesign(true);

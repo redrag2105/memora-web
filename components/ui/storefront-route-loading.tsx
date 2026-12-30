@@ -6,7 +6,8 @@ import { CatalogRouteLoading } from "@/components/collection/catalog-route-loadi
 import { OriginalDesignLoading } from "@/components/shop/designer/atelier-creative";
 import { GatewayLoading } from "@/components/shop/designer/studio-gate/gateway-lobby";
 import { CustomReferenceLoading } from "@/components/collection/product/custom-reference-loading";
-import { CartSkeleton } from "@/components/cart/cart-layout";
+import { ProductDetailLoading } from "@/components/collection/product/product-detail-loading";
+import { CartWorkspaceLoading } from "@/components/cart/cart-workspace";
 import { CheckoutLoading } from "@/components/cart/checkout-loading";
 import { OrdersRouteLoading } from "@/components/account/orders/order-gallery-loading";
 import { AuthenticationLoading } from "@/components/account/authentication-layout";
@@ -15,11 +16,11 @@ import { profileSection } from "@/lib/account-profile-edit";
 import { accountDestination, accountEntry } from "@/lib/account-destination";
 import { CustomerRouteLoading } from "./customer-route-loading";
 import { ClaimsRouteLoading, MemoryRouteLoading } from "@/components/account/account-list-loading";
-import { MyDesignsLoading } from "@/components/account/my-designs-loading";
 import { StorefrontLink } from "./storefront-link";
 import { ArrowLeft } from "lucide-react";
 import { BlogHeader } from "@/components/blog/blog-header";
-import { canonicalMyRingsPath, myRingsPath, myRingsTitle } from "@/lib/my-rings-location";
+import { canonicalMyRingsPath, myRingsPath } from "@/lib/my-rings-location";
+import { MyRingsLoading } from "@/components/account/my-rings/my-rings-loading";
 
 type AccountLoadingLayout = "conversation" | "form";
 const accountPages = new Map<string, { title: string; layout: AccountLoadingLayout }>([
@@ -107,13 +108,13 @@ export function StorefrontRouteLoading({ pathname, search, accountConsultationEn
 }) {
   if (pathname === "/" || pathname === "/collection") return null;
   if (pathname === "/design") return <GatewayLoading />;
-  if (/^\/collection\/[^/]+\/[^/]+$/.test(pathname)) return <CatalogRouteLoading page="piece" path={pathname} />;
+  if (/^\/collection\/[^/]+\/[^/]+$/.test(pathname)) return <ProductDetailLoading />;
   if (pathname.startsWith("/collection/")) return <CatalogRouteLoading page="collection" path={pathname} />;
   if (pathname === "/design/shared") return <CatalogRouteLoading page="shared" />;
   if (pathname === "/design/new" || pathname.startsWith("/design/new/")) return <OriginalDesignLoading />;
   if (pathname.startsWith("/design/custom/")) return <CustomReferenceLoading />;
   if (pathname.startsWith("/design/")) return <CatalogRouteLoading page="studio" path={pathname} studioCollection={search?.get("collection")} studioFrom={search?.get("from")} />;
-  if (pathname === "/cart") return <CartSkeleton studioReturn={search?.get("studio")} />;
+  if (pathname === "/cart") return <CartWorkspaceLoading tab={search?.get("tab")} studioReturn={search?.get("studio")} />;
   if (pathname === "/checkout") return <CheckoutLoading />;
   if (pathname === "/orders") return <OrdersRouteLoading guest={search?.get("view") === "guest"} orderId={search?.get("order") ?? undefined}
     ringOrderId={search?.get("ring") && !search.get("claim") ? search.get("order") ?? undefined : undefined} />;
@@ -127,9 +128,8 @@ export function StorefrontRouteLoading({ pathname, search, accountConsultationEn
       ? <AuthenticationLoading destination={destination} entry={entry} />
       : <AccountWorkspaceLoading consultationEnabled={accountConsultationEnabled} section={profileSection(search?.get("section") ?? undefined)} />;
   }
-  if (pathname === "/account/designs") return <MyDesignsLoading />;
   const ringsPath = canonicalMyRingsPath(pathname);
-  if (ringsPath) return <CustomerRouteLoading label={ringsPath === myRingsPath ? myRingsTitle : "Ring details"} />;
+  if (ringsPath) return <MyRingsLoading detail={ringsPath !== myRingsPath} />;
   const authLoading = authLoadingMessages.get(pathname);
   if (authLoading) {
     return <AuthenticationLoading destination={accountDestination(search?.get("next"))} entry={accountEntry(search?.get("from"))} message={authLoading} />;

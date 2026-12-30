@@ -1,5 +1,6 @@
 "use client";
 
+import { myDesignsHref } from "@/lib/my-designs-location";
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type Dispatch, type RefObject, type SetStateAction } from "react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
@@ -33,14 +34,13 @@ import { restorePageScroll } from "@/components/landing/lenis-scroll-bridge";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
-import { AccountLineTabs } from "./account-line-tabs";
+import { AccountLineTabs } from "@/components/account/account-line-tabs";
 import { MyDesignsSkeleton } from "./my-designs-loading";
-import { OrderSelect } from "./orders/order-fields";
+import { OrderSelect } from "@/components/account/orders/order-fields";
 import styles from "./my-designs.module.css";
 import commerce from "@/components/ui/luminous-commerce.module.css";
 
 const date = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
-const href = "/account/designs";
 const scopes = { "All designs": "all", "In progress": "in-progress", "Ordered designs": "ordered" } as const;
 type Filter = keyof typeof scopes;
 const filters = Object.keys(scopes) as Filter[];
@@ -189,6 +189,7 @@ function readDesigns(storage: Storage, owner: string): Draft[] {
 
 export function MyDesigns() {
   const { owner, checking, failed, retry } = useStudioOwner(true);
+  const search = useSearchParams();
   if (checking) return <MyDesignsSkeleton />;
   if (failed) return <div className="grid justify-items-start gap-3 py-6">
     <p role="alert">Your account couldn’t be verified.</p>
@@ -196,9 +197,11 @@ export function MyDesigns() {
   </div>;
   if (!owner?.accountId) return <div className="grid justify-items-start gap-3 py-6">
     <p className="text-customer-muted">Sign in to view designs saved for your account on this device.</p>
-    <Button asChild variant="customer-primary" size="customer"><StorefrontLink href={accountSignInHref(href)}>Sign in</StorefrontLink></Button>
+    <Button asChild variant="customer-primary" size="customer"><StorefrontLink href={accountSignInHref(myDesignsHref({
+      design: search.get("design") ?? undefined, resume: search.get("resume") === "1",
+    }))}>Sign in</StorefrontLink></Button>
   </div>;
-  return <OwnedDesignLibrary key={owner.key} owner={owner} />;
+  return <div className={styles.library}><OwnedDesignLibrary key={owner.key} owner={owner} /></div>;
 }
 
 function draftInFilter(draft: Draft, filter: Filter) {
@@ -586,7 +589,7 @@ function OwnedDesignLibrary({ owner }: { owner: StudioOwner }) {
   }
   return <>
     {feedback && <p role={feedback.error ? "alert" : "status"} className={cn("mb-3 text-sm", feedback.error && "text-customer-error")}>
-      {feedback.message} {feedback.id && <StorefrontLink href={`${href}?${new URLSearchParams({ design: feedback.id })}`}
+      {feedback.message} {feedback.id && <StorefrontLink href={myDesignsHref({ design: feedback.id })}
         className="underline underline-offset-4">View copy</StorefrontLink>}
     </p>}
     <div ref={filtersRef} className={styles.filters}>

@@ -6,7 +6,6 @@ import { reducedMotionQuery } from "@/lib/motion";
 import { acquireDialogScrollLock } from "@/lib/ui/use-dialog-scroll-lock";
 import styles from "./home-opening.module.css";
 
-const sessionKey = "memora:home-opening:v1";
 const development = process.env.NODE_ENV === "development";
 const assetWaitMs = 3000;
 const ringImages = [
@@ -20,12 +19,13 @@ let playedInDocument = false;
 const openingBootstrap = `(() => {
   const cover = document.currentScript.parentElement;
   const entry = performance.getEntriesByType("navigation")[0];
-  const preview = ${development} && new URLSearchParams(location.search).get("intro") === "1";
-  if (!entry || (!preview && entry.type !== "navigate") || new URL(entry.name).pathname !== "/" ||
+  if (!entry || !["navigate", "reload"].includes(entry.type) || new URL(entry.name).pathname !== "/" ||
       location.pathname !== "/" || (location.hash && location.hash !== "#top") ||
-      document.hidden || matchMedia(${JSON.stringify(reducedMotionQuery)}).matches ||
-      (!preview && document.referrer && new URL(document.referrer).origin === location.origin)) return;
-  try { if (!preview && sessionStorage.getItem(${JSON.stringify(sessionKey)})) return; } catch {}
+      matchMedia(${JSON.stringify(reducedMotionQuery)}).matches) return;
+  if (entry.type === "navigate" && document.referrer) {
+    const referrer = new URL(document.referrer);
+    if (referrer.origin === location.origin && referrer.pathname !== "/") return;
+  }
   cover.hidden = false;
   const timer = setTimeout(() => { cover.hidden = true; }, ${development ? 4500 : 2200});
   cover.addEventListener("opening-claimed", () => { clearTimeout(timer); cover.hidden = true; }, { once: true });
@@ -59,10 +59,7 @@ export function HomeOpening() {
     const stage = hero?.querySelector<HTMLElement>("[data-hero-stage]");
     const portrait = stage?.querySelector("img");
     const preference = matchMedia(reducedMotionQuery);
-    const entry = performance.getEntriesByType("navigation")[0];
-    const preview = development && Boolean(entry && new URL(entry.name).pathname === "/" &&
-      new URL(entry.name).searchParams.get("intro") === "1" && new URLSearchParams(location.search).get("intro") === "1");
-    if (!cover || (cover.hidden && !preview) || !hero || !stage || !portrait || !overlay || !background ||
+    if (!cover || cover.hidden || !hero || !stage || !portrait || !overlay || !background ||
       !first || !last || !center || !windowMask || typeof overlay.showModal !== "function") return;
 
     const listeners = new AbortController();
@@ -85,13 +82,7 @@ export function HomeOpening() {
       skip.current = () => {};
     }
 
-    function rememberOpening() {
-      if (preview) return;
-      try { sessionStorage.setItem(sessionKey, "seen"); } catch { /* A reload still bypasses the opening. */ }
-    }
-
     function skipIntro() {
-      rememberOpening();
       finish();
       document.getElementById("storefront-content")?.focus({ preventScroll: true });
     }
@@ -99,7 +90,7 @@ export function HomeOpening() {
     // Strict Mode replays setup before this frame, so only the surviving mount claims the visit.
     frame = requestAnimationFrame(() => {
       const claimCover = () => cover.dispatchEvent(new Event("opening-claimed"));
-      if ((cover.hidden && !preview) || playedInDocument || preference.matches || document.hidden || window.scrollY > 2 ||
+      if (cover.hidden || playedInDocument || preference.matches || document.hidden || window.scrollY > 2 ||
         location.pathname !== "/" || (location.hash && location.hash !== "#top")) {
         claimCover();
         finish();
@@ -125,7 +116,7 @@ export function HomeOpening() {
       const scope = gsap.context(() => {}, overlay);
       animation = scope;
       const timeline = scope.add(() => {
-        gsap.set(characters, { y: 0, yPercent: 100 });
+        gsap.set(characters, { visibility: "visible", yPercent: 100 });
         return gsap.timeline({ defaults: { ease: "expo.inOut" } })
           .addLabel("brandReveal", 0)
           .to(characters, { yPercent: 0, duration: 1.25, stagger: .025 }, "brandReveal");
@@ -214,16 +205,13 @@ export function HomeOpening() {
             .to(first, { x: destination.left - leftEdge - .12 * em, duration: 1.62 }, "heroExpand")
             .to(last, { x: destination.right - leftEdge - width + .12 * em, duration: 1.62 }, "heroExpand")
             .to(background, { opacity: 0, duration: .38, ease: "power2.inOut" }, "heroExpand+=1.12")
-            .addLabel("heroContentReveal", 4.54)
-            .from(headline, { yPercent: 23, opacity: 0, stagger: .045, duration: .46, ease: "expo.out" }, "heroContentReveal")
-            .from(content, { y: 9, opacity: 0, stagger: .045, duration: .44, ease: "expo.out" }, "heroContentReveal+=0.055")
+            .addLabel("heroContentReveal", 4.48)
+            .from(headline, { yPercent: 42, opacity: 0, duration: .88, ease: "power2.out" }, "heroContentReveal")
+            .from(content, { y: 14, opacity: 0, duration: .74, ease: "power2.out" }, "heroContentReveal+=0.19")
             .to(windowMask, { opacity: 0, duration: .18, ease: "none" }, "heroExpand+=1.62")
             .to(overlay.querySelector("button"), { opacity: 0, duration: .18 }, "heroExpand+=1.62")
             .addLabel("complete");
-          timeline.eventCallback("onComplete", () => {
-            rememberOpening();
-            finish();
-          });
+          timeline.eventCallback("onComplete", finish);
           timeline.play();
         });
       }).catch(finish);

@@ -1,13 +1,7 @@
-.container {
-  --commerce-width: 1500px;
-  --commerce-top: 24px;
-  --commerce-title: clamp(32px, 2.3vw, 42px);
+.library {
   --design-hover: light-dark(#19303f07, #ffffff07);
   --design-input: light-dark(#ffffff70, #ffffff0a);
 }
-.header header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 13px 20px; margin-block-end: 17px; }
-.header .start { min-height: 44px; padding-inline: 19px; border-radius: 50px; background: var(--commerce-action); color: var(--commerce-action-text); font-weight: 650; }
-.start svg { color: var(--luminous-solid-gold); }
 .filters { min-width: 0; }
 .toolbar {
   display: flex;

@@ -1,9 +1,9 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { CustomerRouteLoading } from "@/components/ui/customer-route-loading";
-import { myRingsPath, myRingsTitle } from "@/lib/my-rings-location";
+import { MyRingsLoading } from "@/components/account/my-rings/my-rings-loading";
+import { myRingsPath } from "@/lib/my-rings-location";
 
 export default function Loading() {
-  return <CustomerRouteLoading label={usePathname() === myRingsPath ? myRingsTitle : "Ring details"} />;
+  return <MyRingsLoading detail={usePathname() !== myRingsPath} />;
 }

@@ -66,7 +66,7 @@ export default function ProductKeepsakeEntry({ template, selected, service, chec
   }, [template]);
   const draftId = checkoutEdit?.seed.draftId;
   const canEditCart = checkoutEdit?.scope === "account";
-  const access = checking ? { label: "Checking account…", message: "Checking access to your device drafts." }
+  const access = checking ? { message: "Preparing your Digital Memory options." }
     : editingCheckout && (!canEditCart || !owner?.accountId || failed)
       ? { label: "Return to checkout", message: "Verify access to this ring at checkout.", request: onCheckout }
       : failed ? { label: "Retry account check", message: "Your account could not be verified.", request: retry }

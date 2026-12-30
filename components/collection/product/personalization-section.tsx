@@ -148,7 +148,7 @@ export function PersonalizationSection({ ringId, exitHref, heading = true, suppo
       onChange={(memory) => update((current) => ({ ...current, memory }))}
       after={<StudioKeepsake previewOnly selected={state.memory}
         onOpenChange={onKeepsakeOpen} onDraftStatus={onMemoryDraftStatus}
-        access={checking ? { label: "Checking account…", message: "Checking access to your device drafts." }
+        access={checking ? { message: "Preparing your Digital Memory options." }
           : failed ? { label: "Retry account check", message: "Verify your account to save a device draft.", request: retry }
             : !owner?.accountId ? { label: "Sign in to design", message: "Sign in, then reopen the demo to design your Memory.",
               request: signInForPreview } : undefined}

@@ -6,7 +6,7 @@ import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, type RefObject }
 import { Box3, CatmullRomCurve3, MathUtils, PerspectiveCamera, Vector3, type Group, type Mesh, type PlaneGeometry, type ShaderMaterial } from "three";
 import type { AssemblyModels } from "./assembly-models";
 import { RingBox, AssemblyVehicle } from "./assembly-props";
-import { assemblyCues as cues, assemblyNote, assemblyTrace, type AssemblyNote, type AssemblyTrace } from "./assembly-score";
+import { assemblyCues as cues, stackedAssembly, assemblyNote, assemblyTrace, type AssemblyNote, type AssemblyTrace } from "./assembly-score";
 import { boxInteriorCeiling, boxRingAngle, boxRingScale, boxSize, cargoApproach, cargoBoxScale, cargoClearances, cargoDepth, cargoDoorOpen, cargoFloor, fitSeat, seatElevation } from "./assembly-blocking";
 import { positionAssemblyCamera } from "./assembly-camera";
 
@@ -110,9 +110,13 @@ function tracePose(ring: AssemblyModels["signet"], p: number, draw: number, appr
   }
   // The flat specimen in the section was already drawn beside the ring. It shrinks onto this
   // floating source while the source fades in whole beneath it, so the trace is drawn once.
-  source.mesh.material.uniforms.edge.value = source.right + .03;
-  source.mesh.material.uniforms.strength.value = MathUtils.smoothstep(drawing, .62, 1) * (1 - reveal);
-  relief.reveal(mix(source.left, source.right + .027, reveal), wave ? .28 : .24);
+  // The luminous ridge recedes at the exact UV frontier of the recessed metal.
+  const edge = mix(source.left, source.right + .027, reveal);
+  const { uniforms } = source.mesh.material;
+  uniforms.edge.value = edge;
+  uniforms.burn.value = descent;
+  uniforms.strength.value = MathUtils.smoothstep(drawing, .62, 1) * (1 - MathUtils.smoothstep(reveal, .94, 1));
+  relief.reveal(edge, wave ? .68 : .76);
 }
 
 function SoftShadow({ shadow }: { shadow: RefObject<Group | null> }) {
@@ -142,6 +146,7 @@ function Sculpture({ frame, models, ready, onInvalidate }: {
   const objects = useRef(models);
   const seat = useMemo(() => fitSeat(models.signet.bounds), [models]);
   const stoneAngle = useMemo(() => models.signet.stone?.stone.rotation.z ?? 0, [models]);
+  const key = useRef<import("three").DirectionalLight>(null);
   const signetShadow = useRef<Group>(null), secondShadow = useRef<Group>(null), seatShadow = useRef<Group>(null);
   const box = useRef<Group>(null), lid = useRef<Group>(null), van = useRef<Group>(null), door = useRef<Group>(null);
   const wheels = useRef<(Group | null)[]>([]);
@@ -159,8 +164,13 @@ function Sculpture({ frame, models, ready, onInvalidate }: {
   useFrame(({ camera, size, gl }) => {
     if (!box.current || !lid.current || !van.current || !door.current || !(camera instanceof PerspectiveCamera)) return;
     const { signet, bar } = objects.current;
-    const p = frame.current.progress, mobile = size.width <= 720;
+    const p = frame.current.progress, mobile = stackedAssembly(size.width, size.height);
     const turn = ease(p, .02, .142);
+    if (key.current) {
+      const sweep = ease(p, .04, .24) - ease(p, .378, .455) + ease(p, .518, .596);
+      key.current.position.x = mix(-4, 4, sweep);
+      key.current.intensity = 1.45 + .85 * Math.sin(Math.PI * sweep);
+    }
     const engrave = ease(p, .26, .40);
     const second = ease(p, .474, .525);
     const pair = ease(p, cues["pair-approach"], .642);
@@ -277,7 +287,6 @@ function Sculpture({ frame, models, ready, onInvalidate }: {
           bounds = boxFootprint;
           break;
         case "cargo":
-        case "departure":
           subject = vanObject;
           bounds = vanFootprint;
           break;
@@ -357,7 +366,7 @@ function Sculpture({ frame, models, ready, onInvalidate }: {
         <Lightformer form="rect" intensity={1.1} color="#f0d5b3" position={[1, -2, 1]} rotation={[-Math.PI / 2, 0, 0]} scale={[6, 4, 1]} />
       </Environment>
       <hemisphereLight args={["#faf3e7", "#c0abb0", .9]} />
-      <directionalLight position={[3, 5, 4]} intensity={1.42} color="#fff6e1" />
+      <directionalLight ref={key} position={[3, 5, 4]} intensity={1.42} color="#fff6e1" />
       <SoftShadow shadow={signetShadow} />
       <SoftShadow shadow={secondShadow} />
       <primitive object={models.signet.group} dispose={null} />

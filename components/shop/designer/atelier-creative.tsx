@@ -98,7 +98,7 @@ export function OriginalDesignLoading({ message = "Opening your design…", chil
       <div className={dialogue.scene}>
         <div className={dialogue.introduction}>
           {!failed && <Skeleton className="mb-5 h-14 w-4/5" />}
-          <p role={failed ? "alert" : "status"} className="text-base font-semibold">{message}</p>
+          <p role={failed ? "alert" : "status"} className={failed ? "text-base font-semibold" : "sr-only"}>{message}</p>
         </div>
         <div className={dialogue.dock}>{children || <>
           <Skeleton className="h-44 w-full rounded-xl" />

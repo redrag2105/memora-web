@@ -317,11 +317,11 @@ export function MemoraAccount({ consultationEnabled, googleAvailable, linkGoogle
   const contextualDescription = destination?.startsWith("/design/") ? "Sign in to continue your design."
     : destination?.startsWith("/checkout") ? "Sign in to continue to checkout." : undefined;
   return <AuthenticationLayout destination={destination} entry={entry} backLink={signInBack}>
-    <AuthenticationScreen key={session ? mode : "session"} title={title} ref={heading} description={session && screens[mode].description}>
+    <AuthenticationScreen key={session ? mode : "session"} title={title} ref={heading}
+      description={session && (mode === "login" && !linkGoogle ? contextualDescription ?? screens.login.description : screens[mode].description)}>
       {linkGoogle && mode === "login" && <CustomerNotice appearance="panel">
         Use your existing Memora password. You can connect Google once you’re signed in.
       </CustomerNotice>}
-      {!linkGoogle && mode === "login" && session && contextualDescription && <p className="-mt-2 text-sm text-customer-secondary">{contextualDescription}</p>}
       {sessionError && !checking && <CustomerNotice tone="error" appearance="panel">{sessionError}</CustomerNotice>}
       {!session ? <AuthenticationAction type="button" disabled={checking} onClick={() => void checkSession()}>Try again</AuthenticationAction>
         : <AccountAuthForm mode={mode} pending={pending ?? (checkingIdentity ? "session" : null)} openingGoogle={openingGoogle} startGoogle={startGoogle}
