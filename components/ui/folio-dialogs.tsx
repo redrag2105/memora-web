@@ -22,8 +22,8 @@ type DialogState = Pick<ComponentProps<typeof Dialog>, "open" | "onOpenChange"> 
 };
 
 type OperationalProps = DialogState & {
-  title: string;
-  description: string;
+  title: ReactNode;
+  description: ReactNode;
   children?: ReactNode;
   actions?: ReactNode;
   document?: boolean;
@@ -116,9 +116,10 @@ export function BrandedAcknowledgement({ trigger, open, onOpenChange, onCloseAut
   </OperationalDialog>;
 }
 
-export function StandardConfirmation({ trigger, open, onOpenChange, pending, onCloseAutoFocus, onOpenAutoFocus, title, description, children,
+export function StandardConfirmation({ contentClassName, trigger, open, onOpenChange, pending, onCloseAutoFocus, onOpenAutoFocus, title, description, children,
   cancelLabel, confirmLabel, cancelVariant, confirmVariant, destructive, disabled, failureMessage = "The action could not be completed. Please try again.", onConfirm, atelierMotion }: DialogState & {
-  title: string; description: string; cancelLabel: string; confirmLabel: string;
+  contentClassName?: string;
+  title: ReactNode; description: string; cancelLabel: string; confirmLabel: string;
   children?: ReactNode;
   destructive?: boolean; disabled?: boolean; failureMessage?: string; onConfirm: () => boolean | void | Promise<boolean | void>;
   cancelVariant?: ComponentProps<typeof Button>["variant"]; confirmVariant?: ComponentProps<typeof Button>["variant"];
@@ -152,7 +153,7 @@ export function StandardConfirmation({ trigger, open, onOpenChange, pending, onC
     pending={submitting} disabled={pending || disabled} onClick={() => void confirm()}>{confirmLabel}</Button>;
   return <AlertDialog {...state} onOpenChange={(next) => { if (next) setFailed(false); state.onOpenChange(next); }}>
     {trigger && <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>}
-    <AlertDialogContent appearance="private-salon" atelierMotion={atelierMotion} aria-busy={busy || undefined}
+    <AlertDialogContent appearance="private-salon" className={contentClassName} atelierMotion={atelierMotion} aria-busy={busy || undefined}
       onCloseAutoFocus={(event) => {
         onCloseAutoFocus?.(event);
         if (!trigger && !event.defaultPrevented && opener.current?.isConnected) {

@@ -49,7 +49,7 @@ async function fixtures(page) {
       return new Promise(resolve => setTimeout(resolve, 550)).then(() => json({ error: "This Design Code has expired." }, 410));
     }
     if (pathname === "/api/guest/orders" && searchParams.get("order") === orderId && method === "GET") {
-      return json({ order: { id: orderId, orderNo: "P1-QA-ONLY", status: "AWAITING_P1",
+      return json({ order: { id: orderId, orderNo: "P1-QA-ONLY", status: "AWAITING_P1", productTotal: amount * 2,
         createdAt: "2026-12-22T07:00:00.000Z", updatedAt: "2026-12-22T07:00:00.000Z" },
       rings: [{ itemNo: 1, templateName: itemName }], paymentsAvailable: true, quotes: { state: "unavailable" } });
     }
@@ -76,8 +76,8 @@ async function verifyDialog(page, locator, name, width, height, specimen = false
   });
   assert(result.x >= 0 && result.y >= 0 && result.right <= width + 1 && result.bottom <= height + 1, name);
   assert(result.scrollWidth <= result.clientWidth + 1, name);
-  assert.equal(result.radius, "22px");
-  assert.match(result.titleFont, /Cormorant/i);
+  assert.equal(result.radius, name === "deposit" ? "26px" : "22px");
+  assert.match(result.titleFont, name === "deposit" ? /Manrope|sans/i : /Cormorant/i);
   assert(result.description && result.backgroundScrollLocked, name);
   const capture = specimen ? locator : page;
   await capture.screenshot({ path: join(out, `${width}-${name}.png`), animations: "disabled" });
@@ -146,16 +146,15 @@ async function cartAndDeposit(page, width, height, state) {
   }
 
   await visit(page, `/checkout?deposit=${state.orderId}`);
-  const depositTrigger = page.getByRole("button", { name: "Review deposit" });
-  await depositTrigger.click({ timeout: 20000 });
-  const deposit = page.getByRole("alertdialog", { name: "Confirm your deposit" });
-  await verifyDialog(page, deposit, "deposit", width, height);
+  const depositTrigger = page.getByRole("button", { name: "Pay deposit" });
+  await depositTrigger.waitFor({ timeout: 20000 });
   assert.equal(state.depositWrites, 0);
-  const confirm = deposit.getByRole("button", { name: "Confirm deposit" });
-  await confirm.click();
+  await depositTrigger.click();
+  const deposit = page.getByRole("dialog", { name: "Pay your deposit" });
+  await expect(deposit).toContainText("Payment status is temporarily unavailable.");
+  await verifyDialog(page, deposit, "deposit", width, height);
   await page.keyboard.press("Escape");
-  await expect(deposit.getByRole("alert")).toContainText("Check the current payment status");
-  await expect(confirm).toBeDisabled();
+  await expect(deposit).toBeHidden();
   assert.equal(state.depositWrites, 1);
 }
 

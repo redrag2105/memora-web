@@ -4,6 +4,7 @@ import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { CircleAlert, LoaderCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { CheckoutDeposit } from "./checkout-deposit";
 import { CartPlaceOrder } from "./cart-place-order";
 import { CheckoutFrame, checkoutLink as link } from "./checkout-frame";
 import { CheckoutLoading } from "./checkout-loading";
@@ -106,9 +107,19 @@ function ReviewedCheckout({ items, quote, origin, reviewNotice, onReviewAgain, p
       </CheckoutFrame>} />;
 }
 
-type CheckoutOptions = { phonePreview: boolean; pickupStore: PickupStore };
+type CheckoutOptions = { onDeposit: ComponentProps<typeof CartPlaceOrder>["onDeposit"]; phonePreview: boolean; pickupStore: PickupStore };
 
-export function CheckoutPage({ ringIds, purchase, resumeGuest, origin, phonePreview, pickupStore }: CheckoutOptions & {
+type CheckoutSelection = Omit<CheckoutOptions, "onDeposit"> & {
+  ringIds: string[]; purchase?: string; resumeGuest: boolean; origin?: "studio";
+};
+
+export function CheckoutPage(props: CheckoutSelection) {
+  const [deposit, setDeposit] = useState<ComponentProps<typeof CheckoutDeposit>>();
+  if (deposit) return <CheckoutDeposit {...deposit} />;
+  return <CheckoutSelectionForm {...props} onDeposit={setDeposit} />;
+}
+
+function CheckoutSelectionForm({ ringIds, purchase, resumeGuest, origin, phonePreview, pickupStore, onDeposit }: CheckoutOptions & {
   ringIds: string[]; purchase?: string; resumeGuest: boolean; origin?: "studio";
 }) {
   const { state, selected, review, reviewing, reviewError, checkEstimates, refresh } = useAccountCart(true);
@@ -125,12 +136,12 @@ export function CheckoutPage({ ringIds, purchase, resumeGuest, origin, phonePrev
         : <button type="button" className={link + " cursor-pointer"} onClick={() => void refresh()}>Retry checkout</button>}
     </CheckoutNotice></CheckoutFrame>;
   if (state.phase === "signed-out") return <GuestCheckout ringIds={ringIds} purchase={purchase} origin={origin}
-    phonePreview={phonePreview} pickupStore={pickupStore} />;
+    onDeposit={onDeposit} phonePreview={phonePreview} pickupStore={pickupStore} />;
   const visibleIds = issue && handoff ? handoff.draftIds : selected;
   const items = state.account.cart.items.filter(({ draftId }) => visibleIds.includes(draftId));
   const quote = !reviewing && !reviewError && review?.isValid ? review.checkoutQuote : undefined;
   if (!issue) return <ReviewedCheckout key={identity} items={items} quote={quote} origin={origin} scope="account" draftKey={`account:${identity}`}
-    phonePreview={phonePreview} pickupStore={pickupStore}
+    onDeposit={onDeposit} phonePreview={phonePreview} pickupStore={pickupStore}
     ticket={quote && review?.isValid ? review.checkoutTicket : undefined} preP1Notice={review?.isValid ? review.preP1Notice : undefined}
     signInHref={accountSignInHref(cartCheckoutHref(selected, false, origin))}
     reviewNotice={reviewError ? <CheckoutNotice error>{reviewError.message}
@@ -149,7 +160,7 @@ export function CheckoutPage({ ringIds, purchase, resumeGuest, origin, phonePrev
   </CheckoutFrame>;
 }
 
-function GuestCheckout({ ringIds, purchase, origin, phonePreview, pickupStore }: CheckoutOptions & { ringIds: string[]; purchase?: string; origin?: "studio" }) {
+function GuestCheckout({ ringIds, purchase, origin, phonePreview, pickupStore, onDeposit }: CheckoutOptions & { ringIds: string[]; purchase?: string; origin?: "studio" }) {
   const { state, selected, review, pending, feedback, checkEstimates, load } = useGuestCart();
   const handoff = purchase && state.phase === "ready" ? readStudioCheckout() : undefined;
   const issue = state.phase === "ready" ? selectionIssue(selected, ringIds, purchase, handoff) : undefined;
@@ -180,7 +191,7 @@ function GuestCheckout({ ringIds, purchase, origin, phonePreview, pickupStore }:
         onClick={() => rememberGuestCheckout(selected)}>Continue with an account</Link>
     </CheckoutNotice> : !ticket ? <CheckoutNotice error>{checkoutIssue(review)}</CheckoutNotice> : undefined;
   if (!issue && !personalized && !blocked) return <ReviewedCheckout key={identity} items={items} quote={quote} origin={origin} scope="guest" draftKey={`guest:${identity}`}
-    ticket={ticket} reviewNotice={reviewNotice} onReviewAgain={() => void checkEstimates()} phonePreview={phonePreview} pickupStore={pickupStore} />;
+    ticket={ticket} reviewNotice={reviewNotice} onReviewAgain={() => void checkEstimates()} onDeposit={onDeposit} phonePreview={phonePreview} pickupStore={pickupStore} />;
   return <CheckoutFrame items={issue ? [] : items} quote={quote} origin={origin} scope="guest" placementUnavailable
     requestedDraftId={ringIds.length === 1 ? ringIds[0] : undefined}
     studioReturnHref={issue ? handoff?.studioHref : undefined} cartReturnHref={cartSelectionHref(ringIds)}>

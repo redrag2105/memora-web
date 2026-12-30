@@ -19,6 +19,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { CustomerState } from "@/components/ui/customer-feedback";
 import { customerUi } from "@/lib/ui/memora-tw";
 import { OrderGallery } from "@/components/account/orders/order-gallery";
+import { CheckoutReturn } from "./orders/checkout-return";
+import { belongsInOrders } from "@/lib/orders/mainflow";
 import { fetchOrderView } from "@/components/account/orders/order-gallery-client";
 import { OrderMessage, OrderRetry } from "./orders/order-access";
 import access from "./orders/order-access.module.css";
@@ -318,6 +320,8 @@ export function GuestOrders({ initialOrderId, deliveryNoticeId, returnTo }: {
     {view.state === "email" && <GuestOrderLink recoverOnly orderId={initialOrderId} done={onAccountLinked}
       panelClass={panelClass} buttonClass={buttonClass} />}
   </>;
+  if (overview && !belongsInOrders(overview.result.order))
+    return <CheckoutReturn guest checkout={overview.result.order.id} pending={overview.result.order.status === "AWAITING_P1"} />;
   const emptyList = view.state === "list" && !view.result.orders.length && view.result.page === 1 && !view.status;
   const endAccess = <button type="button" disabled={pending} className={access.utility} onClick={() => void updateAccess({ action: "clear" })}>
     {accessPending === "clear" ? "Ending guest access…" : emptyList ? "Use another email" : "End guest access"}

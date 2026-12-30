@@ -90,7 +90,7 @@ export function quoteFinance(quote: AccountQuoteSummary): OrderFinance {
 
 const journey = [
   { label: "Deposit", statuses: ["AWAITING_P1"] },
-  { label: "Fingerprint", statuses: ["DESIGN_IN_PROGRESS"] },
+  { label: "Fingerprint", statuses: ["DESIGN_IN_PROGRESS", "AWAITING_FINGERPRINT"] },
   { label: "Crafting", statuses: ["PRODUCTION_AUTHORIZED", "IN_PRODUCTION"] },
   { label: "Receiving", statuses: ["AWAITING_P3", "READY_FOR_FULFILLMENT", "READY_FOR_PICKUP", "WAITING_FOR_RESCHEDULE", "DELIVERY_FAILED", "READY_FOR_HANDOVER", "IN_TRANSIT", "OUT_FOR_DELIVERY"] },
 ] as const;
@@ -226,10 +226,10 @@ function PriceBreakdown({ lines, currency, pieces }: {
   </>;
 }
 
-export function OrderDetailLayout({ order, invoice, support, hasHandover, receiving, back, heading, priority, rings, children, financialRecords, archivedQuote, finance, statusTitle, personalized, pieces, nextAction, directPayment }: {
+export function OrderDetailLayout({ order, invoice, support, hasHandover, receiving, back, heading, priority, rings, children, financialRecords, archivedQuote, finance, statusTitle, personalized, pieces, nextAction, payment }: {
   order: OrderHeading; back: ReactNode; heading: Ref<HTMLHeadingElement>; priority?: ReactNode; rings?: ReactNode; children: ReactNode;
   invoice?: ReactNode; support?: ReactNode; hasHandover: boolean; receiving?: ReactNode; financialRecords?: ReactNode; archivedQuote?: ReactNode; finance?: OrderFinance; statusTitle?: string; personalized?: boolean;
-  pieces: PreviewRing[]; nextAction?: string; directPayment?: boolean;
+  pieces: PreviewRing[]; nextAction?: string; payment?: ReactNode;
 }) {
   const [selected, select] = useState(() => initialRing(pieces));
   const [start, move] = useState(() => ringOffset(pieces, selected));
@@ -241,7 +241,21 @@ export function OrderDetailLayout({ order, invoice, support, hasHandover, receiv
     ? finance.paid / finance.amount : undefined;
   const title = statusTitle ?? status.label;
   const split = title.lastIndexOf(" ") + 1;
-  const inlinePayment = directPayment && priority;
+  const statusCopy = useRef<HTMLDivElement>(null);
+  const priorityPanel = useRef<HTMLDivElement>(null);
+  const hasPriority = Boolean(priority);
+  useEffect(() => {
+    const targets = [statusCopy.current, priorityPanel.current];
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) entry.target.toggleAttribute("data-order-action-visible", entry.isIntersecting);
+    });
+    for (const target of targets) if (target) observer.observe(target);
+    return () => {
+      observer.disconnect();
+      for (const target of targets) if (target) target.removeAttribute("data-order-action-visible");
+    };
+  }, [hasPriority]);
+  const destination = priority ? "order-next" : hasHandover ? "order-handover" : "order-overview";
   return <div className={styles.detail} data-order-detail>
     <div className={styles.body}>
       <header className={styles.statusIntro} data-order-scene-ready>
@@ -255,19 +269,19 @@ export function OrderDetailLayout({ order, invoice, support, hasHandover, receiv
             move(ringOffset(pieces, itemNo));
           }} />
         </div>
-        <div className={styles.statusCopy}>
+        <div ref={statusCopy} className={styles.statusCopy}>
           <p className={styles.meta}><span className="wrap-anywhere tabular-nums">{order.orderNo}</span>
             <time dateTime={order.createdAt}>{galleryOrderDate.format(new Date(order.createdAt))}</time></p>
           <h1 ref={heading} tabIndex={-1} className={styles.statusTitle} data-long={title.length > 18}>{title.slice(0, split)}<em>{title.slice(split)}</em></h1>
-          {note && <p className={styles.note}>{note}</p>}
-          {!inlinePayment && <button type="button" className={styles.nextAction} onClick={() => jumpToSection(priority ? "order-next" : "order-overview")}>
-            {priority ? nextAction ?? "View next step" : "View details"}
+          {payment && <div className={styles.settlement}>{payment}</div>}
+          {!payment && note && <p className={styles.note}>{note}</p>}
+          {(!payment || priority) && <button type="button" className={styles.nextAction} onClick={() => jumpToSection(destination)}>
+            {nextAction ?? "View details"}
             <ArrowDown size={18} aria-hidden />
           </button>}
         </div>
-        {inlinePayment && <div className={styles.directPayment}>{priority}</div>}
       </header>
-      {!inlinePayment && priority && <div className={styles.priority} id="order-next" tabIndex={-1}>{priority}</div>}
+      {priority && <div ref={priorityPanel} className={styles.priority} id="order-next" tabIndex={-1}>{priority}</div>}
       <RingPage.Provider value={{ offset, count: pieces.length, move }}>
         <div className={styles.overview} id="order-overview" tabIndex={-1}>
           {rings}
@@ -318,9 +332,9 @@ export function OrderDetailLayout({ order, invoice, support, hasHandover, receiv
       {archivedQuote}
       <div className={styles.records}>
         {children}
-        <ReceivingCard order={order} balanceDue={(finance?.remaining ?? finance?.due ?? 0) > 0}
-          onReview={hasHandover && !receiving ? () => jumpToSection("order-next") : undefined} />
-        {receiving}
+        <ReceivingCard order={order} balanceDue={(finance?.remaining ?? finance?.due ?? 0) > 0}>
+          {receiving}
+        </ReceivingCard>
         {support}
       </div>
     </div>
@@ -329,7 +343,7 @@ export function OrderDetailLayout({ order, invoice, support, hasHandover, receiv
 
 export function OrderSection({ id, title, children, borderless, split }: { id: string; title: string; children: ReactNode; borderless?: boolean; split?: boolean }) {
   return <section id={id} aria-labelledby={id + "-title"} className={cn(styles.recordSection, "scroll-mt-24", borderless && "border-t-0!")}>
-    <h2 id={id + "-title"} className={styles.sectionTitle}>{id === "order-handover" && (title === "Home delivery" ? <Truck aria-hidden /> : <Package aria-hidden />)}{title}</h2>
+    <h2 id={id + "-title"} className={styles.sectionTitle}>{title}</h2>
     {split ? <div className={styles.sectionContent}>{children}</div> : children}
   </section>;
 }

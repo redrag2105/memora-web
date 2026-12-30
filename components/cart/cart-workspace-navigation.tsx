@@ -20,6 +20,7 @@ export function CartWorkspaceNavigation({ tab, search }: { tab: BagTab; search: 
       const query = new URLSearchParams(search);
       if (id === "bag") query.delete("tab");
       else query.set("tab", id);
+      if (id !== "deposit") { query.delete("checkout"); query.delete("view"); }
       if (id !== "designs") { query.delete("design"); query.delete("resume"); }
       return <StorefrontLink key={id} href={query.size ? `/cart?${query}` : "/cart"} scroll={false}
         aria-current={tab === id ? "page" : undefined}>{label}</StorefrontLink>;

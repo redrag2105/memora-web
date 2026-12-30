@@ -20,11 +20,31 @@ See [Studio checkpoint and transaction handoff](mf01/STUDIO_STATE_HANDOFF.md) fo
 
 Direct visits and reloads of `/` play the opening. The aperture expands into the campaign portrait, then GSAP reveals the headline and actions. Internal navigation back to Home, deep links, reduced motion and Skip intro show the hero directly.
 
+## Order details · 2026-12-30
+
+The balance action is in the hero for account and guest orders. Order summary keeps the transaction history and invoice. The illustrated receiving card stays with the activity log, regardless of which action the hero targets. Production record expands below the events. Fingerprint guidance identifies each unfinished ring and links to Studio once its source is ready.
+
+Home delivery offers scheduling on the receiving card and in Delivery details. Both use the same appointment availability. The optional addressLabel and recipientLabel are provisional order-scoped display fields, supplied only in isolated fixtures until the new backend is confirmed. MF03 limits ordinary booking to 30 calendar days starting tomorrow before 16:00 Vietnam time, or the day after tomorrow from 16:00. Editing a paid date closes at 16:00 the previous day. Only display available windows for the selected date. A date-only response still supports booking by day. The AM, PM and FLEXIBLE options are a provisional frontend contract tested against fixtures until the new backend is confirmed.
+
+Initial booking and rescheduling share Schedule Delivery D. The selected date and time appear over the silk skyline. Changing the day clears the previous time. Show landscape choices only for windows offered on that day.
+
+In transit, opening Handover Code G requests the recipient code for the current delivery attempt. Render its six digits as a string, including leading zeroes. The QR uses the same value, with four clear modules on every side. Closing the dialog removes the code. This presentation is specific to home delivery. Do not display a store pickup token as text.
+
+## Deposit and delivery · 2026-12-30
+
+For live checkout, Customer and verified Guest review the rings, recipient, receiving method and product-only 50% deposit in one place. Pay deposit saves the checkout and opens the PayOS dialog after the server validates the reviewed amount. Save to Awaiting Deposit goes to Cart without creating a payment. Resuming from Cart or reloading the URL never replays that click. Contact details stay in the original checkout component tree and are omitted when the resumed response lacks them.
+
+The PayOS dialog shows validated bank data and the expiry of the transfer link only. The deposit has no displayed deadline. Seal the envelope only after a matching payment confirmation or verified post-deposit order state. The separate development SMS simulation does not initiate transfers.
+
+MF01 records the recipient and delivery address with an estimate. MF03 schedules home delivery after all pieces pass QC. A booked delivery only shows replacement fields after **Change recipient**. Production record shows the authorization time and design versions separately from the visible order activity.
+
 ## Shopping and orders · 2026-12-30
 
 The customer-facing Orders collection starts at verified deposit. An earlier checkout reference identifies a payment attempt, not a paid order. Preserve a recovery path for verified guests before removing unpaid references from Orders. Keep the post-QC balance in Orders. Only purchased rings with completed handover belong in My Rings. A verified gift grant must not reveal the purchaser's order.
 
-Cart groups the shopping bag, unfinished designs and initial deposits awaiting verification. A completed Custom design is still editable until the quote request. Keep Custom quotation status and expiry with the design and take an accepted, valid quote directly to checkout. The other team's My Designs currently resumes drafts but does not implement all these decisions. The current Orders list still includes pre-deposit entries.
+Customer and verified Guest see unpaid checkout references under Cart → Awaiting Deposit. Orders filters these references before counting, selecting artwork, searching or opening details. Explicit deposit evidence takes precedence for ambiguous cancellations. Without the provisional flag, only post-deposit stages qualify.
+
+[My Designs](mf01/SHOPPING_WORKSPACE.md) resumes drafts and supports pre-checkout Custom decisions bound to the owner and revision. Guest can browse unengraved Presets or sign in. The isolated gallery preview simulates the provider up to the Checkout handoff. The real provider and Studio enforcement of locks remain integration work.
 
 The local checkout shows the product total, deposit, delivery estimate and balance. The optional estimatedDeliveryFee field is provisional. Without it, label the remaining product balance as excluding delivery. Store pickup is free. The integration with b374126 keeps both Cart artwork states, uses shared deposit validation for Awaiting Deposit, and forwards the optional Studio quote request callback to the draft. The quotation provider remains unconnected.
 

@@ -87,8 +87,8 @@ export async function deliveryAppointmentRoute(request: Request, scope: "account
     return data;
   }
 
-  function unavailableBooking(date: string | null, window?: object) {
-    return input ? respond({ error: dateUnavailable }, 409) : respond({ date, booking: null, window });
+  function unavailableBooking(date: string | null, window?: object, locked = false, timeWindow?: string | null) {
+    return input ? respond({ error: dateUnavailable }, 409) : respond({ date, booking: null, window, timeWindow: timeWindow ?? undefined, ...(locked && { scheduleLocked: true }) });
   }
 
   const windowProof = (appointmentId: string, noticeId: string) => createHmac("sha256", secret).update(JSON.stringify([
@@ -140,14 +140,26 @@ export async function deliveryAppointmentRoute(request: Request, scope: "account
       };
     }
 
+    // MF03: D+1 before 16:00 in Vietnam, D+2 afterwards. A paid reservation
+    // remains editable until the route cutoff, independent of its payment hold.
+    const dayMs = 86_400_000;
+    const now = Date.now();
+    const today = new Date(now + 7 * 3_600_000).toISOString().slice(0, 10);
+    const first = Date.parse(today) + (now < Date.parse(today + "T16:00:00+07:00") ? 1 : 2) * dayMs;
+    if (date && Date.parse(date) < first) return unavailableBooking(date, window, true, current?.timeWindow);
     const { deliveryAddress: approved, redeliveryId, redeliveryAmountDue, rebookReason } = progress;
     const freeRebook = Boolean(redeliveryId && rebookReason && (redeliveryAmountDue ?? 0) === 0);
     if (progress.orderStatus !== detail.order.status || progress.status !== "NOT_STARTED" || progress.sessionId ||
         progress.deliveryChange?.status === "PENDING" || (redeliveryId ? !freeRebook : Boolean(redeliveryAmountDue || rebookReason)) ||
-        (current && (!date || Date.parse(current.paymentDeadlineAt) <= Date.now()))) {
+        (current && !date)) {
       return unavailableBooking(date, window);
     }
-    const dates = [...new Set(progress.availableDeliveryDates)].filter((day) => day !== date).sort();
+    const slots = progress.availableDeliveryWindows;
+    const windows = slots && Object.fromEntries(Object.entries(slots).map(([day, options]) =>
+      [day, options.filter(option => day !== date || option !== current?.timeWindow)]));
+    const dates = [...new Set(progress.availableDeliveryDates)]
+      .filter(day => first <= Date.parse(day) && Date.parse(day) < first + 30 * dayMs)
+      .filter(day => windows ? windows[day]?.length : day !== date).sort();
     if (!dates.length && !input && !current) return unavailableBooking(date, window);
     const point = current ?? (redeliveryId || progress.deliveryChange?.status === "APPROVED" ? approved : await readOriginalPin(payload));
     if (
@@ -159,7 +171,8 @@ export async function deliveryAppointmentRoute(request: Request, scope: "account
     const nextPayment = detail.nextPayment;
     const due = nextPayment.state === "ready" ? nextPayment.value.amountDue : 0;
     const holdForPayment = nextPayment.state === "ready" && due > 0 && nextPayment.value.stage === "FINAL_P3";
-    if (nextPayment.state === "unavailable" || (due > 0 && !holdForPayment)) {
+    if (nextPayment.state === "unavailable" || (due > 0 && !holdForPayment) ||
+        (holdForPayment && current && Date.parse(current.paymentDeadlineAt) <= now)) {
       return unavailableBooking(date, window);
     }
     if (!holdForPayment) {
@@ -182,8 +195,8 @@ export async function deliveryAppointmentRoute(request: Request, scope: "account
       "delivery-appointment:v2", scope, credential, orderId, appointmentId, latitude, longitude,
       redeliveryId, redeliveryAmountDue ?? 0, rebookReason,
     ])).digest();
-    if (!input) return respond({ date, ...(holdForPayment && current && { payBy: current.paymentDeadlineAt }), booking: dates.length ? {
-      dates, expectedAppointmentId: expected, snapshot: proof(expected).toString("hex"),
+    if (!input) return respond({ date, timeWindow: current?.timeWindow, ...(holdForPayment && current && { payBy: current.paymentDeadlineAt }), booking: dates.length ? {
+      dates, windows, expectedAppointmentId: expected, snapshot: proof(expected).toString("hex"),
       ...(freeRebook && { freeRebook: true }), ...(holdForPayment && { holdForPayment: true }),
     } : null, window });
 
@@ -191,22 +204,26 @@ export async function deliveryAppointmentRoute(request: Request, scope: "account
     if (!timingSafeEqual(Buffer.from(input.snapshot, "hex"), proof(expectedAppointmentId))) return respond({ error: dateUnavailable }, 409);
     // A retry may find its new appointment already active. The original appointment ID then permits only an exact BE replay.
     if (expected === expectedAppointmentId ? !dates.includes(input.date) : date !== input.date) return respond({ error: dateUnavailable }, 409);
+    if (expected === expectedAppointmentId &&
+        (windows ? !input.timeWindow || !windows[input.date]?.includes(input.timeWindow) : input.timeWindow !== undefined)) {
+      return respond({ error: dateUnavailable }, 409);
+    }
     sent = true;
     const { data: receipt } = deliveryAppointmentReceipt.parse(await call("/delivery-appointment", {
-      date: input.date, ...(expectedAppointmentId && { expectedAppointmentId }), expectedRedeliveryId: redeliveryId ?? "none",
+      date: input.date, ...(input.timeWindow && { timeWindow: input.timeWindow }), ...(expectedAppointmentId && { expectedAppointmentId }), expectedRedeliveryId: redeliveryId ?? "none",
       requestId, latitude, longitude,
     }));
     if (receipt.appointmentId === expectedAppointmentId || receipt.status !== "SCHEDULED" || receipt.date !== input.date ||
-        receipt.latitude !== latitude || receipt.longitude !== longitude) return respond({ error: unknown, uncertain: true }, 502);
+        (input.timeWindow && receipt.timeWindow !== input.timeWindow) || receipt.latitude !== latitude || receipt.longitude !== longitude) return respond({ error: unknown, uncertain: true }, 502);
     const latest = await readProgress();
     const active = latest.deliveryAppointment;
     if (latest.orderStatus !== detail.order.status || latest.redeliveryId !== redeliveryId ||
         (redeliveryId && ((latest.redeliveryAmountDue ?? 0) !== (redeliveryAmountDue ?? 0) || latest.rebookReason !== rebookReason)) ||
         active?.appointmentId !== receipt.appointmentId || active.date !== receipt.date || active.paymentDeadlineAt !== receipt.paymentDeadlineAt ||
-        active.status !== "SCHEDULED" || active.latitude !== latitude || active.longitude !== longitude) {
+        (input.timeWindow && active.timeWindow !== input.timeWindow) || active.status !== "SCHEDULED" || active.latitude !== latitude || active.longitude !== longitude) {
       return respond({ error: unknown, uncertain: true }, 502);
     }
-    return respond({ date: active.date, ...(holdForPayment && { payBy: active.paymentDeadlineAt }) });
+    return respond({ date: active.date, timeWindow: active.timeWindow, ...(holdForPayment && { payBy: active.paymentDeadlineAt }) });
   } catch (error) {
     const status = error instanceof GuestOrderUpstreamError ? error.status : undefined;
     const code = error instanceof GuestOrderUpstreamError ? error.code : undefined;

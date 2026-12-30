@@ -414,8 +414,9 @@
 
   .filters > :nth-child(2) { grid-column:1/-1; grid-row:2; }
 }
-@media(max-width:560px) {
-  .guest { position:absolute; top:calc(100% + 4px); left:0; font-size:12px; min-height:36px; gap:6px; }
+@media(max-width:720px) {
+  .guest[data-deposits] { left:auto; right:0; }
+  .guest { position:absolute; top:calc(100% + 4px); left:0; padding:0 9px; font-size:12px; min-height:36px; gap:6px; }
 }
 @media(max-width:360px) {
   .panel { padding-top:10px; }

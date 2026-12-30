@@ -2,7 +2,8 @@
 
 import { useOrderWritesBlocked } from "./orders/order-write-scope";
 
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent } from "react";
+import { HandoverSymbol } from "./orders/handover-symbol";
 import { QRCodeSVG } from "qrcode.react";
 import { z } from "zod";
 import { accountClient } from "@/lib/account-client";
@@ -24,9 +25,9 @@ type Challenge = z.infer<typeof deliveryQrChallenge> & { sessionId: string; requ
 type Command = { action: "view" } | { action: "challenge"; sessionId: string } |
   { action: "replace"; sessionId: string; challengeId: string; proof: string; requestId: string; otp: string };
 
-export function OrderDeliveryQr({ orderId, scope, panelClass, buttonClass, pickup = false, onGuestAccessExpired }: {
+export function OrderDeliveryQr({ orderId, scope, panelClass, buttonClass, pickup = false, openOnMount = false, onGuestAccessExpired }: {
   orderId: string; scope: "account" | "guest"; panelClass: string; buttonClass: string;
-  pickup?: boolean; onGuestAccessExpired?: () => void;
+  pickup?: boolean; openOnMount?: boolean; onGuestAccessExpired?: () => void;
 }) {
   const writesBlocked = useOrderWritesBlocked();
   const label = pickup ? "pickup QR" : "delivery code & QR";
@@ -103,7 +104,9 @@ export function OrderDeliveryQr({ orderId, scope, panelClass, buttonClass, picku
         setView(null);
         setFeedback({ message: `The ${label} was replaced. Open the latest code below.` });
       } else if (document.visibilityState !== "hidden") {
-        setView(deliveryQrView.parse(data));
+        const result = deliveryQrView.parse(data);
+        if (!pickup && result.state === "ready" && !/^\d{6}$/.test(result.qrToken)) throw new Error(unavailable);
+        setView(result);
       }
     } catch {
       if (!controller.signal.aborted) setFeedback({ error: true, message: command.action === "replace"
@@ -113,6 +116,13 @@ export function OrderDeliveryQr({ orderId, scope, panelClass, buttonClass, picku
       setPending(null);
     }
   }
+
+  const openCode = useEffectEvent(() => void perform({ action: "view" }));
+  useEffect(() => {
+    if (!openOnMount) return;
+    const timer = window.setTimeout(() => openCode(), 0);
+    return () => window.clearTimeout(timer);
+  }, [openOnMount, orderId, scope]);
 
   function replace(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -124,13 +134,22 @@ export function OrderDeliveryQr({ orderId, scope, panelClass, buttonClass, picku
     }
   }
 
+  if (openOnMount && !pickup && view?.state === "ready") {
+    return <section className={panelClass} aria-label="Delivery QR">
+      <div data-symbol><HandoverSymbol code={view.qrToken} /></div>
+      <p data-digits>{view.qrToken.slice(0, 3)}<span>{view.qrToken.slice(3)}</span></p>
+      <p data-instruction>Inspect your rings first. Show this QR code or share the six digits with your courier to confirm receipt.</p>
+      <p data-expiry>Expires <time dateTime={view.expiresAt}>{dateTime.format(new Date(view.expiresAt))}</time> (Vietnam time)</p>
+    </section>;
+  }
+
   const replaceSession = view?.state === "ready" ? (view.canReplace ? view.sessionId : undefined) : view?.sessionId;
   return (
     <section className={panelClass} aria-labelledby={`${id}-title`}>
-      <h3 id={`${id}-title`} className="text-lg font-semibold">{pickup ? "Store pickup QR" : "Delivery QR"}</h3>
+      <h3 id={`${id}-title`} className={openOnMount ? "sr-only" : "text-lg font-semibold"}>{pickup ? "Store pickup QR" : "Delivery QR"}</h3>
       {view?.state === "ready" && <div className="mt-3 space-y-2 text-sm">
         {!pickup && <p className="text-3xl font-semibold tracking-widest tabular-nums">{view.qrToken}</p>}
-        <QRCodeSVG value={view.qrToken} size={164} marginSize={3} title={`One-time ${label}`} className="max-w-full h-auto rounded-xl bg-white" />
+        <QRCodeSVG value={view.qrToken} size={208} marginSize={4} title={`One-time ${label}`} className="max-w-full h-auto rounded-xl bg-white" />
         <p>{pickup ? "Share this code only with the intended recipient." : "After inspecting the package, show this QR or tell the courier the six digits. No cash payment is needed."}</p>
         <p>Expires <time dateTime={view.expiresAt}>{dateTime.format(new Date(view.expiresAt))}</time> (Vietnam time).</p>
       </div>}

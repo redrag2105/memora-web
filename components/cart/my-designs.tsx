@@ -4,7 +4,7 @@ import { myDesignsHref } from "@/lib/my-designs-location";
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type Dispatch, type RefObject, type SetStateAction } from "react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, CircleDot, Ellipsis, Folder, Gem, Info, Maximize2, Search, SlidersHorizontal, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronDown, ChevronRight, Ellipsis, Folder, Gem, Info, Maximize2, Search, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Pagination, PaginationContent, PaginationEllipsis, PaginationItem } from "@/components/ui/pagination";
 import { Input } from "@/components/ui/input";
@@ -27,6 +27,10 @@ import { describeCartDesign, designCatalogUrl, designPreviewKey, type DesignPrev
 import { creativeTopics } from "@/lib/catalog/atelier-creative-state";
 import { initialRingId } from "@/lib/catalog/studio-draft";
 import { cachedCatalogRead, useCatalogRequest } from "@/components/collection/use-catalog-request";
+import { customDossierReadiness } from "@/lib/catalog/custom-dossier";
+import { commerceLabels, matchProgress, effectiveProgress, type DesignProgress } from "@/lib/catalog/design-progress";
+import { DesignNextStep } from "@/components/account/design-next-step";
+import { useDesignProgress } from "@/components/account/use-design-progress";
 import { DesignTheatre, type TheatreEntry } from "./design-theatre";
 import { studioRingSchema } from "@/lib/catalog/studio-retail";
 import { useCollectionEntry } from "@/components/page-transition-layer";
@@ -95,7 +99,10 @@ const readSinglePane = () => window.matchMedia(singlePane).matches;
 
 type Draft = {
   source: ReturnType<typeof readDeviceDesignLibrary>[number];
-  presentation: ReturnType<typeof deviceDesignPresentation>;
+  presentation: { status: typeof designStatuses[number]; action: string };
+  detail: string;
+  progress?: DesignProgress;
+  commerce?: Pick<ReturnType<typeof useDesignProgress>, "apply" | "state" | "refresh">;
   id: string;
   title: string;
   origin: "From idea" | "From preset";
@@ -108,7 +115,7 @@ type Draft = {
   href: string;
   details: { label: string; value: string }[];
 };
-const designStatuses = ["Draft", "Recovered draft", "Review options"] as const satisfies readonly Draft["presentation"]["status"][];
+const designStatuses = ["Draft", "Recovered draft", "Review options", "Ready for bag", "Bag reference", "Design complete", ...Object.values(commerceLabels)] as const;
 const statusLabel = (status: Draft["presentation"]["status"]) => status === "Draft" ? "Saved draft" : status;
 const statusOptions = [["all", "All statuses"], ...designStatuses.map((status) => [status, statusLabel(status)] as const)] as const;
 const typeOptions = [["all", "All types"], ["Preset", "Preset"], ["Custom", "Custom"]] as const;
@@ -116,17 +123,27 @@ const sortChoices = Object.keys(sortOptions).map((key) => [key as keyof typeof s
 const refineStyles = { field: styles.refineField, control: styles.refineControl, menu: styles.refineMenu, item: styles.refineOption };
 const statusTone = (status: Draft["presentation"]["status"]) =>
   status === "Recovered draft" ? "progress" : status === "Review options" ? "warning" : "neutral";
-const needsAttention = (draft: Draft) => draft.presentation.status === "Review options" &&
+const needsAttention = (draft: Draft) => draft.progress
+  ? ["clarify", "quoted", "expired"].includes(draft.progress.stage)
+  : draft.presentation.status === "Review options" &&
   draft.source.lifecycle.currentWork && canManageDeviceDesign(draft.source);
 const attentionLimit = 2;
 const newestFirst = (a: Draft, b: Draft) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id);
 const designOrigin = (draft: Draft) => draft.designType === "Preset" ? "Preset configuration"
   : draft.origin === "From preset" ? "Custom from preset" : "Original design";
 
+const customComplete = {
+  presentation: { status: "Design complete", action: "Review in Studio" },
+  detail: "Your design is complete. You can still make changes in Studio. We need to verify this version before you can request a quote.",
+} as const;
+
 function readDesigns(storage: Storage, owner: string): Draft[] {
   return readDeviceDesignLibrary(storage, owner).map((source): Draft => {
     const { identity, origin, businessType: designType, deviceVersion: { updatedAt } } = source;
-    const common = { source, id: identity.key, origin, designType, updatedAt, presentation: deviceDesignPresentation(source) };
+    const common = { source, id: identity.key, origin, designType, updatedAt, presentation: deviceDesignPresentation(source),
+      detail: source.reviewOptions ? "Review your ring options in Studio before adding it to your bag." : designType === "Preset"
+        ? "Finish choosing your options in Studio, then add your ring to the shopping bag."
+        : "Finish your design in Studio before requesting a quote." };
     if (source.origin === "From idea") {
       const { id, draft } = source.record;
       const session = draft.shapeSession;
@@ -139,8 +156,10 @@ function readDesigns(storage: Storage, owner: string): Draft[] {
       const requestedStone = configuration?.gemstonePreference?.stone.label;
       const modelUrl = selected?.designId === id && selected.artifact?.kind === "generated-glb" ? originalShapeModelPath(selected) : undefined;
       const services = configuration && selectedOriginalEngravings(configuration);
+      const complete = configuration && session?.reviewedId === selectedId && customDossierReadiness(configuration, !!modelUrl).locallyComplete;
       return {
-        ...common, title: originalDesignDisplayTitle(draft), href: `/design/new/${id}?entry=designs`,
+        ...common,
+        ...(complete && customComplete), title: originalDesignDisplayTitle(draft), href: `/design/new/${id}?entry=designs`,
         privateShape: modelUrl && selected ? { key: JSON.stringify([owner, id, selected.artifact, material]), modelUrl,
           metalColor: metalPreviewColor(material ?? "White Gold") } : undefined,
         details: [
@@ -160,6 +179,9 @@ function readDesigns(storage: Storage, owner: string): Draft[] {
     const active = workspace.rings.find(({ id }) => id === workspace.active) ?? reference;
     const query = new URLSearchParams({ preset: "1", design, entry: "designs", ...(reference?.chapter && { collection: reference.chapter }) });
     const custom = designType === "Custom";
+    const inBag = workspace.rings.every(ring => ring.kind === "cart");
+    const complete = !source.reviewOptions && workspace.rings.every(ring => ring.kind === "cart" ||
+      (ring.step === "ready" && !ring.checkCart && ring.configuration.variantId && ring.configuration.size));
     const descriptors = workspace.rings.flatMap((ring, index) => {
       const design = ring.templateId && ring.configuration && describeCartDesign({ templateId: ring.templateId }, ring.configuration.variantId,
         ring.configuration.stones.map(({ optionId, ...stone }) => ({ ...stone, gemstoneOptionId: optionId })));
@@ -168,6 +190,14 @@ function readDesigns(storage: Storage, owner: string): Draft[] {
     return {
       ...common, title: workspace.title ?? "Preset ring design",
       href: `/design/${scope.templateId}?${query}`,
+      ...(inBag ? {
+        href: active?.kind === "cart" ? "/cart?item=" + active.draftId : "/cart",
+        presentation: { status: "Bag reference" as const, action: "Check shopping bag" },
+        detail: "Open your shopping bag to check availability and the latest price.",
+      } : complete ? custom ? customComplete : {
+        presentation: { status: "Ready for bag" as const, action: "Review in Studio" },
+        detail: "Your preset is ready. Review it in Studio and add it to your shopping bag.",
+      } : {}),
       preview: descriptors.find(({ id }) => id === active?.id)?.design,
       referencePreview: custom,
       references: descriptors,
@@ -195,12 +225,21 @@ export function MyDesigns() {
     <p role="alert">Your account couldn’t be verified.</p>
     <Button type="button" variant="customer-secondary" size="customer" onClick={retry}>Try again</Button>
   </div>;
-  if (!owner?.accountId) return <div className="grid justify-items-start gap-3 py-6">
-    <p className="text-customer-muted">Sign in to view designs saved for your account on this device.</p>
-    <Button asChild variant="customer-primary" size="customer"><StorefrontLink href={accountSignInHref(myDesignsHref({
-      design: search.get("design") ?? undefined, resume: search.get("resume") === "1",
-    }))}>Sign in</StorefrontLink></Button>
-  </div>;
+  if (!owner?.accountId) return <section className={styles.guestDesigns}>
+    <div>
+      <h3>Continue in <em>Studio</em></h3>
+      <p>Sign in to open your saved designs, request a quote or check a jeweler’s reply.</p>
+      <Button asChild variant="customer-primary" size="customer" className={styles.start}>
+        <StorefrontLink href={accountSignInHref(myDesignsHref({
+          design: search.get("design") ?? undefined, resume: search.get("resume") === "1",
+        }))}>Sign in <ArrowUpRight aria-hidden /></StorefrontLink>
+      </Button>
+      <p>Shopping as a guest? Choose a preset without engraving.</p>
+      <Button asChild variant="customer-secondary" size="customer" className="rounded-full">
+        <StorefrontLink href="/collection">Explore preset rings <ArrowUpRight size={16} aria-hidden /></StorefrontLink>
+      </Button>
+    </div>
+  </section>;
   return <div className={styles.library}><OwnedDesignLibrary key={owner.key} owner={owner} /></div>;
 }
 
@@ -218,7 +257,22 @@ function OwnedDesignLibrary({ owner }: { owner: StudioOwner }) {
   const [rename, setRename] = useState<{ draft: Draft; name: string; error?: string }>();
   const [mutationPending, setMutationPending] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; error?: boolean; id?: string }>();
-  const [drafts, setDrafts] = useState<Draft[] | null>();
+  const [localDrafts, setDrafts] = useState<Draft[] | null>();
+  const { records, now, apply, refresh: refreshQuotes, state } = useDesignProgress(accountOwner,
+    !!localDrafts?.some(draft => draft.designType === "Custom"));
+  const drafts = useMemo(() => localDrafts && localDrafts.map((draft): Draft => {
+    if (draft.designType !== "Custom") return draft;
+    const match = matchProgress(records, accountOwner, draft.id, draft.updatedAt);
+    if (!match) return draft;
+    const progress = effectiveProgress(match, now);
+    const source = draft.source;
+    return {
+      ...draft, progress, commerce: { apply, refresh: refreshQuotes, state },
+      presentation: { status: commerceLabels[progress.stage], action: "View details" },
+      source: progress.stage === "ready" ? source : { ...source, lifecycle: { ...source.lifecycle,
+        activeCommerce: "quoteId" in progress ? "quote" : "request" } },
+    };
+  }), [accountOwner, localDrafts, records, now, apply, refreshQuotes, state]);
   const [refresh, setRefresh] = useState(0);
   const [view, setView] = useState<LibraryView>();
   const [filterOpen, setFilterOpen] = useState(false);
@@ -275,7 +329,8 @@ function OwnedDesignLibrary({ owner }: { owner: StudioOwner }) {
   const selectedNormalIndex = view?.detail ? normal.findIndex(({ id }) => id === view.id) : -1;
   const { pageCount, page, offset, visibleDrafts } = designResultsPage(normal,
     selectedNormalIndex < 0 ? view?.page : Math.floor(selectedNormalIndex / designPageSize) + 1);
-  const shownAttention = view?.attentionExpanded ? attention : attention.slice(0, attentionLimit);
+  const expanded = !!view?.attentionExpanded || (!!view?.detail && attention.findIndex(row => row.id === view.id) >= attentionLimit);
+  const shownAttention = expanded ? attention : attention.slice(0, attentionLimit);
   const visible = [...shownAttention, ...visibleDrafts];
   const previewDraft = ready && view?.detail ? visible.find((draft) => draft.id === view.id) : undefined;
   const selected = view?.detail ? previewDraft : undefined;
@@ -581,9 +636,11 @@ function OwnedDesignLibrary({ owner }: { owner: StudioOwner }) {
         </span>
         <ChevronRight className={styles.rowChevron} size={14} aria-hidden />
       </button>
+      {draft.progress ? <Button type="button" variant="customer-tertiary" size="customer-sm" className={cn(styles.resume, touchTarget)}
+        onClick={() => openPreview(draft.id, true)}>View details <ChevronRight aria-hidden /></Button> :
       <Button asChild variant="customer-tertiary" size="customer-sm" className={cn(styles.resume, touchTarget, "w-fit")}>
         <StorefrontLink href={draft.href} onNavigate={remember}>{draft.presentation.action} <span className={styles.actionArrow}><ArrowUpRight aria-hidden /></span></StorefrontLink>
-      </Button>
+      </Button>}
       {draftMenu(draft, styles.rowMenu, active ? undefined : () => openPreview(draft.id))}
     </li>;
   }
@@ -661,12 +718,12 @@ function OwnedDesignLibrary({ owner }: { owner: StudioOwner }) {
           <div className={styles.resultsHeading}>
             <h2 id="attention-heading" tabIndex={-1} ref={!normal.length ? resultsRef : undefined}>Needs your attention</h2>
             {attention.length > attentionLimit && <Button type="button" variant="customer-tertiary" size="customer-sm"
-              aria-expanded={!!view.attentionExpanded} aria-controls="attention-list" onClick={() => {
-                if (view.attentionExpanded && selected && attention.indexOf(selected) >= attentionLimit) {
+              aria-expanded={expanded} aria-controls="attention-list" onClick={() => {
+                if (expanded && selected && attention.indexOf(selected) >= attentionLimit) {
                   setOutgoing(undefined);
                   setView({ ...view, attentionExpanded: false, id: undefined, detail: false, detailScroll: undefined });
-                } else setView({ ...view, attentionExpanded: !view.attentionExpanded, scroll: window.scrollY });
-              }}>{view.attentionExpanded ? "Show less" : `View all (${attention.length})`}</Button>}
+                } else setView({ ...view, attentionExpanded: !expanded, scroll: window.scrollY });
+              }}>{expanded ? "Show less" : `View all (${attention.length})`}</Button>}
           </div>
           <ul id="attention-list" className={styles.attentionEntries}>{shownAttention.map((draft) => renderRow(draft, true))}</ul>
         </section>}
@@ -871,12 +928,9 @@ function DesignPreview({ draft, frame, heading, remember, leaving = false, theat
         <span>{designOrigin(draft)}</span>
         <time dateTime={new Date(draft.updatedAt).toISOString()}>Updated {date.format(draft.updatedAt)}</time>
       </div>
-      <div className={styles.previewAction}>
-        <span className={styles.previewStatus} data-tone={statusTone(draft.presentation.status)}><CircleDot aria-hidden />{statusLabel(draft.presentation.status)}</span>
-        {!leaving && <Button asChild variant="customer-primary" size="customer" className={styles.exhibitAction}>
-          <StorefrontLink href={draft.href} onNavigate={remember}>{draft.presentation.action} <span className={styles.actionArrow}><ArrowUpRight aria-hidden /></span></StorefrontLink>
-        </Button>}
-      </div>
+      <DesignNextStep key={draft.id + draft.updatedAt + draft.progress?.stage} owner={draft.source.identity.owner}
+        progress={draft.progress} label={statusLabel(draft.presentation.status)} detail={draft.detail} action={draft.presentation.action}
+        studio={draft.href} remember={remember} leaving={!!leaving} commerce={draft.commerce} />
     </section>
     </div>
     {!leaving && <details className={styles.previewDetails}>

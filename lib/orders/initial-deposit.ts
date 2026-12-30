@@ -22,7 +22,7 @@ const terminalFailure = new Set(["FAILED", "CANCELLED", "EXPIRED"]);
 
 export function readInitialDeposit(view: AccountOrderView, orderId: string, now: number): InitialDeposit | null {
   if (view.order.id !== orderId) throw new Error("Order details do not match the requested order");
-  if (view.order.status !== awaitingInitialDeposit) return null;
+  if (view.order.depositVerified || view.order.status !== awaitingInitialDeposit) return null;
   const next = view.nextPayment.state === "ready" ? view.nextPayment.value : undefined;
   if (next && !isInitialStage(next.stage)) return null;
 

@@ -2,7 +2,7 @@
 
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, LockKeyhole } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { MemoraBrandLogo } from "@/components/ui/memora-brand-logo";
 import { CustomerPageHeading } from "@/components/ui/customer-page";
 import { buttonVariants } from "@/components/ui/button";
@@ -89,13 +89,10 @@ export function CheckoutFrame({ items = [], quote, children, origin, scope, load
           ? <button type="button" onClick={onBack} className={cn(checkoutLink, "h-auto min-h-11 max-w-full justify-start gap-1.5 px-0 text-left text-xs whitespace-normal sm:text-sm")}>
             <ArrowLeft aria-hidden className="shrink-0" /> {origin === "custom" && stage === "details" ? "Back to design" : "Back to details"}
           </button> : <Link href={back} className={cn(checkoutLink, "h-auto min-h-11 max-w-full justify-start gap-1.5 px-0 text-left text-xs whitespace-normal sm:text-sm")}>
-          <ArrowLeft aria-hidden className="shrink-0" /> {orderHref ? "Order Detail" : presetHref ? "Back to your ring" : studioReturnHref || singleStudioRing ? "Back to design" : "Back to cart"}
+          <ArrowLeft aria-hidden className="shrink-0" /> {orderHref?.startsWith("/cart?") ? "Back to deposits" : orderHref ? "Order Detail" : presetHref ? "Back to your ring" : studioReturnHref || singleStudioRing ? "Back to design" : "Back to cart"}
         </Link>}
         <MemoraBrandLogo size="sm" variant="ocean" className={styles.headerLogo} />
-        {preview ? <span className="justify-self-end text-right text-xs font-medium text-customer-muted">Development preview</span> :
-        <span className="flex items-center justify-self-end gap-1.5 text-xs font-medium text-customer-muted">
-          <LockKeyhole size={14} aria-hidden /><span className="max-sm:sr-only">Secure checkout</span>
-        </span>}
+        {preview && <span className="justify-self-end text-right text-xs font-medium text-customer-muted">Development preview</span>}
       </header>
     } introduction={
       <div className={styles.introduction}>

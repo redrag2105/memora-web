@@ -11,7 +11,7 @@ const label = z.string().min(1).max(500);
 const currency = z.string().regex(/^[A-Z]{3}$/);
 const amount = z.number().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER);
 const nonnegativeAmount = amount.nonnegative();
-const baseOrderSchema = z.object({ id: z.uuid(), orderNo: reference, status: reference, createdAt: date });
+const baseOrderSchema = z.object({ depositVerified: z.boolean().optional(), id: z.uuid(), orderNo: reference, status: reference, createdAt: date });
 const orderSummarySchema = baseOrderSchema.extend({
   itemsCount: z.number().int().nonnegative(), totalAmount: nonnegativeAmount.nullable(), currency,
 });

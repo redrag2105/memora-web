@@ -7,12 +7,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { orderListLimit, type AccountOrdersPage } from "@/lib/account-orders";
 import type { CollectionIssue } from "@/lib/customer-collection";
 import { orderTabs } from "@/lib/orders/order-customer-status";
-import { orderHistoryPageLimit } from "@/lib/orders/order-history";
 import { defaultGalleryQuery, filterOrderHistory, galleryDates, galleryHref, galleryOrderDate, gallerySorts,
   matchingRing, readGalleryQuery, validGalleryRange, validOrderSearch, type GalleryQuery } from "@/lib/orders/order-gallery-query";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
-import { OrderMessage, OrderRetry } from "./order-access";
-import { useGuestOrderArtwork, useOrderGalleryData, useOrderJournalDesigns } from "./order-gallery-client";
+import { depositCartHref } from "@/lib/orders/mainflow";
+import { useGuestOrderArtwork, useOrderJournalDesigns } from "./order-gallery-client";
 import { clearOrderGalleryReturn, openGalleryOrder, readOrderGalleryReturn, useOrdersLocation, writeGalleryQuery } from "./order-gallery-navigation";
 import { describeOrderExhibit, OrderAmount } from "./order-journal-row";
 import { OrderDate, OrderSelect } from "./order-fields";
@@ -47,8 +46,8 @@ function Refine({ query, update }: { query: GalleryQuery; update: (change: Parti
   </>;
 }
 
-export function OrdersTheatre({ initial, guest, trackGuest, onAccessLost }: {
-  initial: AccountOrdersPage; guest: boolean; trackGuest: boolean; onAccessLost: (issue: CollectionIssue) => void;
+export function OrdersTheatre({ onPage, hasDeposits, initial, guest, trackGuest, onAccessLost }: {
+  onPage: (page: number) => void; hasDeposits?: boolean; initial: AccountOrdersPage; guest: boolean; trackGuest: boolean; onAccessLost: (issue: CollectionIssue) => void;
 }) {
   const location = useOrdersLocation();
   const urlQuery = readGalleryQuery(new URLSearchParams(location));
@@ -58,8 +57,8 @@ export function OrdersTheatre({ initial, guest, trackGuest, onAccessLost }: {
   const [refine, setRefine] = useState(false);
   const [selection, setSelection] = useState({ id: restore?.ordersFocus ?? "", ring: restore?.ordersRing ?? 0 });
   const [through, setThrough] = useState(Math.max(orderListLimit, urlQuery.page * orderListLimit));
-  const [page, setPage] = useState(initial.totalPages > orderHistoryPageLimit ? urlQuery.page : 1);
-  const [paged, setPaged] = useState(initial.totalPages > orderHistoryPageLimit);
+  const page = initial.page;
+  const paged = initial.totalPages > 1;
   const host = useRef<HTMLElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const launcher = useRef<HTMLButtonElement>(null);
@@ -73,10 +72,7 @@ export function OrdersTheatre({ initial, guest, trackGuest, onAccessLost }: {
     hover.current = undefined;
   }, []);
   useLayoutEffect(() => stopHover, [query, searching, refine, stopHover]);
-  const data = useOrderGalleryData(guest, initial, undefined, { ...defaultGalleryQuery, page }, onAccessLost,
-    !paged && initial.totalPages > 1);
-  const base = data.page ?? initial;
-  const orders = data.history ?? base.orders;
+  const orders = initial.orders;
   const lookup = searching && query.q.trim().length > 0;
   const reveal = useCallback((n: number) => setThrough(previous => Math.max(previous, Math.ceil(n / orderListLimit) * orderListLimit)), []);
   const selectedIndex = orders.findIndex(order => order.id === selection.id);
@@ -85,7 +81,7 @@ export function OrdersTheatre({ initial, guest, trackGuest, onAccessLost }: {
   const unsearched = filterOrderHistory(orders, applied);
   const end = searching ? Math.max(0, ...unsearched.orders.map(order => orders.indexOf(order) + 1)) : 0;
   const limit = Math.max(through, Math.ceil(Math.max(end, selectedIndex + 1) / orderListLimit) * orderListLimit);
-  const previewPage = { ...base, orders: lookup ? orders : orders.slice(0, limit) };
+  const previewPage = { ...initial, orders: lookup ? orders : orders.slice(0, limit) };
   const journal = useOrderJournalDesigns(guest ? undefined : previewPage);
   const artwork = useGuestOrderArtwork(guest ? previewPage : undefined, onAccessLost);
   const designs = guest ? artwork.artwork : journal.orders;
@@ -93,8 +89,7 @@ export function OrdersTheatre({ initial, guest, trackGuest, onAccessLost }: {
   const designFor = (order: Order) => designs?.get(order.id.toLowerCase());
   const result = lookup ? filterOrderHistory(orders, applied, new Date(), designs) : unsearched;
   const visible = result.orders;
-  // A refresh can empty the current page. Keep hooks stable until the recovery view below.
-  const active = searching && visible.length ? visible.find(order => order.id === selection.id) ?? visible[0] : orders[Math.max(0, selectedIndex)] ?? initial.orders[0];
+  const active = searching && visible.length ? visible.find(order => order.id === selection.id) ?? visible[0] : orders[Math.max(0, selectedIndex)];
   const design = designFor(active);
   const { title, tone, action, ringCountLabel, rings } = describeOrderExhibit(active, design);
   const match = matchingRing(rings, query.q);
@@ -108,7 +103,7 @@ export function OrdersTheatre({ initial, guest, trackGuest, onAccessLost }: {
   const parts = name.split(/\s+[·–—-]\s+/);
   const [first, ...other] = parts.length > 1 && parts[0].length <= 18 ? parts : name.split(" ");
   const filters = fields.filter(([key]) => query[key] !== defaultGalleryQuery[key]).length;
-  const count = data.history?.length ?? base.total ?? orders.length;
+  const count = orders.length;
   const position = orders.indexOf(active);
   const missing = lookup && !loading && orders.some(order => (designFor(order)?.rings.length ?? 0) < order.itemsCount);
 
@@ -197,13 +192,7 @@ export function OrdersTheatre({ initial, guest, trackGuest, onAccessLost }: {
   function open(order: Order, stage: boolean, ringIndex: number) {
     openGalleryOrder(stage ? defaultGalleryQuery : query, guest, order.id, stage, ringIndex, designFor(order)?.rings[ringIndex]?.itemNo);
   }
-  const jump = (next: number) => { setPage(next); setSelection({ id: "", ring: 0 }); };
-  if (!orders.length) return <OrderMessage scene="empty" guest={guest} title={<>No orders <em>here</em></>}
-    description={page > 1 ? "This page is empty. Return to your latest orders." : "Refresh to check for new orders."}>
-    {page > 1 ? <button onClick={() => jump(1)}>Back to first page</button> :
-      <OrderRetry pending={data.retrying} onClick={data.retry}>Refresh orders</OrderRetry>}
-  </OrderMessage>;
-  const failure = data.state === "limited" || data.state === "error" || data.stale;
+  const jump = (next: number) => { onPage(next); setSelection({ id: "", ring: 0 }); };
   return <section ref={host} className={s.world} data-search={searching} data-concierge-block={searching || undefined} aria-label={guest ? "Guest orders" : "My orders"}
     onKeyDown={event => {
       if (event.key === "Escape" && searching && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) {
@@ -213,6 +202,7 @@ export function OrdersTheatre({ initial, guest, trackGuest, onAccessLost }: {
     <OrderTide className={s.tide} orderId={active.id} />
     <div className={s.top} inert={searching}>
       <h1>{guest ? "Guest orders" : "My orders"} <sup>{count}</sup></h1>
+      {hasDeposits && <StorefrontLink href={depositCartHref(guest)} data-deposits="" className={s.guest}>Pending deposits <ArrowUpRight size={15} /></StorefrontLink>}
       {guest ? <StorefrontLink href="/orders" className={s.guest} prefetch={false}>View account orders <ArrowUpRight size={15} /></StorefrontLink>
         : trackGuest && <StorefrontLink href="/orders?view=guest" className={s.guest}>Track a guest order <ArrowUpRight size={15} /></StorefrontLink>}
       <button ref={launcher} className={s.launch} onClick={() => toggle(true)} aria-expanded={searching}>
@@ -314,9 +304,6 @@ export function OrdersTheatre({ initial, guest, trackGuest, onAccessLost }: {
         <OrderPagination page={result.page} total={result.totalPages} select={next => { update({ page: next }); reveal(next * orderListLimit); }} />
       </div>
     </div>
-    {(failure || data.state === "loading") && <div role="status" className={s.feedback}>
-      {failure ? <>Couldn’t load the full history. <button disabled={data.retrying} onClick={data.retry}>{data.retrying ? "Checking…" : "Retry"}</button>
-        {!paged && <button onClick={() => setPaged(true)}>Browse by page</button>}</> : "Loading orders…"}
-    </div>}
+
   </section>;
 }

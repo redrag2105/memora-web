@@ -1,5 +1,6 @@
 "use client";
 
+import deposit from "@/components/cart/deposit.module.css";
 import Image from "next/image";
 import { useId, useState, type CSSProperties } from "react";
 import { Check, Clock3, Copy, Landmark, ScanLine } from "lucide-react";
@@ -130,5 +131,30 @@ export function PayOsTransferPanel({ checkout, amount }: {
       <Clock3 size={15} className="mt-0.5 shrink-0" aria-hidden />
       <span>Expires {expiry} (Vietnam time). Payment status updates here after confirmation.</span>
     </p>
+  </div>;
+}
+
+export function DepositTransfer({ checkout, amount }: {
+  checkout: { expiresAt: string; qrCode?: string }; amount: number;
+}) {
+  const qr = readPayOsQrCode(checkout.qrCode, amount);
+  const transfer = qr && readPayOsTransfer(qr, amount);
+  return <div className={deposit.bank}>
+    <div className={deposit.silk}>
+      {qr ? <QRCodeSVG value={qr} marginSize={4} size={248} level="M" fgColor="#102b43" bgColor="#ffffff"
+        title="PayOS bank transfer QR code" /> : <Landmark size={60} aria-hidden />}
+      <p>{qr ? "Scan with your banking app" : "Open PayOS to see your payment code."}</p>
+    </div>
+    <div>
+      <p>50% deposit</p>
+      <strong>{orderMoney(amount, "VND")}</strong>
+      {transfer ? <TransferDetails fields={[
+        { label: "Bank", value: vietQrBankNames[transfer.bin] ?? `Bank code ${transfer.bin}` },
+        ...(transfer.recipient ? [{ label: "Recipient", value: transfer.recipient }] : []),
+        { label: "Account number", value: transfer.accountNumber, copy: true },
+        ...(transfer.memo ? [{ label: "Transfer memo", value: transfer.memo, copy: true }] : []),
+      ]} /> : <p>View the bank details on PayOS before transferring.</p>}
+      <p className={deposit.expiry}>PayOS link expires <time dateTime={checkout.expiresAt}>{orderTime.format(new Date(checkout.expiresAt))}</time> (Vietnam time).</p>
+    </div>
   </div>;
 }

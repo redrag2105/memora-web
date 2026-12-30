@@ -1,13 +1,16 @@
 "use client";
 
-import { hasFingerprint } from "@/lib/orders/mainflow";
+import { DepositPresentation } from "./deposit-presentation";
+import type { DepositOrder } from "./checkout-deposit";
+import deposit from "./deposit.module.css";
+import { depositCartHref, productDeposit, hasFingerprint } from "@/lib/orders/mainflow";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { Collapsible } from "radix-ui";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { useRouter } from "next/navigation";
 import { useStorefrontNavigation } from "@/components/page-transition-layer";
 import { scrollToPageTop } from "@/components/landing/lenis-scroll-bridge";
-import { Check, CircleAlert, Store, Truck } from "lucide-react";
+import { ArrowRight, Check, CircleAlert, Store, Truck } from "lucide-react";
 import { z } from "zod";
 import { CheckoutDeliveryAddress } from "@/components/account/order-delivery-address";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -78,7 +81,8 @@ async function post(path: string, body: unknown) {
   return { response, payload, error: errorSchema.safeParse(payload).data };
 }
 
-export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1Notice, signInHref, priceReview, updatedTotal, onPriceReview, onReviewAgain, onOrderLock, pickupStore, phonePreviewEnabled, quote, items, frame }: {
+export function CartPlaceOrder({ onDeposit, scope, draftKey, ticket: originalTicket, preP1Notice, signInHref, priceReview, updatedTotal, onPriceReview, onReviewAgain, onOrderLock, pickupStore, phonePreviewEnabled, quote, items, frame }: {
+  onDeposit: (next: { orderId: string; scope: "account" | "guest"; initial: DepositOrder }) => void;
   scope: "account" | "guest"; draftKey: string; ticket?: string;
   preP1Notice?: CheckoutNotice;
   signInHref?: string;
@@ -268,6 +272,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
     event.preventDefault();
     if (!ticket || stale || retryNeedsRecovery || recoveryOnly || busy.current || success.current || phonePreview.action) return;
     const checkoutForm = event.currentTarget;
+    const save = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "later";
     const details = contactSchema.safeParse({ ...recipient, recipientEmail: recipient.recipientEmail.trim() }).data;
     const focusIssue = (selector: string) => {
       if (!reviewMode) focusField(checkoutForm.querySelector(selector));
@@ -344,8 +349,14 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
           clearCheckoutDetails(draftKey);
           confirmCartIds(actor, { remove: items.map(({ draftId }) => draftId) });
           const params = new URLSearchParams({ order: order.orderId, ...(guest && { view: "guest" }) });
-          const href = order.status === "AWAITING_P1"
-            ? `/checkout?${new URLSearchParams({ deposit: order.orderId, ...(!guest && { scope: "account" }) })}` : `/orders?${params}`;
+          if (order.status === "AWAITING_P1" && !save) {
+            // Reload resumes the deposit, but cannot replay the click or restore private details.
+            const query = new URLSearchParams({ deposit: order.orderId, ...(!guest && { scope: "account" }) });
+            onDeposit({ orderId: order.orderId, scope, initial: { ...review, reference: order.orderNo } });
+            window.history.replaceState(null, "", `/checkout?${query}`);
+            return;
+          }
+          const href = order.status === "AWAITING_P1" ? depositCartHref(guest, order.orderId) : `/orders?${params}`;
           setPlaced({ href, number: order.orderNo });
           if (navigate) navigate(href, { replace: true });
           else router.replace(href);
@@ -447,18 +458,24 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
         thumbnail={({ id }) => products.find((product) => product.id === id)?.thumbnail}
         trigger={<Button variant="customer-secondary" size="customer">View preview bill</Button>} />} /> });
   }
-  const action = !placed ? <div className={styles.checkoutAction}>
+  const products = quote ? quote.finalTotal - quote.deliveryAmount : null;
+  const review: DepositOrder = {
+    contact: { name: recipient.recipientName.trim(), phone: recipient.recipientPhone, email: recipient.recipientEmail.trim(),
+      address: pickup ? pickupStore.address : delivery?.display, store: pickupStore.address },
+    deposited: false, reference: "", canPay: false, productTotal: products,
+    due: products ? productDeposit(products) : null, estimatedDeliveryFee: pickup ? 0 : undefined,
+    fulfillmentMode, items: checkoutBillItems(items, quote).map((item, i) => ({
+      ...item, design: items[i].preview, material: items[i].materialName, service: items[i].personalizationPackage,
+    })),
+  };
+  const liveReview = reviewMode && !phonePreviewEnabled;
+  const action = !placed && !reviewMode ? <div className={styles.checkoutAction}>
     <Button type="submit" form={formId} variant="customer-primary" size="customer-lg" className={folio.action}
-      disabled={pending || Boolean(blocked) || (reviewMode ? phonePreviewEnabled : Boolean(phonePreview.action))}
-      pending={reviewMode ? operation === "place" : phonePreview.action === "continue"}
-      pendingLabel={reviewMode ? "Placing order…" : "Opening review…"}
-      aria-describedby={`${formId}-requirements`}>
-      {!reviewMode ? "Continue to review" : retry ? "Retry this order"
-        : reviewedTotal !== undefined && !updates ? "Accept new price & place order" : "Place order"}
-    </Button>
+      disabled={pending || Boolean(blocked) || Boolean(phonePreview.action)}
+      pending={phonePreview.action === "continue"} pendingLabel="Opening review…"
+      aria-describedby={`${formId}-requirements`}>Continue to review</Button>
     <p id={`${formId}-requirements`} aria-live="polite" className="text-xs leading-relaxed text-customer-muted">
-      {blocked ?? (reviewMode ? phonePreviewEnabled ? "Real payment is unavailable in this preview."
-        : "After placing your order, pay a 50% deposit on the ring total after discounts. Delivery is settled after quality checks." : "Review your details and order total before placing your order.")}
+      {blocked ?? "Check your rings, receiving details and 50% deposit before you pay."}
     </p>
   </div> : undefined;
   const afterSummary = reviewMode && phonePreviewEnabled ? <section className={styles.checkoutAction} aria-label="Development preview">
@@ -474,12 +491,12 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
   </section> : undefined;
   const content = <section aria-label={reviewMode ? "Review checkout details" : "Checkout details"} className="grid min-w-0 gap-5">
       {placed ? <div className="grid gap-3">
-        <p role="status" className="wrap-anywhere">Order {placed.number} was placed.</p>
+        <p role="status" className="wrap-anywhere">Checkout reference · {placed.number}</p>
         <Button asChild variant="customer-primary" size="customer" className="w-fit">
-          <Link href={placed.href}>View order</Link>
+          <Link href={placed.href}>{placed.href.startsWith("/cart?") ? "View awaiting deposit" : "View order"}</Link>
         </Button>
       </div> : <>
-        {reviewMode && <div ref={reviewHeading} tabIndex={-1} aria-label="Order review">
+        {reviewMode && !liveReview && <div ref={reviewHeading} tabIndex={-1} aria-label="Order review">
           <CheckoutReviewDetails name={recipient.recipientName.trim()} phone={phonePreview.phone ?? recipient.recipientPhone}
             email={recipient.recipientEmail.trim()} phoneVerified={phonePreviewEnabled && phonePreview.verified} emailVerified={emailVerified}
             receiving={fulfillmentMode} deliveryAddress={delivery?.display}
@@ -661,7 +678,7 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
           </Collapsible.Root>
           </section>
           </div>
-          {!guest && preP1Notice && <fieldset disabled={formDisabled}
+          {!liveReview && !guest && preP1Notice && <fieldset disabled={formDisabled}
             className="grid min-w-0 gap-2 border-b border-customer-border/35 pb-3">
             <legend className="mb-2 text-base font-semibold wrap-anywhere">{preP1Notice.title}</legend>
             <p className="wrap-anywhere text-sm leading-relaxed text-shop-body">{preP1Notice.paragraphs[0]}</p>
@@ -696,6 +713,22 @@ export function CartPlaceOrder({ scope, draftKey, ticket: originalTicket, preP1N
         </form>
       </>}
   </section>;
+  if (liveReview && !placed) {
+    const disabled = pending || Boolean(blocked);
+    return <DepositPresentation result={review} complete={false} back={() => editDetails("contact")} locked={locked}
+      thumbnail={item => <CheckoutRingThumbnail design={item.design} materialName={item.material} />}>
+      <div ref={reviewHeading} tabIndex={-1} className={deposit.payment}>
+        {content}
+        {blocked && <p role="status">{blocked}</p>}
+        <Button type="submit" form={formId} variant="customer-primary" className={deposit.primary}
+          disabled={disabled} pending={operation === "place"} pendingLabel="Saving…">
+          {retry ? "Retry checkout" : reviewedTotal !== undefined ? "Accept price & pay deposit" : "Pay deposit"} <ArrowRight aria-hidden />
+        </Button>
+        <Button type="submit" form={formId} value="later" variant="customer-secondary" size="customer-lg"
+          disabled={disabled}>Save to Awaiting Deposit</Button>
+      </div>
+    </DepositPresentation>;
+  }
   return frame({ stage, content, action, afterSummary, previewPricing,
     receiving: fulfillmentMode === "PICKUP" ? "pickup" : fulfillmentMode === "DELIVERY" && delivery ? "delivery" : undefined,
     onBack: reviewMode && !locked && !placed && !phonePreview.action ? () => editDetails("contact") : undefined });

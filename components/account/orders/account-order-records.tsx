@@ -62,13 +62,13 @@ function Records<T>({ title, record, children, defaultOpen }: {
   return <OrderDisclosure title={title} defaultOpen={defaultOpen} borderless>{content}</OrderDisclosure>;
 }
 
-export function NextPayment({ orderId, record, refresh, emphasized = true, onPaymentConfirmed }: {
-  orderId: string; record: AccountOrderView["nextPayment"]; refresh: () => void; emphasized?: boolean;
+export function NextPayment({ orderId, record, refresh, deliveryHold, emphasized = true, onPaymentConfirmed }: {
+  orderId: string; record: AccountOrderView["nextPayment"]; deliveryHold?: { date: string; payBy: string }; refresh: () => void; emphasized?: boolean;
   onPaymentConfirmed?: (payment: PaymentConfirmation) => void;
 }) {
   if (record.state === "absent" || (record.state === "ready" && record.value.amountDue <= 0)) return null;
   if (record.state === "ready" && record.value.canPay && record.value.currency === "VND") {
-    return <OrderPayOsPayment key={orderId} scope="account" orderId={orderId} due={record.value}
+    return <OrderPayOsPayment key={orderId} scope="account" orderId={orderId} due={record.value} deliveryHold={deliveryHold}
       emphasized={emphasized} onAccessExpired={refresh} onOrderUpdated={refresh} onPaymentConfirmed={onPaymentConfirmed} />;
   }
   return (

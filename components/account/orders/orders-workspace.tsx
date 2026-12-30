@@ -5,6 +5,7 @@ import { z } from "zod";
 import { AccountOrders } from "@/components/account/account-orders";
 import { GuestOrders } from "@/components/account/guest-orders";
 import { readOrderStatusSelection } from "@/lib/account-orders";
+import { depositCartHref } from "@/lib/orders/mainflow";
 import { guestClaimsReturn } from "@/lib/orders/order-return";
 import { gsap, useGSAP } from "@/lib/gsap-setup";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
@@ -27,7 +28,7 @@ export function OrdersWorkspace({ guestEnabled }: { guestEnabled: boolean }) {
   const ringViewKey = ringId && !claim ? "ring" : ringId;
   const key = [orderId, ringViewKey, claim, deliveryNoticeId].join("/");
   const paymentRequested = Boolean(orderId && params.getAll("task").length === 1 && params.get("task") === "payment");
-  const returnTo = guest && !orderId && params.getAll("return").length === 1 ? guestClaimsReturn(params.get("return") ?? undefined) : undefined;
+  const returnTo = guest && !orderId && params.getAll("return").length === 1 ? (params.get("return") === "deposit" ? depositCartHref(true) : guestClaimsReturn(params.get("return") ?? undefined)) : undefined;
 
   useGSAP(() => {
     const content = detail.current;

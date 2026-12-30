@@ -1,35 +1,40 @@
 "use client";
 
+import { ArrowRight, Fingerprint } from "lucide-react";
+import styles from "./deposit.module.css";
 import { useEffect, useState } from "react";
 import { OrderPayOsPayment, useDepositReturn, type PaymentConfirmation } from "@/components/account/order-pay-os-payment";
 import { Button } from "@/components/ui/button";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
-import { FolioBill, FolioPaper, type FolioItem } from "@/components/ui/folio";
+import type { FolioItem } from "@/components/ui/folio";
 import { FolioBillDialog } from "@/components/ui/folio-dialogs";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
 import { guestInvoiceViewSchema, guestOrderViewSchema } from "@/lib/guest-orders";
 import { accountOrderViewSchema } from "@/lib/account-orders";
 import { readCheckoutDepositReceipt } from "@/lib/catalog/checkout-deposit-receipt";
-import { engravingNames, hasFingerprint, productDeposit } from "@/lib/orders/mainflow";
+import { readInitialDeposit } from "@/lib/orders/initial-deposit";
+import { belongsInOrders, depositCartHref, engravingNames, hasFingerprint, productDeposit } from "@/lib/orders/mainflow";
 import type { DesignPreviewDescriptor } from "@/lib/catalog/design-thumbnail";
-import type { FolioDocument } from "@/lib/ui/folio-document";
-import { CheckoutFrame } from "./checkout-frame";
-import { CheckoutComplete } from "./checkout-complete";
+import { DepositPresentation } from "./deposit-presentation";
 import { CheckoutRingThumbnail } from "./checkout-summary";
-import styles from "./checkout.module.css";
 
 type DepositRing = FolioItem & { design?: DesignPreviewDescriptor; material?: string; service?: string };
-type DepositOrder = { reference: string; items: DepositRing[]; canPay: boolean; productTotal: number | null; pickup: boolean; estimatedDeliveryFee?: number; due: number | null };
+export type DepositOrder = {
+  contact?: { name: string; phone: string; email: string; address?: string; store?: string };
+  deposited: boolean; reference: string; items: DepositRing[]; canPay: boolean; productTotal: number | null; fulfillmentMode?: string | null; estimatedDeliveryFee?: number; due: number | null };
 
-export function CheckoutDeposit({ orderId, scope }: { orderId: string; scope: "guest" | "account" }) {
+export function CheckoutDeposit({ orderId, scope, initial }: { initial?: DepositOrder; orderId: string; scope: "guest" | "account" }) {
   const [result, setResult] = useState<DepositOrder | null>();
   const [paid, setPaid] = useState<PaymentConfirmation>();
   const [invoiceBalance, setInvoiceBalance] = useState<number>();
   const [issuedReceipt, setIssuedReceipt] = useState<{ attemptId: string; reference: string; amount: number; issuedAt: string }>();
   const [reload, setReload] = useState(0);
+  const bag = depositCartHref(scope === "guest", orderId);
   const orderHref = `/orders?${new URLSearchParams({ order: orderId, ...(scope === "guest" && { view: "guest" }) })}`;
   const recovered = useDepositReturn(scope, orderId, Boolean(result && !paid));
-  const accepted = paid?.stage === "DEPOSIT_P1" ? paid : recovered;
+  const confirmation = paid?.stage === "DEPOSIT_P1" ? paid : recovered;
+  const accepted = confirmation && result?.productTotal && confirmation.amount === productDeposit(result.productTotal)
+    ? confirmation : undefined;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -43,23 +48,23 @@ export function CheckoutDeposit({ orderId, scope }: { orderId: string; scope: "g
       if (scope === "guest") {
         const parsed = guestOrderViewSchema.safeParse(payload).data;
         setResult(parsed?.order.id === orderId ? {
-          reference: parsed.order.orderNo,
+          deposited: belongsInOrders(parsed.order), reference: parsed.order.orderNo,
           items: parsed.rings.map(({ itemNo, templateName, materialName, targetSize, preview }) => ({
             id: String(itemNo), name: templateName, material: materialName, design: preview, quantity: 1, amount: parsed.rings.length === 1 ? parsed.order.productTotal ?? null : null, omitMissingPrice: true,
             metadata: [materialName, targetSize && `Size ${targetSize}`].filter((value): value is string => Boolean(value)),
           })),
-          canPay: Boolean(parsed.paymentsAvailable && parsed.order.status === "AWAITING_P1" && !parsed.order.productionWait),
+          canPay: Boolean(!parsed.order.depositVerified && parsed.paymentsAvailable && (!parsed.cancellation || parsed.cancellation.status === "REJECTED") && parsed.order.status === "AWAITING_P1" && !parsed.order.productionWait),
           productTotal: parsed.order.productTotal ?? null,
-          pickup: parsed.order.fulfillmentMode === "PICKUP", estimatedDeliveryFee: parsed.order.estimatedDeliveryFee,
-          due: parsed.order.productTotal && parsed.order.status === "AWAITING_P1" ? productDeposit(parsed.order.productTotal) : null,
+          fulfillmentMode: parsed.order.fulfillmentMode, estimatedDeliveryFee: parsed.order.estimatedDeliveryFee,
+          due: !parsed.order.depositVerified && parsed.order.productTotal && parsed.order.status === "AWAITING_P1" ? productDeposit(parsed.order.productTotal) : null,
         } : null);
       } else {
         const parsed = accountOrderViewSchema.safeParse(payload).data;
         if (parsed?.order.id !== orderId) { setResult(null); return; }
-        const payment = parsed.nextPayment.state === "ready" && parsed.nextPayment.value.stage === "DEPOSIT_P1" ? parsed.nextPayment.value : undefined;
-        const canPay = parsed.order.status === "AWAITING_P1" && Boolean(payment?.canPay);
+        const payment = readInitialDeposit(parsed, orderId, Date.now());
+        const canPay = !!payment && ("due" in payment || payment.state === "pending");
         setResult({
-          reference: parsed.order.orderNo,
+          deposited: belongsInOrders(parsed.order), reference: parsed.order.orderNo,
           items: parsed.rings.map(({ id, templateName, materialName, targetSize, personalizationPackage, preview }) => ({
             id, name: templateName, material: materialName, design: preview, quantity: 1, amount: parsed.rings.length === 1 ? parsed.order.productTotal ?? null : null, omitMissingPrice: true, service: personalizationPackage,
             metadata: [materialName, targetSize && `Size ${targetSize}`,
@@ -67,8 +72,8 @@ export function CheckoutDeposit({ orderId, scope }: { orderId: string; scope: "g
           })),
           canPay,
           productTotal: parsed.order.productTotal ?? null,
-          pickup: parsed.order.fulfillmentMode === "PICKUP", estimatedDeliveryFee: parsed.order.estimatedDeliveryFee,
-          due: canPay && payment?.currency === "VND" ? payment.amountDue : null,
+          fulfillmentMode: parsed.order.fulfillmentMode, estimatedDeliveryFee: parsed.order.estimatedDeliveryFee,
+          due: canPay && parsed.order.productTotal ? productDeposit(parsed.order.productTotal) : null,
         });
       }
     };
@@ -115,44 +120,40 @@ export function CheckoutDeposit({ orderId, scope }: { orderId: string; scope: "g
     return () => controller.abort();
   }, [attemptId, acceptedAmount, orderId, orderReference, scope]);
 
-  function thumbnail({ id }: FolioItem) {
-    const item = result?.items.find((ring) => ring.id === id);
-    return item?.design ? <CheckoutRingThumbnail design={item.design} materialName={item.material} /> : null;
-  }
-  if (accepted && result) {
-    const receipt = issuedReceipt?.attemptId === accepted.attemptId ? issuedReceipt : undefined;
-    const fingerprint = result.items.some(({ service }) => hasFingerprint(service));
-    const guidance = fingerprint
-      ? "Visit Memora for fingerprint capture. Then adjust only the scale and rotation and submit each fingerprint once."
-      : "Your design is locked. Track production in your order and settle the balance after quality checks.";
-    return <CheckoutFrame stage="complete" orderHref={orderHref}>
-      <CheckoutComplete reference={result.reference} animationKey={accepted.attemptId} orderHref={orderHref}
-        paid={accepted.amount} remaining={invoiceBalance} guidance={guidance}
-        products={result.items.map((item) => ({ id: item.id, name: item.name, thumbnail: thumbnail(item) }))}
-        documentAction={receipt && <FolioBillDialog title="Payment receipt" items={[]}
+  const receipt = accepted && issuedReceipt?.attemptId === accepted.attemptId ? issuedReceipt : undefined;
+  const matching = initial && result && initial.reference === result.reference && initial.productTotal === result.productTotal &&
+    initial.fulfillmentMode === result.fulfillmentMode && initial.items.length === result.items.length;
+  const display = matching ? { ...result, contact: initial.contact, items: initial.items } : result === undefined ? initial : result;
+  const fingerprint = display?.items.some(({ service }) => hasFingerprint(service));
+  const complete = Boolean(result && (accepted || result.deposited));
+
+  return <DepositPresentation result={display} complete={complete} back={complete ? scope === "guest" ? "/orders?view=guest" : "/orders" : bag}
+    paid={accepted?.amount} remaining={invoiceBalance}
+    thumbnail={(item) => item.design && <CheckoutRingThumbnail design={item.design} materialName={item.material} />}>
+    {complete && result ? <>
+      {fingerprint ? <div className={styles.visit}><Fingerprint aria-hidden /><div>
+        <strong>Next, visit Memora for your fingerprint.</strong>
+        {display?.contact?.store && <p>{display.contact.store}</p>}
+        <p>After capture, check the scale and rotation in Studio, then submit your print.</p>
+      </div></div> : <p>Follow your rings through production and check {result.fulfillmentMode === "PICKUP" ? "pickup" : "delivery"} updates in Orders.</p>}
+      <div className="flex flex-wrap gap-3">
+        <Button asChild variant="customer-primary" size="customer"><Link className={styles.primary} href={orderHref}>View order <ArrowRight aria-hidden /></Link></Button>
+        {receipt && <FolioBillDialog title="Payment receipt" items={[]}
           document={{ kind: "issued-receipt", orderReference: result.reference, receiptReference: receipt.reference,
             receivedAmount: receipt.amount, issuedAt: receipt.issuedAt }}
-          trigger={<Button variant="customer-secondary" size="customer">View receipt</Button>} />} />
-    </CheckoutFrame>;
-  }
-  const document: FolioDocument | undefined = !result ? undefined : {
-    kind: "placed-order", orderReference: result.reference, productTotal: result.productTotal, amountDue: result.due,
-    pickup: result.pickup, estimatedDeliveryFee: result.estimatedDeliveryFee,
-  };
-  const summary = document && result ? <FolioBill compact title="Order summary" items={result.items} thumbnail={thumbnail} document={document} />
-    : <FolioPaper><h2 className={styles.sectionTitle}>Order summary</h2><p>Order details are unavailable.</p></FolioPaper>;
-
-  return <CheckoutFrame stage="review" orderHref={orderHref} orderSummary={summary} loading={result === undefined}>
-    <div className={`${styles.formSection} grid gap-4`}>
-      {result === undefined ? <p role="status" className="text-sm text-customer-muted">Checking your order…</p>
-        : result?.canPay ? <OrderPayOsPayment orderId={orderId} scope={scope} checkoutFlow emphasized={false} onPaymentConfirmed={setPaid} />
-          : <CustomerNotice tone="neutral">Open Order Detail to check the latest payment status.</CustomerNotice>}
-      {result !== undefined && <div className="flex flex-wrap gap-2">
-        <Button asChild variant="customer-secondary" size="customer"><Link href={orderHref}>View order</Link></Button>
-        {!result?.canPay && <Button type="button" variant="customer-tertiary" size="customer" onClick={() => {
-          setResult(undefined); setReload((value) => value + 1);
-        }}>Refresh status</Button>}
-      </div>}
-    </div>
-  </CheckoutFrame>;
+          trigger={<Button variant="customer-secondary" size="customer">View receipt</Button>} />}
+      </div>
+    </> : result === undefined ? <p role="status">Checking your order…</p>
+      : result?.canPay && result.due != null ? <OrderPayOsPayment orderId={orderId} scope={scope} checkoutFlow emphasized={false}
+        startDeposit={Boolean(matching && initial?.due === result.due && reload === 0)}
+        saveHref={bag}
+        due={{ stage: "DEPOSIT_P1", amountDue: result.due, currency: "VND" }}
+        onPaymentConfirmed={setPaid} />
+        : <>
+          <CustomerNotice tone="neutral">Return to your shopping bag to check the deposit status.</CustomerNotice>
+          <Button type="button" variant="customer-secondary" size="customer" onClick={() => {
+            setResult(undefined); setReload((value) => value + 1);
+          }}>Refresh status</Button>
+        </>}
+  </DepositPresentation>;
 }

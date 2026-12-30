@@ -38,3 +38,22 @@ export const engravingNames = {
   FINGERPRINT_SOUNDWAVE: "Fingerprint · SoundWave",
   FINGERPRINT_SOUNDWAVE_TEXT: "Fingerprint · SoundWave · Text",
 } as const;
+
+// Only these workflow states imply the deposit has already been verified.
+// Cancellation alone is ambiguous: it can also happen during checkout.
+const postDeposit = new Set([
+  "DEPOSIT_PAID", "AWAITING_FINGERPRINT", "DESIGN_IN_PROGRESS", "PRODUCTION_AUTHORIZED", "IN_PRODUCTION",
+  "QUALITY_CHECK", "QC_PASSED", "READY_FOR_FULFILLMENT", "READY_FOR_PICKUP", "READY_FOR_HANDOVER",
+  "AWAITING_P3", "WAITING_FOR_RESCHEDULE", "IN_TRANSIT", "OUT_FOR_DELIVERY", "DELIVERY_FAILED", "COMPLETED",
+]);
+
+export function belongsInOrders(order: { status: string; depositVerified?: boolean }) {
+  return order.status !== "AWAITING_P1" && (order.depositVerified ?? postDeposit.has(order.status));
+}
+
+export function depositCartHref(guest: boolean, checkout?: string) {
+  const params = new URLSearchParams({ tab: "deposit" });
+  if (guest) params.set("view", "guest");
+  if (checkout) params.set("checkout", checkout);
+  return "/cart?" + params;
+}

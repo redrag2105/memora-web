@@ -147,7 +147,7 @@ async function matrix(page, width, height) {
     if (expected) {
       assert.equal(number(await line(checkoutSummary, "Lunar New Year discount").innerText()), expected.campaignDiscount);
       assert.equal(number(await line(checkoutSummary, /Merchandise estimate \(excludes delivery\)/).innerText()), expected.netMerchandiseTotal);
-      assert.equal(number(await line(checkoutSummary, /Estimated deposit due today/).innerText()), expected.firstDeposit);
+      assert.equal(number(await line(checkoutSummary, /Estimated deposit/).innerText()), expected.firstDeposit);
     }
     await shot(page, `checkout-same-selection-${width}`);
     await page.goBack({ waitUntil: "domcontentloaded" });

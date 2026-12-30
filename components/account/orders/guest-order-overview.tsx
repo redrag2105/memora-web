@@ -40,6 +40,8 @@ export function GuestOrderOverview({ result, selection, load, pending, heading, 
   load: LoadGuestOrder;
 }) {
   const { order } = result;
+  const [hold, setHold] = useState<{ orderId: string; date: string; payBy: string }>();
+  const deliveryHold = order.fulfillmentMode === "DELIVERY" && hold?.orderId === order.id ? hold : undefined;
   const [confirmedHere, setConfirmation] = useState<PaymentConfirmation>();
   const recoveredDeposit = useDepositReturn("guest", order.id, !confirmedHere && order.status !== "AWAITING_P1");
   const confirmation = confirmedHere ?? recoveredDeposit;
@@ -57,28 +59,26 @@ export function GuestOrderOverview({ result, selection, load, pending, heading, 
   const finance = summary ? quoteFinance(summary) : order.productTotal ? { label: "Ring total", amount: order.productTotal, currency: "VND" } : undefined;
   const cancellation = <OrderCancellationRequest key={`request-${order.id}`} actor="guest" orderId={order.id}
     orderStatus={order.status} current={result.cancellation} panelClass={panelClass} />;
-  const { paymentPrimary, handoverFirst: priorityHandover } = orderActionPresentation({
-    quote: false, payment: Boolean(showPayment), handover: handover && order.status === "READY_FOR_HANDOVER",
+  const { handoverFirst: priorityHandover } = orderActionPresentation({
+    quote: false, payment: Boolean(showPayment), handover,
   });
-  const receiving = handover && <OrderHandover order={order} scope="guest" pickupAvailable={result.storeHandoverStatusAvailable}
+  const receiving = handover && <OrderHandover onHold={setHold} order={order} scope="guest" pickupAvailable={result.storeHandoverStatusAvailable}
     buttonClass={buttonClass} onGuestAccessExpired={() => load(selection, false)} onOrderUpdated={() => load(selection, false)} />;
   const productionProof = authorization && <OrderProductionAuthorization key={`production-${order.id}`} orderId={order.id} scope="guest"
     buttonClass={buttonClass} panelClass="" showTitle={false} onGuestAccessExpired={() => load(selection, false)} />;
   const productionWait = !activeCancellation && order.productionWait;
-  const priority = confirmation || activeCancellation || showPayment || priorityHandover || productionWait ? <>
+  const priority = confirmation || activeCancellation || productionWait ? <>
     {confirmation && <PaymentConfirmed payment={confirmation} order={{ reference: order.orderNo }} />}
     {activeCancellation && <div id="order-cancellation" className="scroll-mt-24">{cancellation}</div>}
     {productionWait && <OrderProductionWaitNotice wait={productionWait} />}
-    {showPayment && <OrderPayOsPayment key={order.id} orderId={order.id} scope="guest" emphasized={paymentPrimary} disabled={pending}
-      onAccessExpired={() => load(selection, false)} onOrderUpdated={() => load(selection, false, true)} onPaymentConfirmed={setConfirmation} />}
-    {priorityHandover && receiving}
   </> : undefined;
 
   return <OrderDetailLayout key={order.id} order={order} back={back} heading={heading} priority={priority} pieces={result.rings}
-    hasHandover={handover} receiving={!priorityHandover && receiving}
-    directPayment={Boolean(showPayment && order.status === "AWAITING_P1" && !confirmation && !activeCancellation && !productionWait)}
+    hasHandover={handover} receiving={receiving}
+    payment={showPayment && <OrderPayOsPayment deliveryHold={deliveryHold} key={order.id} orderId={order.id} scope="guest" emphasized={false} disabled={pending}
+      onAccessExpired={() => load(selection, false)} onOrderUpdated={() => load(selection, false, true)} onPaymentConfirmed={setConfirmation} />}
     nextAction={confirmation ? "View confirmation" : activeCancellation ? "View cancellation" : productionWait ? "View update" :
-      showPayment ? "Review payment" : priorityHandover ? "Receiving details" : undefined}
+      priorityHandover ? "Receiving details" : undefined}
     finance={finance} personalized={false}
     invoice={result.invoiceAvailable && <InvoiceDocument>
         <button type="button" aria-haspopup="dialog" className={`${primaryAction} mt-3`} disabled={pending}

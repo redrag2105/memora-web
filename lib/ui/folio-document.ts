@@ -51,14 +51,14 @@ export function folioDocumentRows(document: FolioDocument): readonly TotalLine[]
         estimatedOrderTotal === null
           ? { id: "net-merchandise", label: "Merchandise estimate (excludes delivery)", amount: netMerchandiseTotal, priceStyle: "total" }
           : { id: "total", label: "Estimated order total", amount: estimatedOrderTotal, priceStyle: "total" },
-        { id: "deposit", label: `Estimated deposit due today · ${depositPercent}%`, amount: firstDeposit, emphasis: true, priceStyle: "deposit" },
+        { id: "deposit", label: `Estimated deposit · ${depositPercent}%`, amount: firstDeposit, emphasis: true, priceStyle: "deposit" },
         ...(remainingBalance === null ? [] : [{ id: "remaining", label: "Estimated remaining balance", amount: remainingBalance }]),
       ];
     }
     case "reviewed-quote":
       return [...document.lines, { id: "total", label: document.provisional ? "Estimated total" : "Reviewed total", amount: document.reviewedTotal, emphasis: !document.depositEstimate, priceStyle: "total" },
         ...(document.depositEstimate ? [
-          { id: "deposit", label: "Estimated deposit due today", amount: document.depositEstimate.amount, emphasis: true, priceStyle: "deposit" as const },
+          { id: "deposit", label: "Estimated deposit", amount: document.depositEstimate.amount, emphasis: true, priceStyle: "deposit" as const },
           { id: "remaining", label: "Estimated balance", amount: document.depositEstimate.remaining },
         ] : [])];
     case "placed-order": {
@@ -68,7 +68,7 @@ export function folioDocumentRows(document: FolioDocument): readonly TotalLine[]
       if (amountDue === null || productTotal === null) return rows;
       rows.push(
         { id: "due", label: "Deposit due (50%)", amount: amountDue, emphasis: true },
-        { id: "delivery", label: pickup ? "Store pickup" : "Estimated delivery · not due today",
+        { id: "delivery", label: pickup ? "Store pickup" : "Estimated delivery · excluded from deposit",
           amount: fee ?? null, unavailableLabel: "To be confirmed", zeroLabel: "Free" },
         { id: "remaining", label: fee === undefined ? "Balance before delivery fee" : "Estimated balance after deposit",
           amount: productTotal - amountDue + (fee ?? 0) },

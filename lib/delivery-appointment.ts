@@ -3,6 +3,8 @@ import { deliveryProgress } from "./delivery-qr.ts";
 
 const id = z.uuid().transform((value) => value.toLowerCase());
 const day = z.iso.date();
+const slot = z.enum(["AM", "PM", "FLEXIBLE"]);
+const availability = z.record(day, z.array(slot).max(3));
 const point = z.object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) });
 const snapshot = z.string().regex(/^[a-f0-9]{64}$/);
 const timestamp = z.iso.datetime({ offset: true });
@@ -17,11 +19,12 @@ export const deliverySettlement = z.object({ statusCode: z.literal(200), data: z
 
 export const deliveryAppointmentQuery = z.strictObject({ order: id });
 export const deliveryAppointmentInput = z.strictObject({
-  orderId: id, date: day, expectedAppointmentId: id.nullable(), requestId: id, snapshot,
+  orderId: id, date: day, timeWindow: slot.optional(), expectedAppointmentId: id.nullable(), requestId: id, snapshot,
 });
 export const deliveryAppointmentProgress = deliveryProgress.extend({
   data: deliveryProgress.shape.data.extend({
     deliveryAppointment: appointment.optional(),
+    availableDeliveryWindows: availability.optional(),
     availableDeliveryDates: z.array(day).max(31).default([]),
     deliveryAddress: point.optional(),
     deliveryChange: z.object({ status: z.enum(["PENDING", "APPROVED", "REJECTED"]) }).optional(),
@@ -31,6 +34,7 @@ export const deliveryAppointmentProgress = deliveryProgress.extend({
 });
 export const deliveryAppointmentReceipt = z.object({ statusCode: z.literal(200), data: appointment });
 export const deliveryAppointmentBooking = z.object({ dates: z.array(day).min(1).max(31), expectedAppointmentId: id.nullable(), snapshot,
+  windows: availability.optional(),
   freeRebook: z.literal(true).optional(),
   holdForPayment: z.literal(true).optional(),
 });
@@ -45,13 +49,16 @@ export const deliveryWindowResult = z.object({ response: windowAnswer, responded
 export const deliveryWindowReceipt = z.object({ statusCode: z.literal(200), data: deliveryWindowResult.extend({
   appointmentId: id, requestId: id,
 }) });
-export const deliveryAppointmentView = z.object({ date: day.nullable(), booking: deliveryAppointmentBooking.nullable(),
+export const deliveryAppointmentView = z.object({ date: day.nullable(), scheduleLocked: z.literal(true).optional(), timeWindow: timeWindow.optional(), booking: deliveryAppointmentBooking.nullable(),
   payBy: timestamp.optional(),
+  // Optional display-only values for the authorized order view. Never infer them from the account profile.
+  addressLabel: z.string().trim().min(1).max(400).optional(),
+  recipientLabel: z.string().trim().min(1).max(200).optional(),
   window: z.object({ noticeId: id, timeWindow, respondBy: timestamp,
     review: z.object({ appointmentId: id, snapshot }).optional(),
   }).optional(),
 });
-export const deliveryAppointmentResult = z.object({ date: day, payBy: timestamp.optional() });
+export const deliveryAppointmentResult = z.object({ date: day, timeWindow: timeWindow.optional(), payBy: timestamp.optional() });
 
 export type DeliveryAppointmentInput = z.infer<typeof deliveryAppointmentInput>;
 export type DeliveryAppointmentView = z.infer<typeof deliveryAppointmentView>;
