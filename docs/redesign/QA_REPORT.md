@@ -1,5 +1,38 @@
 # Renaissance milestone QA
 
+## Deposit review, PayOS and receipt · 2026-12-30
+
+- Checked production checkout with intercepted account and guest sessions, including guest email verification, editing details, two personalized rings, opening a transfer, saving without a payment request and returning to the correct Cart tab.
+- Tested Cart resumption at 1920, 1534, 1024, 768, 390 and 320 px on Edge. Closing and reopening reused the pending transfer. A mismatched amount blocked payment. Invalid QR data fell back to PayOS. Expired links disappeared and reload did not create another transaction.
+- Updated 24 current captures including consent and guest invoice. Compared desktop and phone captures for Cart resumption on Next dev and Webpack production. Verified the comparison slider from both Current and Archive. TypeScript, production build, targeted lint and 750 Node tests passed.
+- Synthetic local data only. No real charge, bank transfer, live OTP or fulfillment action.
+
+## Order details and handover · 2026-12-30
+
+- Applied Handover Code G and Schedule Delivery D to the shared home delivery dialogs. Updated nine current gallery images for first booking, rescheduling and handover at 1920, 390 and 320 px.
+- Tested the dialogs in Edge at 1920, 1534, 390 and 320 px on local Next dev and Webpack production with intercepted synthetic data. Checked that changing the selected date clears the window, confirmation sends the new date and window, and Escape removes the handover code.
+- OpenCV and ZXing read the six-digit test value from all four dev viewport captures and matched ten separately rendered synthetic codes including leading zeroes. Physical camera scanning and integration with a new backend are unverified.
+
+- Captured 77 PNGs from synthetic orders and preserved 60 previous versions. The gallery includes separate views for initial booking, rescheduling, the cutoff, changing a recipient and presenting the delivery QR.
+- Checked the recipient, schedule and handover dialogs at 1920, 1534, 390 and 320 px. Verified that closing the handover dialog removes the digits, changing the schedule sends the selected day and window, and expanding Production record leaves Order activity visible.
+- Checked the account and guest balance actions with intercepted PayOS responses. No real payment, handover, schedule change or fingerprint upload was made.
+- 750 Node tests passed. The delivery tests cover both scopes, missing and unoffered windows, the 30-day limit and a paid booking at 15:59:59 and 16:00 Vietnam time the day before delivery.
+
+## Deposit stationery and delivery changes · 2026-12-30
+
+- Edge with isolated synthetic account and guest data on Next dev and the local Webpack production build. Tested widths from 320 to 1920 px, Escape and focus return, cancellation without a payment request, one submitted snapshot, transfer opening, matching confirmation and a mismatched amount. No external transfer or real PayOS checkout was performed.
+- For a booked home delivery, checked that the replacement fields stay hidden until requested, cancellation discards the edits and reopening starts clean. Expanded and collapsed Production record while the activity list remained visible.
+- 748 Node tests, TypeScript, focused ESLint and the Webpack build passed. The 12 desktop and phone payment captures retained the same pixel dimensions across both builds. The largest mean absolute RGB channel difference was 0.262 on a 0–255 scale.
+- Published 18 PNGs, verified byte for byte, including six order detail captures. Archived 14 originals. Checked comparison in both directions at 1920 and 390 px, the gallery at six widths and all 62 ribbon captures. The refreshed ZIP contains the same 860 PNG entries.
+
+## Cart and Orders · 2026-12-30
+
+All 748 Node tests passed. TypeScript and ESLint on the changed source passed. Compared 94 published PNGs with the browser captures byte for byte. Five pre-deposit detail captures moved to the archive. The gallery check passed at 1920, 1440, 900, 640, 390 and 320 px across 842 images, including the ribbon check on 62 timeline captures.
+
+- Verified mixed paid and unpaid lists, pending-only lists, empty states, direct unpaid links and the Guest OTP round trip in Edge using isolated fixtures. Covered desktop at 1920 px and mobile at 390 px. No real email or payment was sent.
+- Captured active, pending, failed and expired deposit states. Guest and account checkout both returned to the correct scope. Captured draft, request, feasibility, pricing, quote decisions and expiration in My Designs. The preview check exercised request, reply, renewal and navigation to checkout using synthetic records.
+- The new quotation service has not been announced. Production authorization, fulfillment and payment settlement remain outside the browser fixture. Reproduce the preview from [Shopping workspace](../mf01/SHOPPING_WORKSPACE.md).
+
 ## Checkout review and Cart integration · 2026-12-30
 
 Eight new Customer and Guest checkout captures at 1920 and 390 px show the deposit review and confirmation with fixture data. A product total of 7,250,000 VND yields a deposit of 3,625,000 VND. The estimated fee of 50,000 VND is due later and brings the estimated balance to 3,675,000 VND. All eight gallery files matched their capture hashes.

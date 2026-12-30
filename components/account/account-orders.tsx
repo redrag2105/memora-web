@@ -18,6 +18,8 @@ import { OrderDetailSkeleton } from "./orders/order-detail-layout";
 import { actionClass } from "./orders/account-order-records";
 import { OrderGallery } from "@/components/account/orders/order-gallery";
 import { OrderGalleryLoading, RingFolioLoading } from "@/components/account/orders/order-gallery-loading";
+import { CheckoutReturn } from "./orders/checkout-return";
+import { belongsInOrders } from "@/lib/orders/mainflow";
 import { fetchOrderView, readOrderSnapshots } from "@/components/account/orders/order-gallery-client";
 import { OrderMessage, OrderRetry } from "./orders/order-access";
 import { backToOrderGallery, navigateAccountOrderSubview, writeGalleryQuery } from "@/components/account/orders/order-gallery-navigation";
@@ -350,6 +352,8 @@ export function AccountOrders({ guestOrdersEnabled = false, initialSelection, de
       <Link href={deliveryNoticeOrderHref(selection.orderId, deliveryNoticeId, true)}>Verify a guest order</Link>}
     {selection.orderId ? backButton() : guestLink}
   </OrderMessage>;
+  if ((view.state === "order" || view.state === "ring" || view.state === "payment") && !belongsInOrders(view.result.order))
+    return <CheckoutReturn guest={false} checkout={view.result.order.id} pending={view.result.order.status === "AWAITING_P1"} />;
   if (view.state === "list") return <>
     <GuestOrderSyncLink returnTo="/orders" />
     {refreshFailed && <CustomerState title="Could not refresh orders" description={unavailable} error>

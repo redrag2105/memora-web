@@ -14,6 +14,12 @@
   visibility:hidden;
 }
 
+@media (max-width: 42rem) {
+  :global(body):has([data-order-detail] [data-order-action-visible]) .launcherGroup[data-context="order"]:not(:focus-within) {
+    visibility: hidden;
+  }
+}
+
 .launcherGroup[data-context="studio"] {
   --concierge-edge: max(.65rem, env(safe-area-inset-right));
 }

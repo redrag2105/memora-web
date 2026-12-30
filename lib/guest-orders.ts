@@ -69,7 +69,7 @@ export const guestInvoiceViewSchema = z.object({
   ]),
 });
 export const guestOrderViewSchema = z.object({
-  order: z.object({ id, orderNo: label, status: label, createdAt: date, updatedAt: date, fulfillmentMode: label.nullish(),
+  order: z.object({ depositVerified: z.boolean().optional(), id, orderNo: label, status: label, createdAt: date, updatedAt: date, fulfillmentMode: label.nullish(),
     productTotal: z.int().positive().optional(), estimatedDeliveryFee: z.int().nonnegative().optional().catch(undefined),
     productionWait: orderProductionWaitSchema.optional(), fulfillmentModeChange: fulfillmentModeChangeSchema.optional(),
   }),

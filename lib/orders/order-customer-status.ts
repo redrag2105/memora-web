@@ -16,6 +16,7 @@ const statuses = new Map<string, Status>(Object.entries({
   READY_FOR_PICKUP: { label: "Ready for pickup", tab: "ready", tone: "success" },
   WAITING_FOR_RESCHEDULE: { label: "Choose a new delivery date", tab: "ready", tone: "warning" },
   DELIVERY_FAILED: { label: "Delivery unsuccessful", tab: "progress", tone: "warning" },
+  AWAITING_FINGERPRINT: { label: "Fingerprint needed", tab: "progress", tone: "progress" },
   DESIGN_IN_PROGRESS: { label: "Preparing your order", tab: "progress", tone: "progress" },
   PRODUCTION_AUTHORIZED: { label: "Ready for crafting", tab: "progress", tone: "progress" },
   IN_PRODUCTION: { label: "In production", tab: "progress", tone: "progress" },

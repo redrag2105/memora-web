@@ -1,5 +1,6 @@
 "use client";
 
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Combobox } from "@base-ui/react/combobox";
 import { CircleAlert, MapPin, Search } from "lucide-react";
@@ -205,8 +206,8 @@ export function CheckoutDeliveryAddress({ scope, active: isActive, error, onSear
   </div>;
 }
 
-export function OrderDeliveryAddress({ scope, panelClass, buttonClass, description, orderId }: {
-  scope: Scope; panelClass: string; buttonClass: string; description?: string; orderId?: string;
+export function OrderDeliveryAddress({ scope, panelClass, buttonClass, description, orderId, onSaving }: {
+  scope: Scope; panelClass: string; buttonClass: string; description?: string; orderId?: string; onSaving?: (saving: boolean) => void;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -278,7 +279,7 @@ export function OrderDeliveryAddress({ scope, panelClass, buttonClass, descripti
       <h3 id={`${id}-title`} className="text-lg font-semibold">{orderId ? "Delivery address" : "Home delivery area"}</h3>
       {description && <p className="mt-2 text-sm text-shop-muted">{description}</p>}
       <button type="button" className={`${buttonClass} mt-3`} aria-expanded={open} aria-controls={`${id}-lookup`} onClick={toggle}>
-        {open ? "Close address lookup" : orderId ? "Check or change delivery address" : "Check a delivery address"}
+        {open ? "Close address lookup" : orderId ? "Check or change address" : "Check a delivery address"}
       </button>
       {open && <div id={`${id}-lookup`} className="mt-4 min-w-0 space-y-4" aria-busy={pending !== null}>
         <form className="grid max-w-lg gap-3" onSubmit={submit}>
@@ -290,12 +291,15 @@ export function OrderDeliveryAddress({ scope, panelClass, buttonClass, descripti
           </label>
           {wards && <label className="grid min-w-0 gap-1 text-sm font-medium">
             Ward or commune (optional)
-            <select className={inputClass} value={selectedWard} disabled={pending !== null} onChange={(event) => {
-              setSelectedWard(event.target.value); setView(undefined); setError("");
+            <Select value={selectedWard || "all"} disabled={pending !== null} onValueChange={(ward) => {
+              setSelectedWard(ward === "all" ? "" : ward); setView(undefined); setError("");
             }}>
-              <option value="">All supported wards and communes</option>
-              {wards.wards.map(({ code, nameWithType }) => <option key={code} value={code}>{nameWithType}</option>)}
-            </select>
+              <SelectTrigger className={inputClass} aria-label="Ward or commune"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All supported wards and communes</SelectItem>
+                {wards.wards.map(({ code, nameWithType }) => <SelectItem key={code} value={code}>{nameWithType}</SelectItem>)}
+              </SelectContent>
+            </Select>
           </label>}
           {wardError && <p className="wrap-anywhere text-sm">Ward filters are unavailable. You can still search by address.</p>}
           <div className="flex min-w-0 flex-wrap gap-2">
@@ -328,7 +332,7 @@ export function OrderDeliveryAddress({ scope, panelClass, buttonClass, descripti
               {view.roadDistanceKm !== undefined && <p>Road distance from Store · {distanceFormat.format(view.roadDistanceKm)} km</p>}
             </div>
             {view.review && orderId && scope !== "guest-cart" && pending === null && (
-              <OrderDeliveryAddressChange key={view.review.proof} orderId={orderId} scope={scope} review={view.review} buttonClass={buttonClass} />
+              <OrderDeliveryAddressChange onSaving={onSaving} key={view.review.proof} orderId={orderId} scope={scope} review={view.review} buttonClass={buttonClass} />
             )}
             {view.coverage === "served" && !view.review && orderId && (
               <p>To request a change, search for and select a complete street address.</p>

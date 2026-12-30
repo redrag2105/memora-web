@@ -19,8 +19,8 @@ const statusMessage = {
   REJECTED: "The latest delivery change request was declined.",
 };
 
-export function OrderDeliveryRecipient({ orderId, scope, panelClass, buttonClass }: {
-  orderId: string; scope: "account" | "guest"; panelClass: string; buttonClass: string;
+export function OrderDeliveryRecipient({ orderId, scope, panelClass, buttonClass, onSaving, recipientLabel }: {
+  recipientLabel?: string; orderId: string; scope: "account" | "guest"; panelClass: string; buttonClass: string; onSaving?: (saving: boolean) => void;
 }) {
   const writesBlocked = useOrderWritesBlocked();
   const id = useId();
@@ -29,6 +29,7 @@ export function OrderDeliveryRecipient({ orderId, scope, panelClass, buttonClass
   const [pending, setPending] = useState(false);
   const [retry, setRetry] = useState<DeliveryRecipientChangeInput | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string>();
   const [loaded, setLoaded] = useState(false);
   useEffect(() => () => active.current?.abort(), []);
   useVisibleStatusCheck(`${scope}/${orderId}`, (!loaded || view?.change?.status === "PENDING") && !retry,
@@ -38,6 +39,7 @@ export function OrderDeliveryRecipient({ orderId, scope, panelClass, buttonClass
     if (active.current || (command && writesBlocked)) return;
     const controller = new AbortController();
     active.current = controller;
+    if (command) onSaving?.(true);
     setPending(true);
     setError(null);
     const path = `/api/${scope}/orders/delivery-recipient`;
@@ -59,6 +61,7 @@ export function OrderDeliveryRecipient({ orderId, scope, panelClass, buttonClass
       } else if (command) {
         const change = deliveryRecipientChangeResult.parse(data);
         setRetry(null);
+        setEditingId(undefined);
         setView({ appointment: null, change });
       } else {
         setView(deliveryRecipientChangeView.parse(data));
@@ -69,6 +72,7 @@ export function OrderDeliveryRecipient({ orderId, scope, panelClass, buttonClass
         setError(command ? uncertain : unavailable);
       }
     } finally {
+      if (command) onSaving?.(false);
       active.current = null;
       if (!controller.signal.aborted) { setPending(false); setLoaded(true); }
     }
@@ -76,7 +80,7 @@ export function OrderDeliveryRecipient({ orderId, scope, panelClass, buttonClass
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!view?.appointment || retry) return;
+    if (!view?.appointment || editingId !== view.appointment.appointmentId || retry) return;
     const form = new FormData(event.currentTarget);
     const recipient = deliveryRecipient.safeParse({ name: form.get("recipientName"), phone: form.get("recipientPhone") });
     if (!recipient.success) {
@@ -89,15 +93,19 @@ export function OrderDeliveryRecipient({ orderId, scope, panelClass, buttonClass
   return (
     <section className={panelClass} aria-labelledby={`${id}-title`}>
       <h3 id={`${id}-title`} className="text-lg font-semibold">Delivery recipient</h3>
+      {recipientLabel && !view?.change && <p className="text-sm">{recipientLabel}</p>}
       {view?.change && <p role="status" className="mt-2 text-sm">{statusMessage[view.change.status]}</p>}
       {error && <p role="alert" className="mt-2 wrap-anywhere text-sm text-red-800">{error}</p>}
       {retry ? (
         <button type="button" className={`${buttonClass} mt-3`} disabled={pending || writesBlocked} onClick={() => void perform(retry)}>
           {pending ? "Checking…" : "Check and retry the same request"}
         </button>
+      ) : view?.appointment && editingId !== view.appointment.appointmentId ? (
+        <button type="button" className={`${buttonClass} mt-3`} disabled={pending || writesBlocked}
+          onClick={() => setEditingId(view.appointment?.appointmentId)}>Change recipient</button>
       ) : view?.appointment ? (
         <form className="mt-3 space-y-3" onSubmit={submit} key={view.appointment.appointmentId}>
-          <p className="text-sm">Request a new recipient for your {view.appointment.date} delivery. The delivery team must approve the change.</p>
+          <p className="text-sm">Request a new recipient for delivery on {new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(view.appointment.date))}. The delivery team must approve the change.</p>
           <label className="grid max-w-sm gap-1 text-sm font-medium">
             New recipient name
             <input name="recipientName" autoComplete="off" maxLength={150} required disabled={pending}
@@ -110,7 +118,7 @@ export function OrderDeliveryRecipient({ orderId, scope, panelClass, buttonClass
           </label>
           <div className="flex flex-wrap gap-2">
             <button type="submit" className={buttonClass} disabled={pending || writesBlocked}>{pending ? "Submitting…" : "Submit recipient change"}</button>
-            <button type="button" className={buttonClass} disabled={pending} onClick={() => { setView(null); setError(null); }}>Close</button>
+            <button type="button" className={buttonClass} disabled={pending} onClick={() => { setEditingId(undefined); setError(null); }}>Cancel</button>
           </div>
         </form>
       ) : (

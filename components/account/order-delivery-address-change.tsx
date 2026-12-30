@@ -20,8 +20,8 @@ type View = { state: "idle" | "checking" } | { state: "review"; appointment: App
   { state: "sending"; command: AddressCommand } | { state: "retry"; command: AddressCommand; error: string } |
   { state: "submitted"; status: keyof typeof statusMessage } | { state: "error"; error: string; canCheckAgain?: boolean };
 
-export function OrderDeliveryAddressChange({ orderId, scope, review, buttonClass }: {
-  orderId: string; scope: "account" | "guest"; review: z.infer<typeof deliveryAddressReview>; buttonClass: string;
+export function OrderDeliveryAddressChange({ orderId, scope, review, buttonClass, onSaving }: {
+  orderId: string; scope: "account" | "guest"; review: z.infer<typeof deliveryAddressReview>; buttonClass: string; onSaving?: (saving: boolean) => void;
 }) {
   const writesBlocked = useOrderWritesBlocked();
   const active = useRef<AbortController | null>(null);
@@ -33,6 +33,7 @@ export function OrderDeliveryAddressChange({ orderId, scope, review, buttonClass
     if (active.current || (command && writesBlocked)) return;
     const controller = new AbortController();
     active.current = controller;
+    if (command) onSaving?.(true);
     setView(command ? { state: "sending", command } : { state: "checking" });
     try {
       const response = await fetch(command ? route : `${route}?order=${encodeURIComponent(orderId)}`, {
@@ -57,6 +58,7 @@ export function OrderDeliveryAddressChange({ orderId, scope, review, buttonClass
       if (!controller.signal.aborted) setView(command ? { state: "retry", command, error: uncertain }
         : { state: "error", error: "Delivery change information is temporarily unavailable.", canCheckAgain: true });
     } finally {
+      if (command) onSaving?.(false);
       if (active.current === controller) active.current = null;
     }
   }

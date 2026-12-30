@@ -1,7 +1,8 @@
 "use client";
 
+import { DeliveryCalendar, windowLabel } from "./orders/delivery-calendar";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
-import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 import { useOrderWritesBlocked } from "./orders/order-write-scope";
 import { z } from "zod";
 import { CustomerLoading, CustomerNotice } from "@/components/ui/customer-feedback";
@@ -19,19 +20,24 @@ const formatDeadline = new Intl.DateTimeFormat("en-GB", {
 });
 type Command = DeliveryAppointmentInput | DeliveryWindowInput;
 
-export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonClass, noticeId, onOrderUpdated, onGuestAccessExpired }: {
-  orderId: string; scope: "account" | "guest"; panelClass: string; buttonClass: string;
+export function OrderDeliveryAppointment({ orderId, orderNo, scope, panelClass, buttonClass, noticeId, onOrderUpdated, onGuestAccessExpired, onHold, renderDetails }: {
+  orderId: string; orderNo?: string; scope: "account" | "guest"; panelClass: string; buttonClass: string;
+  onHold?: (hold?: { orderId: string; date: string; payBy: string }) => void;
+  renderDetails?: (schedule: ReactNode, saving: boolean, view: DeliveryAppointmentView | null) => ReactNode;
   noticeId?: string; onOrderUpdated?: () => void; onGuestAccessExpired?: () => void;
 }) {
   const writesBlocked = useOrderWritesBlocked();
   const title = useId();
-  const dateField = `${title}-date`;
   const active = useRef<AbortController | null>(null);
   const [view, setView] = useState<DeliveryAppointmentView | null>(null);
   const [retry, setRetry] = useState<Command | null>(null);
   const [pending, setPending] = useState(true);
   const [notice, setNotice] = useState<{ error: boolean; text: string } | null>(null);
   const [homeDeliveryClosed, setHomeDeliveryClosed] = useState(false);
+  useEffect(() => {
+    onHold?.(view?.date && view.payBy ? { orderId, date: view.date, payBy: view.payBy } : undefined);
+    return () => onHold?.(undefined);
+  }, [onHold, orderId, view?.date, view?.payBy]);
   const firstRead = useEffectEvent(() => void load());
   useEffect(() => {
     const task = window.setTimeout(firstRead, 0);
@@ -50,14 +56,15 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
     setNotice(null);
     const path = `/api/${scope}/orders/delivery-appointment`;
     const windowCommand = command && "response" in command ? command : undefined;
-    const readLatest = async () => {
+    const readLatest = async (confirmed?: { date: string; timeWindow?: string }) => {
       const latest = await fetch(`${path}?order=${orderId}`, {
         signal: controller.signal, credentials: "same-origin", cache: "no-store", redirect: "error",
       });
       if (!latest.ok) return;
       const result = deliveryAppointmentView.safeParse(await latest.json());
       controller.signal.throwIfAborted();
-      if (result.success) setView(result.data);
+      if (result.success && (!confirmed || (result.data.date === confirmed.date &&
+          (!confirmed.timeWindow || result.data.timeWindow === confirmed.timeWindow)))) setView(result.data);
     };
     try {
       const response = await fetch(command ? path : `${path}?order=${orderId}`, {
@@ -94,10 +101,11 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
         if (reply.homeDeliveryClosed) onOrderUpdated?.();
         if (reply.deliveryUnscheduled && !reply.homeDeliveryClosed) await readLatest().catch(() => undefined);
       } else if (command && "date" in command) {
-        const { date, payBy } = deliveryAppointmentResult.parse(payload);
-        if (date !== command.date) throw new Error("Unexpected booking date");
-        setView({ date, payBy, booking: null });
+        const { date, payBy, timeWindow } = deliveryAppointmentResult.parse(payload);
+        if (date !== command.date || (command.timeWindow && timeWindow !== command.timeWindow)) throw new Error("Unexpected booking date");
+        setView({ date, payBy, timeWindow, booking: null });
         setRetry(null);
+        await readLatest({ date, timeWindow }).catch(() => undefined);
         setNotice({ error: false, text: payBy ? "Your delivery date is held until you pay the balance." : "Your delivery date is confirmed." });
       } else {
         setView(deliveryAppointmentView.parse(payload));
@@ -116,15 +124,6 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
     }
   }
 
-  function book(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const { booking } = view ?? {};
-    const date = new FormData(event.currentTarget).get("date");
-    if (booking && typeof date === "string" && booking.dates.includes(date)) {
-      void load({ orderId, date, expectedAppointmentId: booking.expectedAppointmentId, snapshot: booking.snapshot, requestId: crypto.randomUUID() });
-    }
-  }
-
   function respondToWindow(response: DeliveryWindowInput["response"]) {
     const window = view?.window;
     const review = window?.review;
@@ -132,11 +131,19 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
       expectedNoticeId: window.noticeId, snapshot: review.snapshot });
   }
 
-  return (
+  const calendar = view?.booking && !homeDeliveryClosed && !retry ? (
+    <DeliveryCalendar orderNo={orderNo} key={view.booking.snapshot} booking={view.booking} current={view.date}
+      pending={pending} disabled={writesBlocked} onConfirm={(date, timeWindow) => {
+        if (!view.booking?.dates.includes(date)) return;
+        void load({ orderId, date, timeWindow, expectedAppointmentId: view.booking.expectedAppointmentId,
+          snapshot: view.booking.snapshot, requestId: crypto.randomUUID() });
+      }} />
+  ) : null;
+  return <>
     <section className={panelClass} aria-labelledby={title} aria-busy={pending}>
       <h3 id={title} className="text-lg font-semibold">{noticeId ? "Confirm your delivery window" : "Delivery date"}</h3>
       {pending && !view && !notice && <CustomerLoading>Checking your delivery schedule…</CustomerLoading>}
-      {view?.date && <p className="mt-2 text-sm">Scheduled for <time dateTime={view.date}>{formatDate.format(new Date(view.date))}</time> (Vietnam time).</p>}
+      {view?.date && <p className="mt-2 text-sm"><time dateTime={view.date}>{formatDate.format(new Date(view.date))}</time>{view.timeWindow && !view.window && <> · {windowLabel(view.timeWindow)}</>} · Vietnam time</p>}
       {view?.payBy && <p className="mt-2 text-sm">Pay the balance by <time dateTime={view.payBy}>{formatDeadline.format(new Date(view.payBy))}</time> (Vietnam time) to keep this date.</p>}
       {view?.window && <div className="mt-3 space-y-2 rounded-xl border border-ring-primary/12 px-3 py-3 text-sm">
         {noticeId && noticeId !== view.window.noticeId && <p>The window in your message changed. Review the latest window below.</p>}
@@ -167,26 +174,20 @@ export function OrderDeliveryAppointment({ orderId, scope, panelClass, buttonCla
       ) : (
         <>
           {view?.booking ? (
-            <form className="mt-3 space-y-3" key={view.booking.snapshot} onSubmit={book}>
-              <div className="grid max-w-sm gap-1 text-sm font-medium">
-                <label htmlFor={dateField}>{view.date ? "New delivery date (Vietnam time)" : "Delivery date (Vietnam time)"}</label>
-                <select id={dateField} name="date" defaultValue="" required disabled={pending}
-                  className="min-h-10 w-full rounded-lg border border-ring-primary/20 bg-white px-3 py-2">
-                  <option value="" disabled>Choose a date</option>
-                  {view.booking.dates.map((date) => <option key={date} value={date}>{formatDate.format(new Date(date))}</option>)}
-                </select>
-              </div>
-              {view.date && <p className="text-sm">Changing the date keeps your delivery location and replaces the current schedule.</p>}
-              {view.booking.freeRebook && <p className="text-sm">There is no fee for booking a new date for this delivery.</p>}
-              {view.booking.holdForPayment && <p className="text-sm">You can hold a delivery date now and complete final payment before the booking deadline.</p>}
-              <button type="submit" className={buttonClass} disabled={pending || writesBlocked}>
-                {pending ? "Confirming…" : view.date ? "Reschedule delivery" : view.booking.holdForPayment ? "Hold delivery date" : "Book delivery"}
-              </button>
-            </form>
-          ) : view && !view.date && !notice && <p className="mt-2 text-sm">No delivery dates are available to book here right now.</p>}
+            calendar
+          ) : view && !notice && !view.window && <p className="mt-2 text-sm">{view.scheduleLocked
+            ? "The 16:00 cutoff has passed. Contact Memora for help with changes."
+            : view.date ? "There are no alternative dates available right now."
+            : "No delivery dates are available to book here right now."}</p>}
           {notice?.error && !pending && <button type="button" className={`${buttonClass} mt-3`} onClick={() => void load()}>Try loading the schedule again</button>}
         </>
       )}
     </section>
-  );
+    {!homeDeliveryClosed && renderDetails?.(<>
+      <h3>Delivery date</h3>
+      {view?.date && <p>{formatDate.format(new Date(view.date))}{(view.window || view.timeWindow) && <> · {view.window?.timeWindow ?? windowLabel(view.timeWindow ?? "")}</>} · Vietnam time</p>}
+      {notice && <p role="status">{notice.text}</p>}
+      {calendar ?? <p>{pending ? "Checking the schedule…" : view?.scheduleLocked ? "The 16:00 cutoff has passed." : "No alternative dates are available right now."}</p>}
+    </>, pending, view)}
+  </>;
 }

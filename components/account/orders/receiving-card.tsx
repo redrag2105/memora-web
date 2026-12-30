@@ -1,5 +1,5 @@
-import { useId } from "react";
-import { ArrowUp, CalendarDays, Clock3, CreditCard, MapPin, PackageCheck, ShoppingBag, Truck } from "lucide-react";
+import { useId, type ReactNode } from "react";
+import { CalendarDays, Clock3, CreditCard, MapPin, PackageCheck, ShoppingBag, Truck } from "lucide-react";
 import styles from "./order-detail.module.css";
 
 const sceneIcons = {
@@ -22,8 +22,8 @@ type ReceivingOrder = {
   fulfillmentModeChange?: { reason: string } | null;
 };
 
-export function ReceivingCard({ order, balanceDue, onReview }: {
-  order: ReceivingOrder; balanceDue: boolean; onReview?: () => void;
+export function ReceivingCard({ order, balanceDue, children }: {
+  order: ReceivingOrder; balanceDue: boolean; children?: ReactNode;
 }) {
   const pickup = order.fulfillmentMode === "PICKUP";
   if ((!pickup && order.fulfillmentMode !== "DELIVERY") || order.status === "CANCELLED") return null;
@@ -43,9 +43,9 @@ export function ReceivingCard({ order, balanceDue, onReview }: {
     : payBeforePickup ? "Pay now or scan the payment QR at Memora after inspecting your rings. No appointment needed."
     : pickup ? ready ? "Collect your order at Memora. No appointment needed."
       : "Wait for pickup confirmation before visiting Memora."
-    : ready || order.status === "AWAITING_P3" ? "Choose a day and delivery window. Pay the balance before dispatch."
+    : ready || order.status === "AWAITING_P3" ? "Check your delivery schedule and settle any balance before dispatch."
     : "Once your order passes the final checks, you can confirm a delivery date.";
-  return <section className={styles.receivingCard} aria-labelledby="receiving-title">
+  return <section id="order-handover" tabIndex={-1} className={styles.receivingCard} aria-labelledby="receiving-title">
     <div>
       <h2 id="receiving-title">{pickup ? <>Store <em>pickup</em></> : <>Home <em>delivery</em></>}</h2>
       <p className={styles.receivingState}><Status size={19} aria-hidden />{state}</p>
@@ -53,9 +53,9 @@ export function ReceivingCard({ order, balanceDue, onReview }: {
       {change && <p>{change.reason === "DELIVERY_DECLINES_EXHAUSTED"
         ? "Your order will be held at Memora for pickup."
         : "After two unsuccessful deliveries, collect at Memora. The original delivery fee is retained."}</p>}
-      {ready && !payBeforePickup && onReview && <button type="button" onClick={onReview}>Receiving details <ArrowUp size={16} aria-hidden /></button>}
+      <ReceivingIllustration scene={state} />
     </div>
-    <ReceivingIllustration scene={state} />
+    {children && <footer>{children}</footer>}
   </section>;
 }
 

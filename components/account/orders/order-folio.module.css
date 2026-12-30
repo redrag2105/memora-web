@@ -396,9 +396,9 @@
 }
 .sealBanner::before {
   background: radial-gradient(ellipse at 50% 0,#41627e,#0b263f 80%);
-  clip-path: ellipse(76% 73% at 50% 0);
+  mask-image: radial-gradient(ellipse 63% 47% at 50% 114%, transparent 99%, black 100%);
 }
-.sealBanner::after { background: url("/showcase/anthology/silk-descent-soft.webp") center 58% / 106% 136% no-repeat; }
+.sealBanner::after { background: url("/showcase/anthology/silk-descent-soft.webp") center 83% / 106% 115% no-repeat; }
 .orderPrompt [data-slot="dialog-header"] { gap: 0; text-align: center; }
 .orderPrompt .promptRef { margin: 3px 20px 10px; color: #81551c; font-weight: 700; }
 .orderPrompt [data-slot="dialog-description"]:not(:global(.sr-only)) {

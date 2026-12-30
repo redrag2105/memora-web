@@ -18,6 +18,7 @@ import { OrderHandover, orderHasHandover } from "./order-handover";
 
 import { orderActionPresentation } from "@/lib/orders/order-action-presentation";
 import { OrderProductionWaitNotice } from "./order-production-wait";
+import actions from "./order-actions.module.css";
 import { OrderPersonalization } from "./order-personalization";
 import { BookHeart, FileText, ScanLine, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -30,13 +31,16 @@ export function AccountOrderOverview({ result, back, heading, refresh, openRingD
   openRingDetails: (ringId: string) => void; openRingClaim: (ringId: string) => void; openPayment: (paymentId: string) => void;
 }) {
   const { order } = result;
+  const [hold, setHold] = useState<{ orderId: string; date: string; payBy: string }>();
+  const deliveryHold = order.fulfillmentMode === "DELIVERY" && hold?.orderId === order.id ? hold : undefined;
   const [confirmedHere, setConfirmation] = useState<PaymentConfirmation>();
   const recoveredDeposit = useDepositReturn("account", order.id, !confirmedHere && order.status !== "AWAITING_P1");
   const confirmation = confirmedHere ?? recoveredDeposit;
   const hasFingerprint = result.rings.some(({ personalizationPackage }) => includesFingerprint(personalizationPackage));
-  const design = order.status === "DESIGN_IN_PROGRESS" && result.rings.some(ring =>
+  const awaitingDesign = ["DESIGN_IN_PROGRESS", "AWAITING_FINGERPRINT"].includes(order.status);
+  const design = awaitingDesign && result.rings.some(ring =>
     includesFingerprint(ring.personalizationPackage) && !fingerprintSubmitted(ring.review?.status));
-  const progress = order.status === "DESIGN_IN_PROGRESS" ? orderDesignProgress(result.rings) : undefined;
+  const progress = awaitingDesign ? orderDesignProgress(result.rings) : undefined;
   const memoryRings = isMemoryOrderAfterDeposit(order.status) ? result.rings.filter(hasOrderRingMemory) : [];
   const pendingMemoryStage = isPendingMemoryDesignStage(order.status, result.cancellation?.status);
   const paidMemoryDeposit = result.payments.state === "ready" && hasPaidSoundwaveDeposit(result.payments.value);
@@ -51,7 +55,7 @@ export function AccountOrderOverview({ result, back, heading, refresh, openRingD
     ? result.nextPayment.value : undefined;
   const showPayment = !activeCancellation && !order.productionWait && Boolean(due && due.canPay && due.currency === "VND" &&
     due.amountDue > 0 && due.stage !== confirmation?.stage);
-  const { paymentPrimary, handoverFirst: priorityHandover } = orderActionPresentation({
+  const { handoverFirst: priorityHandover } = orderActionPresentation({
     quote: false, payment: showPayment, handover,
   });
   const quote = (result.quotes.state === "ready" ? result.quotes.value
@@ -68,32 +72,29 @@ export function AccountOrderOverview({ result, back, heading, refresh, openRingD
   } : quote ? quoteFinance(quote) : order.productTotal ? { label: "Ring total", amount: order.productTotal, currency: "VND" } : undefined;
   const cancellation = <OrderCancellationRequest key={`request-${order.id}`} actor="account" orderId={order.id}
     orderStatus={order.status} current={result.cancellation} panelClass={detailSection} />;
-  const receiving = handover && <OrderHandover order={order} scope="account" pickupAvailable={result.storeHandoverStatusAvailable}
+  const receiving = handover && <OrderHandover onHold={setHold} order={order} scope="account" pickupAvailable={result.storeHandoverStatusAvailable}
     buttonClass={actionClass} onOrderUpdated={refresh} />;
   const productionProof = authorization && <OrderProductionAuthorization key={`production-${order.id}`} orderId={order.id} scope="account"
     buttonClass={actionClass} panelClass="" showTitle={false} />;
   const productionWait = !activeCancellation && order.productionWait;
-  const priority = (confirmation || activeCancellation || showPayment || design || priorityHandover || productionWait) ? <>
+  const priority = (confirmation || activeCancellation || design || productionWait) ? <>
     {confirmation && <PaymentConfirmed payment={confirmation} order={{ reference: order.orderNo, personalized: hasFingerprint }} />}
     {activeCancellation && <div id="order-cancellation" className="scroll-mt-24">{cancellation}</div>}
     {productionWait && <OrderProductionWaitNotice wait={productionWait} />}
-    {showPayment && <NextPayment orderId={order.id} record={result.nextPayment} refresh={refresh} emphasized={paymentPrimary}
-      onPaymentConfirmed={setConfirmation} />}
-    {design && <OrderSection id="order-personalization" title="Personalization" borderless>
-      <div className="grid min-w-0 gap-5">
+    {design && <section id="order-personalization" className={actions.print} aria-label="Fingerprint details">
         <OrderPersonalization key={order.id} {...{ result, refresh }} />
         <OrderRecords group="personalization" {...{ result, openPayment, refresh }} />
-      </div>
-    </OrderSection>}
-    {priorityHandover && receiving}
+    </section>}
   </> : undefined;
 
   return <OrderDetailLayout key={order.id} order={order} back={back} heading={heading} priority={priority} pieces={result.rings}
-    hasHandover={handover} receiving={!priorityHandover && receiving}
-    directPayment={Boolean(showPayment && order.status === "AWAITING_P1" && !confirmation && !activeCancellation && !productionWait && paymentPrimary && !design)}
+    hasHandover={handover} receiving={receiving}
+    payment={showPayment && <NextPayment orderId={order.id} record={result.nextPayment} deliveryHold={deliveryHold} refresh={refresh} emphasized={false}
+      onPaymentConfirmed={setConfirmation} />}
     nextAction={confirmation ? "View confirmation" : activeCancellation ? "View cancellation" : productionWait ? "View update" :
-      showPayment ? "Review payment" : design ? "Personalization" : priorityHandover ? "Receiving details" : undefined}
-    finance={finance} statusTitle={progress?.title}
+      design ? "Fingerprint details" : priorityHandover ? "Receiving details" : undefined}
+    finance={finance} statusTitle={design && result.fingerprintSources?.some(source => source.ringId === progress?.ringId && source.status === "READY")
+      ? "Fingerprint review" : progress?.title}
     personalized={hasFingerprint}
     invoice={result.invoice.state !== "absent" && <OrderInvoice orderId={order.id} invoice={result.invoice} />}
     support={<OrderSection id="order-support" title="Order support" split>

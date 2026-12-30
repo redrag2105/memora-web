@@ -1,10 +1,9 @@
 "use client";
 
-import { PriceAmount } from "@/components/ui/price-amount";
-import { StandardConfirmation } from "@/components/ui/folio-dialogs";
+import { OperationalDialog } from "@/components/ui/folio-dialogs";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { CheckCircle2, QrCode } from "lucide-react";
+import { ArrowRight, CheckCircle2, ArrowUpRight } from "lucide-react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { CustomerNotice } from "@/components/ui/customer-feedback";
@@ -15,9 +14,10 @@ import { orderPaymentStageLabel } from "@/lib/orders/order-customer-status";
 import { actionClass } from "./orders/order-actions";
 import { orderMoney, orderTime } from "./orders/order-detail-layout";
 import { useOrderWritesBlocked } from "./orders/order-write-scope";
-import { PayOsTransferPanel } from "./pay-os-transfer-panel";
+import { DepositTransfer, PayOsTransferPanel } from "./pay-os-transfer-panel";
 import { accountClient } from "@/lib/account-client";
 import styles from "./payment-confirmed.module.css";
+import deposit from "@/components/cart/deposit.module.css";
 
 const failure = z.object({ error: z.string().min(1).max(250) });
 const unavailable = "We couldn't check the current payment. Try again.";
@@ -104,10 +104,12 @@ export function PaymentConfirmed({ payment, order, className }: {
   </div>;
 }
 
-export function OrderPayOsPayment({ orderId, scope, due, emphasized = true, disabled = false, checkoutFlow = false,
-  onAccessExpired, onOrderUpdated, onPaymentConfirmed, onPaymentPending }: {
-  orderId: string; scope: "account" | "guest"; due?: Due; emphasized?: boolean; disabled?: boolean;
+export function OrderPayOsPayment({ orderId, scope, due, deliveryHold, emphasized = true, disabled = false, checkoutFlow = false,
+  startDeposit = false, saveHref, onAccessExpired, onOrderUpdated, onPaymentConfirmed, onPaymentPending }: {
+  orderId: string; scope: "account" | "guest"; due?: Due; deliveryHold?: { date: string; payBy: string }; emphasized?: boolean; disabled?: boolean;
   checkoutFlow?: boolean;
+  startDeposit?: boolean;
+  saveHref?: string;
   onAccessExpired?: () => void; onOrderUpdated?: () => void;
   onPaymentConfirmed?: (payment: PaymentConfirmation) => void;
   onPaymentPending?: (pending: boolean) => void;
@@ -121,8 +123,9 @@ export function OrderPayOsPayment({ orderId, scope, due, emphasized = true, disa
   const [error, setError] = useState<string>();
   const [confirmed, setConfirmed] = useState<PaymentConfirmation>();
   const [checkingOutcome, setCheckingOutcome] = useState(false);
-  const [depositReview, setDepositReview] = useState<Review>();
-  const paymentSection = useRef<HTMLElement>(null);
+  const [qrOpen, setQrOpen] = useState(startDeposit);
+  const requested = useRef(startDeposit);
+  const payButton = useRef<HTMLButtonElement>(null);
   const attempt = useRef<PaymentAttempt>(undefined);
   const refresh = useEffectEvent((quiet: boolean) => { void load(undefined, quiet); });
   useEffect(() => {
@@ -195,7 +198,10 @@ export function OrderPayOsPayment({ orderId, scope, due, emphasized = true, disa
       if ((next.state === "review" || next.state === "confirmed") &&
           (next.stage !== "DEPOSIT_P1" && next.stage !== "FINAL_P3" || checkoutFlow && next.stage !== "DEPOSIT_P1" ||
             due && (next.stage !== due.stage || next.amount !== due.amountDue))) {
-        throw new Error("Unexpected checkout payment stage");
+        setView(undefined);
+        setCheckout(undefined);
+        setError("The payment amount or stage changed. Review the current payment before continuing.");
+        return;
       }
       if (next.state === "confirmed") {
         if (!matchesAttempt(next, attempt.current)) throw new Error("Unexpected confirmed payment");
@@ -255,25 +261,66 @@ export function OrderPayOsPayment({ orderId, scope, due, emphasized = true, disa
   const stage = review?.stage ?? due?.stage;
   const deadline = review?.deadline ?? (due && due.stage === stage && due.amountDue === amount && due.currency === "VND" ? due.expiresAt : undefined);
   const validCheckout = !writesBlocked ? checkout : undefined;
-  const confirmDeposit = Boolean(checkoutFlow && review && !review.pending && !validCheckout);
-  const canOpenDeposit = Boolean(review && depositReview?.snapshot === review.snapshot && !writesBlocked && !validCheckout);
+  // Only the explicit click on the live review can initiate a fresh transfer on mount.
+  // A reload or Cart link can resume a QR but must not create a payment.
+  const begin = useEffectEvent((snapshot: string) => { void load(snapshot); });
+  useEffect(() => {
+    if (!requested.current || pending || (!view && !error)) return;
+    requested.current = false;
+    if (checkoutFlow && review && !review.checkout && !writesBlocked && !error && qrOpen)
+      begin(review.snapshot);
+  }, [checkoutFlow, view, review, pending, error, writesBlocked, qrOpen]);
   if (confirmed) return <PaymentConfirmed payment={confirmed} />;
-  return <section ref={paymentSection} tabIndex={-1} id="order-payment-due" data-transfer={validCheckout ? "open" : undefined} aria-labelledby="order-payment-title" className={cn("scroll-mt-24",
+  if (checkoutFlow) {
+    const unavailableNow = !review || writesBlocked;
+    return <div className={deposit.payment}>
+      {review && <Button ref={payButton} type="button" variant="customer-primary" size="customer" className={deposit.primary}
+        disabled={writesBlocked || pending} onClick={() => {
+          setQrOpen(true);
+          if (!validCheckout) void load(review.snapshot);
+        }}>Pay deposit <ArrowRight aria-hidden /></Button>}
+      {saveHref && <Button asChild variant="customer-secondary" size="customer-lg">
+        <a href={saveHref}>Back to Awaiting Deposit</a>
+      </Button>}
+      {!qrOpen && unavailableNow && <>
+        <p role="status">{error ?? (pending ? "Checking payment availability…" : checkingOutcome ?
+          "Checking the outcome of your transfer…" : "Payment is unavailable. Check the current status.")}</p>
+        {!pending && <button type="button" className={actionClass} onClick={() => void load()}>Check payment status</button>}
+      </>}
+      <OperationalDialog open={qrOpen} onOpenChange={open => { requested.current = false; setQrOpen(open); }}
+        onCloseAutoFocus={event => { event.preventDefault(); payButton.current?.focus({ preventScroll: true }); }}
+        contentClassName={deposit.transfer} atelierMotion title={<>Pay your <em>deposit</em></>}
+        description="PayOS · Bank transfer">
+        {validCheckout && amount !== undefined ? <DepositTransfer checkout={validCheckout} amount={amount} />
+          : !error && <div className={deposit.progress} role="status">{pending || !view ? "Preparing your transfer…"
+            : review ? "Close this window and select Pay deposit to open a new transfer." : "No active transfer is available."}</div>}
+        {error && <CustomerNotice tone="error">{error}</CustomerNotice>}
+        <div className={deposit.manage}>
+          {validCheckout && <a href={validCheckout.url} rel="noreferrer">Open PayOS <ArrowUpRight size={17} aria-hidden /></a>}
+          <button type="button" disabled={pending} onClick={() => void load()}>{pending ? "Checking…" : "Check payment status"}</button>
+        </div>
+      </OperationalDialog>
+    </div>;
+  }
+  return <section tabIndex={-1} id="order-payment-due" data-transfer={validCheckout ? "open" : undefined} aria-labelledby="order-payment-title" className={cn("scroll-mt-24",
     "min-w-0 scroll-mt-24 rounded-2xl border border-customer-border/40 bg-customer-surface p-4 sm:p-5",
     emphasized && "border-ring-accent/55 bg-ring-background-warm",
   )}>
-    <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-1">
-      <div>
-        <h2 id="order-payment-title" className="text-lg font-semibold">{stage ? orderPaymentStageLabel(stage) : "Order payment"}</h2>
-        <p className="mt-0.5 text-sm text-customer-muted">Bank transfer via PayOS</p>
+
+      <div data-due-amount>
+        <h2 id="order-payment-title">{stage === "FINAL_P3" ? "Balance due" : stage ? orderPaymentStageLabel(stage) : "Order payment"}</h2>
+        {amount !== undefined && <strong>{orderMoney(amount, "VND")}</strong>}
       </div>
-      {amount !== undefined && <p><PriceAmount formatted={orderMoney(amount, "VND")} variant="display" /></p>}
-    </div>
-    {deadline && <p className="mt-2 text-sm text-customer-muted">Due <time dateTime={deadline}>{orderTime.format(new Date(deadline))}</time> (Vietnam time)</p>}
+      <div data-due-note>
+        {stage === "FINAL_P3" && deliveryHold && <p>Pay by <time dateTime={deliveryHold.payBy}>{orderTime.format(new Date(deliveryHold.payBy))}</time> (Vietnam time)
+          {" "}to keep your {new Intl.DateTimeFormat("en-GB", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(deliveryHold.date))} delivery.</p>}
+        <p>Bank transfer via PayOS</p>
+      </div>
+    {deadline && stage === "FINAL_P3" && deadline !== deliveryHold?.payBy && <p className="mt-2 text-sm text-customer-muted">Due <time dateTime={deadline}>{orderTime.format(new Date(deadline))}</time> (Vietnam time)</p>}
     {validCheckout && amount !== undefined ? <PayOsTransferPanel checkout={validCheckout} amount={amount} /> : <>
-      {review && !confirmDeposit && <Button type="button" variant="customer-primary" size="customer" className="mt-4 w-fit"
+      {review && <Button type="button" variant="customer-primary" size="customer" className="mt-4 w-fit"
         disabled={writesBlocked} pending={pending} pendingLabel="Opening payment…" onClick={() => void load(review.snapshot)}>
-        <QrCode size={16} aria-hidden /> {review.pending ? "Open current payment" : "Show payment QR"}
+        {review.pending ? "Open current payment" : stage === "FINAL_P3" ? "Pay balance" : "Show payment QR"} <ArrowUpRight size={19} aria-hidden />
       </Button>}
       {!view && !error && <div className="mt-4" data-loading-region role="status">
         <span className="sr-only">Checking payment availability…</span>
@@ -283,25 +330,6 @@ export function OrderPayOsPayment({ orderId, scope, due, emphasized = true, disa
         {checkingOutcome ? "Checking the outcome of your transfer…" : "No online payment is available for this order right now."}
       </p>}
     </>}
-    {(confirmDeposit || depositReview) && <StandardConfirmation title="Confirm your deposit"
-      description="Review the current amount before opening the PayOS payment QR."
-      open={Boolean(depositReview)} onOpenChange={(open) => setDepositReview(open ? review : undefined)}
-      cancelLabel="Review order" confirmLabel="Confirm deposit" disabled={!canOpenDeposit || pending}
-      onCloseAutoFocus={(event) => {
-        if (validCheckout || !confirmDeposit) { event.preventDefault(); paymentSection.current?.focus({ preventScroll: true }); }
-      }}
-      failureMessage="Payment could not be opened. Check the current payment status before trying again."
-      onConfirm={async () => Boolean(canOpenDeposit && depositReview && await load(depositReview.snapshot))}
-      trigger={confirmDeposit ? <Button type="button" variant="customer-primary" size="customer" className="mt-4 w-fit"
-        disabled={writesBlocked || pending}>Review deposit</Button> : undefined}>
-      {depositReview && <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-y border-customer-border/30 py-3">
-        <span className="font-semibold">Deposit due</span>
-        <PriceAmount amount={depositReview.amount} variant="display" compactCurrency />
-      </div>}
-      {!canOpenDeposit && !pending && !validCheckout && <p role="status" className="mt-3 text-sm text-customer-error">
-        Close this confirmation and check the latest payment status.
-      </p>}
-    </StandardConfirmation>}
     {error && <CustomerNotice tone="error" appearance="panel" className="mt-3">{error}</CustomerNotice>}
     {(validCheckout || error || view?.state === "unavailable") && <button type="button" className={cn(actionClass, "mt-2")}
       disabled={pending} onClick={() => void load()}>Check payment status</button>}
