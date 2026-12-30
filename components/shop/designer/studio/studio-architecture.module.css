@@ -667,7 +667,7 @@
   --bill-rule: var(--studio-line);
   --luminous-ocean: var(--studio-accent);
   --color-ring-primary: var(--studio-ink);
-  --color-customer-error: var(--studio-error);
+  --color-customer-error: inherit;
   color: var(--studio-ink);
   background: transparent;
   border: 0;

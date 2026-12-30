@@ -164,7 +164,7 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
     </div>
 
     <div className={styles.fitLinks}>
-      <OperationalDialog atelierMotion size="selection" title="MEMORA size guide" contentClassName={styles.sizeGuideDialog}
+      <OperationalDialog atelierMotion size="selection" title={<>Ring <em>size guide</em></>} contentClassName={styles.sizeGuideDialog}
         description="Measure the inside diameter of a ring that fits, then find the closest size."
         titleRef={guideTitle}
         onOpenAutoFocus={(event) => {
@@ -182,7 +182,7 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
         }}
         trigger={<button type="button" className={styles.quietLink}>Size guide</button>}
         actions={<StorefrontLink href={storefrontLinks.sizing.href} target="_blank" rel="noopener noreferrer" className={styles.sizeGuideLink}>
-          View the full instructions <ArrowRight size={16} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span>
+          How to measure <span className={styles.sizeGuideArrow}><ArrowRight size={16} aria-hidden="true" /></span><span className="sr-only"> (opens in a new tab)</span>
         </StorefrontLink>}>
           <div ref={guideTable} className={styles.sizeGuideTable} role="region" aria-label="Ring size chart" data-lenis-prevent tabIndex={0}>
             <table>
@@ -191,7 +191,7 @@ export function OriginalRingSize({ id, value, preference, onChoose, onContinue, 
               <tbody>{memoraSizeOptions.map((size) => {
                 const measure = memoraSizeMeasurements[Number(size)];
                 return measure && <tr key={size} data-selected={size === value || undefined}>
-                  <th scope="row">{size}{size === value && <span className="sr-only"> (selected)</span>}</th>
+                  <th scope="row">{size}{size === value && <span className={styles.sizeGuideSelected}>Selected</span>}</th>
                   <td>{measure[1]} mm</td><td>{measure[0]} mm</td>
                 </tr>;
               })}</tbody>
