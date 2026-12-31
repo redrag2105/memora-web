@@ -19,22 +19,24 @@
   position: absolute;
   inset: 0;
 }
+/* Static light plates from scripts/bake-journey-backdrops.mjs. */
 .journey [data-part="sky"] {
-  background: radial-gradient(
-    ellipse at 56% 47%,
-    #fffcf4 14%,
-    #f4eee4 64%,
-    #e7dbcb
-  );
+  background: #f4eee4 url("/showcase/assembly/sky.webp") center/100% 100% no-repeat;
 }
 .journey [data-part="veil"] {
-  background: radial-gradient(
-    ellipse at 50% 50%,
-    #f7fbf9,
-    #e2edf2 58%,
-    #acc7d6
-  );
+  background: #e2edf2 url("/showcase/assembly/veil.webp") center/100% 100% no-repeat;
   opacity: 0;
+}
+.journey [data-part="satin"] {
+  position: absolute;
+  inset: 0 -6%;
+  opacity: 0;
+  background: #e5f1f3 url("/showcase/assembly/satin.webp") center/100% 100% no-repeat;
+}
+@media (orientation: portrait) {
+  .journey [data-part="satin"] {
+    background-image: url("/showcase/assembly/satin-portrait.webp");
+  }
 }
 .journey [data-part="stage"] {
   touch-action: pan-y;
@@ -96,6 +98,7 @@
   outline: 2px solid #9c612e;
 }
 .journey [data-part="play"] {
+  background: #fffcf4d9;
   border: 1px solid #142b4070;
   border-radius: 40px;
   padding: 0 1.5em;
@@ -144,6 +147,8 @@
 }
 .journey article {
   position: absolute;
+  left: 0;
+  top: 0;
   width: max-content;
   max-width: 94%;
   opacity: 0;

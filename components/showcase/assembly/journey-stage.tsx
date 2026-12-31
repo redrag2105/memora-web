@@ -1,19 +1,13 @@
 "use client";
 import {
-  EdgesGeometry,
-  LineSegments,
-  LineBasicMaterial,
-  Plane,
-  Vector3,
   Group,
   Mesh,
-  MeshStandardMaterial,
   ShaderMaterial,
   DirectionalLight,
-  CatmullRomCurve3,
 } from "three";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Environment, Lightformer } from "@react-three/drei";
+import { Silk } from "./silk-ribbon";
+import { useJourneyEnvironment } from "../atelier-lighting";
 import { Suspense, useRef, useEffect, useMemo, type RefObject } from "react";
 import { prepareAssembly, type AssemblyModels } from "./assembly-models";
 import { gsap } from "@/lib/gsap-setup";
@@ -23,12 +17,12 @@ const clamp = gsap.utils.clamp(0, 1),
 const E = (x: number, a: number, b: number) => ease(clamp((x - a) / (b - a)));
 type Ring = AssemblyModels["bar"];
 type Props = {
-  models: AssemblyModels;
+  models: JourneyModels;
   motion: Journey;
   ready: () => void;
   failed: () => void;
 };
-export { prepareAssembly };
+import { exampleRelief } from "./example-relief";
 import {
   RingBox,
   AssemblyVehicle,
@@ -45,153 +39,28 @@ import {
 } from "@/components/showcase/assembly/assembly-blocking";
 import {
   BufferGeometry,
-  Float32BufferAttribute,
-  DoubleSide,
   MathUtils,
 } from "three";
-import { measureEngravingArtwork } from "@/lib/design-geometry/engraving-artwork";
-import { engravingReliefTexture } from "@/components/3d/studio-engraving-relief";
 const mix = MathUtils.lerp;
-function inscription(ring: Ring) {
-  const art = measureEngravingArtwork(
-    "Always",
-    undefined,
-    'italic 500 56px "Memora Newsreader", Georgia, serif',
-  );
-  if (!art) throw new Error("No canvas");
-  const { canvas, context, lines, fontSpec, x, y } = art;
-  context.font = fontSpec;
-  context.fillStyle = "#000";
-  context.fillText(lines[0], x, y);
-  const paper = document.createElement("canvas");
-  paper.width = paper.height = 1024;
-  const brush = paper.getContext("2d")!;
-  const { center, rotation } = ring.uv;
-  brush.translate(center[0] * 1024, center[1] * 1024);
-  brush.rotate(rotation);
-  const width = (((ring.source.right - ring.source.left) * 1024) / 1.3) * 0.72,
-    height = (width * canvas.height) / canvas.width;
-  brush.drawImage(canvas, -width / 2, -height / 2, width, height);
-  return engravingReliefTexture(
-    brush.getImageData(0, 0, 1024, 1024).data,
-    1024,
-    1024,
-  );
-}
-function Silk({ motion, ring }: { motion: Journey; ring: Group }) {
-  const ref = useRef<Mesh>(null!);
-  // Coordinates are in band space. The central span crosses the bore along local Z.
-  const path = useMemo(
-    () =>
-      new CatmullRomCurve3(
-        [
-          [-7, -4.7, -3],
-          [-4.4, -2.65, -2.2],
-          [-2.1, -1.4, -1.4],
-          [-1, -0.63, -1.1],
-          [-0.22, -0.21, -0.81],
-          [0.04, -0.15, 0],
-          [0.16, -0.28, 0.86],
-          [0.73, -0.6, 1.26],
-          [1.51, -0.24, 0.91],
-          [1.96, 0.66, 0.28],
-          [2.35, 1.83, -0.29],
-          [2.15, 3.06, -0.65],
-          [2.55, 4.7, -1.1],
-          [4.4, 6.9, -1.6],
-        ].map(([x, y, z]) => new Vector3(x, y, z)),
-      ),
-    [],
-  );
-  const frames = useMemo(() => path.computeFrenetFrames(256, false), [path]);
-  const point = useMemo(() => new Vector3(), []),
-    side = useMemo(() => new Vector3(), []),
-    normal = useMemo(() => new Vector3(), []),
-    tangent = useMemo(() => new Vector3(), []);
-  const geo = useMemo(() => {
-    const g = new BufferGeometry(),
-      idx: number[] = [],
-      uv: number[] = [];
-    for (let i = 0; i <= 128; i++)
-      for (let j = 0; j <= 6; j++) {
-        const k = i * 7 + j;
-        uv.push(i / 128, j / 6);
-        if (i < 128 && j < 6) idx.push(k, k + 7, k + 1, k + 1, k + 7, k + 8);
-      }
-    g.setIndex(idx);
-    g.setAttribute(
-      "position",
-      new Float32BufferAttribute(new Float32Array(129 * 7 * 3), 3),
-    );
-    g.setAttribute("uv", new Float32BufferAttribute(uv, 2));
-    return g;
-  }, []);
-  useFrame(() => {
-    const k = E(motion.t, 1.014, 1.205);
-    ref.current.visible = k > 0 && k < 1;
-    if (!ref.current.visible) return;
-    ref.current.position.copy(ring.position);
-    ref.current.quaternion.copy(ring.quaternion);
-    ref.current.scale.copy(ring.scale);
-    const pos = ref.current.geometry.attributes.position;
-    for (let i = 0; i <= 128; i++) {
-      const u = i / 128,
-        s = k * 1.8 - 0.8 + u * 0.8;
-      const q = clamp(s);
-      path.getPointAt(q, point);
-      path.getTangentAt(q, tangent);
-      point.addScaledVector(tangent, (s - q) * path.getLength());
 
-      // Transport the fabric frame along the path so the silk turns with the ring.
-      const frame = q * 256;
-      const index = Math.min(255, Math.floor(frame));
-      const twist = -0.35 + 0.72 * Math.sin(q * 7 - k * 3.2);
-      side
-        .copy(frames.normals[index])
-        .lerp(frames.normals[index + 1], frame - index)
-        .normalize()
-        .applyAxisAngle(tangent, twist);
-      normal.crossVectors(tangent, side).normalize();
-      const endTaper = 0.69 + 0.31 * Math.sin(u * Math.PI);
-      const opening = 1 - E(q, 0.22, 0.35) * (1 - E(q, 0.45, 0.58)) * 0.32;
-      const ripple = Math.sin(u * 23 - k * 9);
-      const relax = 1 - Math.sin(q * Math.PI) ** 4 * 0.7;
-      for (let j = 0; j <= 6; j++) {
-        const v = j / 6 - 0.5,
-          w = v * 0.31 * endTaper * opening,
-          h =
-            (Math.cos(v * Math.PI) * 0.024 +
-              ripple * (0.014 + 0.076 * v * v) +
-              v * Math.sin(u * 34 - k * 12) * 0.026) *
-            relax;
-        pos.setXYZ(
-          i * 7 + j,
-          point.x + w * side.x + h * normal.x,
-          point.y + w * side.y + h * normal.y,
-          point.z + w * side.z + h * normal.z,
-        );
-      }
-    }
-    pos.needsUpdate = true;
-    ref.current.geometry.computeVertexNormals();
-  });
-  return (
-    <mesh ref={ref} geometry={geo} frustumCulled={false} position={[0, 0, -12]}>
-      <meshPhysicalMaterial
-        color="#eddec4"
-        side={DoubleSide}
-        metalness={0}
-        roughness={0.53}
-        specularIntensity={0.42}
-        anisotropy={0.48}
-        envMapIntensity={0.72}
-        sheen={0.74}
-        sheenColor="#fff7db"
-        sheenRoughness={0.67}
-      />
-    </mesh>
-  );
+// The lettering uses the same fixed bar and UV placement as the sound wave.
+export async function prepareJourney(signal: AbortSignal) {
+  const [assembly, words] = await Promise.allSettled([
+    prepareAssembly(signal, true),
+    exampleRelief("always", signal),
+  ]);
+  if (assembly.status === "fulfilled" && words.status === "fulfilled" && !signal.aborted) {
+    return {
+      ...assembly.value,
+      letters: words.value.texture,
+      dispose() { words.value.dispose(); assembly.value.dispose(); },
+    };
+  }
+  if (assembly.status === "fulfilled") assembly.value.dispose();
+  if (words.status === "fulfilled") words.value.dispose();
+  throw assembly.status === "rejected" ? assembly.reason : words.status === "rejected" ? words.reason : signal.reason;
 }
+export type JourneyModels = Awaited<ReturnType<typeof prepareJourney>>;
 
 function engrave(
   ring: Ring & { lastKind?: string; sparkAt?: number },
@@ -276,10 +145,32 @@ function Product({ models, motion, ready, failed }: Props) {
     van = useRef<Group>(null!),
     door = useRef<Group>(null!),
     wheels = useRef<(Group | null)[]>([]);
-  const letters = useMemo(() => inscription(b), [b]);
+  const environment = useJourneyEnvironment();
+  const { letters } = models;
   const seat = useMemo(() => fitSeat(b.bounds), [b]);
   const render = useThree((s) => s.invalidate);
-  const gl = useThree((s) => s.gl);
+  const { gl, scene, camera: viewCamera } = useThree();
+  const compiled = useRef(false);
+  useEffect(() => {
+    let active = true;
+    // Include hidden chapters so the first gem, inscription, silk, box and
+    // vehicle do not cause synchronous shader linking on their entry frames.
+    void gl.compileAsync(scene, viewCamera).then(() => {
+      if (!active) return;
+      compiled.current = true;
+      render();
+    }, () => { if (active) failed(); });
+    return () => { active = false; compiled.current = false; };
+  }, [gl, scene, viewCamera, render, failed]);
+
+  useFrame(() => {
+    if (!compiled.current) return;
+    gl.render(scene, viewCamera);
+    if (!pending.current && motion.invalidate) {
+      pending.current = true;
+      requestAnimationFrame(() => { if (compiled.current) ready(); });
+    }
+  }, 1);
   useEffect(() => {
     motion.invalidate = render;
     render();
@@ -288,48 +179,9 @@ function Product({ models, motion, ready, failed }: Props) {
     return () => {
       motion.invalidate = undefined;
       canvas.removeEventListener("webglcontextlost", failed);
-      letters.dispose();
     };
-  }, [motion, render, gl, failed, letters]);
+  }, [motion, render, gl, failed]);
   const pending = useRef(false);
-  const drawing = useRef<
-    {
-      o: Mesh<BufferGeometry, MeshStandardMaterial>;
-      pen: LineSegments<EdgesGeometry, LineBasicMaterial>;
-      surface: Plane;
-      outline: Plane;
-    }[]
-  >([]);
-  useEffect(() => {
-    const surface = new Plane(new Vector3(1, 0, 0), 0),
-      outline = new Plane(new Vector3(-1, 0, 0), 0);
-    const parts: Mesh<BufferGeometry, MeshStandardMaterial>[] = [];
-    a.group.traverse((o) => {
-      if (o instanceof Mesh && /RING_BODY|ENGRAVE_SURFACE/i.test(o.name))
-        parts.push(o);
-    });
-    for (const o of parts) {
-      const pen = new LineSegments(
-        new EdgesGeometry(o.geometry, 8),
-        new LineBasicMaterial({
-          color: "#846134",
-          transparent: true,
-          clippingPlanes: [outline],
-        }),
-      );
-      o.add(pen);
-      drawing.current.push({ o, pen, surface, outline });
-    }
-    return () => {
-      for (const { o, pen } of drawing.current) {
-        o.remove(pen);
-        pen.material.dispose();
-        pen.geometry.dispose();
-        o.material.clippingPlanes = null;
-      }
-      drawing.current = [];
-    };
-  }, [a]);
   useFrame(({ camera, size, clock }) => {
     if (!("fov" in camera)) return;
     const { t, drag } = motion;
@@ -403,22 +255,6 @@ function Product({ models, motion, ready, failed }: Props) {
       );
       a.group.scale.setScalar(st ? 0.66 : 0.91);
     }
-    const draft = E(t, 0.125, 0.191);
-    for (const { o, pen, surface, outline } of drawing.current) {
-      const cut = a.group.position.x + (1.57 - 3.14 * draft) * a.group.scale.x;
-      surface.constant = -cut;
-      outline.constant = cut;
-      pen.material.opacity = 0.91 * (1 - draft);
-      pen.visible = draft < 1;
-      if (draft < 1 && !o.material.clippingPlanes) {
-        o.material.clippingPlanes = [surface];
-        o.material.needsUpdate = true;
-      }
-      if (draft >= 1 && o.material.clippingPlanes) {
-        o.material.clippingPlanes = null;
-        o.material.needsUpdate = true;
-      }
-    }
     const gem = a.stone;
     if (gem) {
       gem.stone.visible = t > 0.293;
@@ -441,9 +277,9 @@ function Product({ models, motion, ready, failed }: Props) {
       vanIn = E(t, 1.402, 1.483),
       up = E(t, 1.503, 1.542),
       load = E(t, 1.547, 1.584);
-    const depart = E(t, 1.62, 1.775),
+    const depart = E(t, 1.62, 1.783),
       openingDoor = E(t, 1.476, 1.515) * (1 - E(t, 1.589, 1.617));
-    const road = 2.72 + 7 * (1 - vanIn) + (st ? 9 : 14) * depart,
+    const road = 2.72 + 7 * (1 - vanIn) + (st ? 7 : 10) * depart,
       angle = -0.16 * (1 - park);
     const base = box.current,
       truck = van.current;
@@ -460,7 +296,7 @@ function Product({ models, motion, ready, failed }: Props) {
     truck.position.set(road, 0, -12.4);
     door.current.rotation.y = -cargoDoorOpen * openingDoor;
     wheels.current.forEach((w) => {
-      if (w) w.rotation.z = (7 * vanIn - 1.97 * depart) / 0.322;
+      if (w) w.rotation.z = (7 * vanIn - (st ? 7 : 10) * depart) / 0.322;
     });
     const settle = E(t, 1.158, 1.24);
     const view = E(t, 1.122, 1.247);
@@ -550,47 +386,10 @@ function Product({ models, motion, ready, failed }: Props) {
       5,
       4 + Math.cos(t * 41),
     );
-    if (!pending.current && motion.invalidate) {
-      pending.current = true;
-      requestAnimationFrame(() => {
-        if (motion.invalidate) ready();
-        else pending.current = false;
-      });
-    }
   }, -1);
   return (
     <>
-      <Environment resolution={256} frames={1}>
-        <color attach="background" args={["#857969"]} />
-        <Lightformer
-          intensity={4.6}
-          color="#fff6e4"
-          position={[1, 4, 3]}
-          rotation={[Math.PI / 3, 0, -0.25]}
-          scale={[6, 2, 1]}
-        />
-        <Lightformer
-          intensity={2.55}
-          color="#e0edff"
-          position={[-3, 2, -2]}
-          rotation={[0, -0.95, -0.25]}
-          scale={[4, 6, 1]}
-        />
-        <Lightformer
-          intensity={3}
-          color="#fff9ed"
-          position={[2, 1, -4]}
-          rotation={[0, 0.4, 0]}
-          scale={[6, 0.8, 1]}
-        />
-        <Lightformer
-          intensity={1.3}
-          color="#ffecd9"
-          position={[1, -2, 1]}
-          rotation={[-Math.PI / 2, 0, 0]}
-          scale={[6, 4, 1]}
-        />
-      </Environment>
+      <primitive object={environment} attach="environment" dispose={null} />
       <hemisphereLight args={["#faf4ef", "#c4b8bd", 0.86]} />
       <directionalLight
         ref={light}
@@ -608,18 +407,15 @@ function Product({ models, motion, ready, failed }: Props) {
     </>
   );
 }
-export default function JourneyStage(props: Props) {
+export default function JourneyStage({ models, ...props }: Omit<Props, "models"> & { models: JourneyModels | null }) {
   return (
     <Canvas
       dpr={[1, 1.55]}
       frameloop="demand"
-      onCreated={({ gl }) => {
-        gl.localClippingEnabled = true;
-      }}
       gl={{ alpha: true, antialias: true }}
     >
       <Suspense fallback={null}>
-        <Product {...props} />
+        {models && <Product {...props} models={models} />}
       </Suspense>
     </Canvas>
   );

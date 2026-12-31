@@ -86,9 +86,12 @@ export function StudioGate() {
       <div className={styles.camera} data-gateway-camera>
         <GatewayLobby />
         {media && <>
-          <video key={media.id} ref={video} className={styles.media} src={media.video} preload="auto" muted playsInline
-            data-gateway-video data-visible={pending && phase !== "preparing"} />
-          <Image alt="" src={media.finalFrame} width={1920} height={1080} unoptimized loading="eager" decoding="sync" className="sr-only" />
+          <video key={media.id} ref={video} className={styles.media} preload="auto" muted playsInline
+            data-gateway-video data-visible={pending && phase !== "preparing"}>
+            {"mobileVideo" in media && <source media="(max-width: 600px) and (max-aspect-ratio: 5/4)" src={media.mobileVideo} type="video/mp4" />}
+            <source src={media.video} type="video/mp4" />
+          </video>
+          <Image alt="" src={media.finalFrame} width={1920} height={1080} unoptimized loading="eager" decoding="async" className="sr-only" />
         </>}
       </div>
     </div>

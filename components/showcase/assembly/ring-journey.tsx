@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { AssemblyModels } from "./assembly-models";
+import type { JourneyModels } from "./journey-stage";
 import {
   bindJourney,
   stages,
@@ -42,7 +42,8 @@ export function RingJourney() {
     t: 0,
     drag: { x: 0, y: 0 },
   }));
-  const [models, setModels] = useState<AssemblyModels>();
+  // null warms the WebGL context while the GLBs and relief maps load.
+  const [models, setModels] = useState<JourneyModels | null>();
   const ready = useCallback(() => {
     if (root.current && motion.invalidate) {
       root.current.dataset.live = "";
@@ -60,20 +61,16 @@ export function RingJourney() {
       if (media.matches) return;
       const stop = bindJourney(node, motion);
       const controller = new AbortController();
-      let current: AssemblyModels | undefined;
+      let current: JourneyModels | undefined;
       let started = false;
       function loadStage() {
         if (started || controller.signal.aborted || !window.WebGL2RenderingContext) return;
         started = true;
+        setModels(null);
         load()
           .then((module) => {
             controller.signal.throwIfAborted();
-            return Promise.all([
-              module.prepareAssembly(controller.signal, true),
-              document.fonts
-                .load('italic 500 56px "Memora Newsreader"', "Always")
-                .catch(() => []),
-            ]).then(([models]) => models);
+            return module.prepareJourney(controller.signal);
           })
           .then((data) => {
             if (controller.signal.aborted) {
@@ -87,7 +84,7 @@ export function RingJourney() {
             if (!controller.signal.aborted) failed();
           });
       }
-      const observer = typeof IntersectionObserver === "undefined" ? undefined : new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) { observer?.disconnect(); loadStage(); } }, { rootMargin: "800px 0px" });
+      const observer = typeof IntersectionObserver === "undefined" ? undefined : new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) { observer?.disconnect(); loadStage(); } }, { rootMargin: "1200px 0px" });
       if (observer) observer.observe(node);
       else loadStage();
       return () => {
@@ -128,6 +125,7 @@ export function RingJourney() {
       </h2>
       <div data-part="sky"></div>
       <div data-part="veil"></div>
+      <div data-part="satin" aria-hidden="true" />
       <div data-part="collection-tone" aria-hidden="true" />
       <div data-part="hem">
         <div data-part="blue"></div>
@@ -148,7 +146,7 @@ export function RingJourney() {
         aria-label="Ring study. Drag or use left and right arrows to rotate. Double-click or press Escape to reset."
       >
         <div data-part="poster" data-frame="0" />
-        {models && (
+        {models !== undefined && (
           <Boundary onFailure={failed}>
             <Suspense fallback={null}>
               <Stage

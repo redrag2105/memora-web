@@ -45,6 +45,8 @@ export function HomeOpening() {
   const right = useRef<HTMLSpanElement>(null);
   const slot = useRef<HTMLSpanElement>(null);
   const aperture = useRef<HTMLDivElement>(null);
+  const crop = useRef<HTMLDivElement>(null);
+  const montage = useRef<HTMLDivElement>(null);
   const skip = useRef<() => void>(() => {});
 
   useGSAP(() => {
@@ -55,17 +57,19 @@ export function HomeOpening() {
     const last = right.current;
     const center = slot.current;
     const windowMask = aperture.current;
+    const farEdge = crop.current;
+    const pictures = montage.current;
     const hero = overlay?.parentElement?.querySelector<HTMLElement>("[data-flagship-hero]");
     const stage = hero?.querySelector<HTMLElement>("[data-hero-stage]");
     const portrait = stage?.querySelector("img");
     const preference = matchMedia(reducedMotionQuery);
     if (!cover || cover.hidden || !hero || !stage || !portrait || !overlay || !background ||
-      !first || !last || !center || !windowMask || typeof overlay.showModal !== "function") return;
+      !first || !last || !center || !windowMask || !farEdge || !pictures || typeof overlay.showModal !== "function") return;
 
     const listeners = new AbortController();
     let closed = false;
     let releaseScroll: (() => void) | undefined;
-    let animation: gsap.Context | undefined;
+    const animations: Animation[] = [];
     let frame = 0;
     let deadline = 0;
 
@@ -75,8 +79,12 @@ export function HomeOpening() {
       listeners.abort();
       cancelAnimationFrame(frame);
       clearTimeout(deadline);
-      animation?.revert();
-      windowMask?.replaceChildren();
+      for (const animation of animations) animation.cancel();
+      overlay?.querySelectorAll<HTMLElement>("[data-opening-letter]").forEach(letter => letter.style.removeProperty("visibility"));
+      windowMask?.removeAttribute("style");
+      farEdge?.removeAttribute("style");
+      pictures?.removeAttribute("style");
+      pictures?.replaceChildren();
       overlay?.close();
       releaseScroll?.();
       skip.current = () => {};
@@ -97,6 +105,8 @@ export function HomeOpening() {
         return;
       }
       try {
+        // Give native dialog focus to its title, leaving the first Tab for Skip intro.
+        overlay.querySelector("[data-opening-title]")?.setAttribute("autofocus", "");
         overlay.showModal();
         releaseScroll = acquireDialogScrollLock();
       } catch { finish(); return; } finally { claimCover(); }
@@ -112,14 +122,25 @@ export function HomeOpening() {
       preference.addEventListener("change", finish, options);
       document.addEventListener("visibilitychange", () => { if (document.hidden) finish(); }, options);
 
-      const characters = overlay.querySelectorAll("[data-opening-letter]");
-      const scope = gsap.context(() => {}, overlay);
-      animation = scope;
-      const timeline = scope.add(() => {
-        gsap.set(characters, { visibility: "visible", yPercent: 100 });
-        return gsap.timeline({ defaults: { ease: "expo.inOut" } })
-          .addLabel("brandReveal", 0)
-          .to(characters, { yPercent: 0, duration: 1.25, stagger: .025 }, "brandReveal");
+      // The compositor keeps the opening moving even when hydration or
+      // WebGL initialization occupies the main thread. Share a single clock.
+      const now = () => Number(document.timeline.currentTime ?? performance.now());
+      const start = now();
+      const expo = gsap.parseEase("expo.inOut");
+      const ease = CSS.supports("animation-timing-function", "linear(0, 1)")
+        ? "linear(" + Array.from({ length: 65 }, (_, i) => expo(i / 64).toFixed(5)).join(",") + ")"
+        : "cubic-bezier(.87,0,.13,1)";
+      const move = (x: number, y = 0) => `translate3d(${x}px,${y}px,0)`;
+      function animate(node: Element, frames: Keyframe[], at: number, duration: number, easing = ease) {
+        const animation = node.animate(frames, { duration, easing, fill: "both" });
+        animation.startTime = at;
+        animations.push(animation);
+        return animation;
+      }
+      const characters = overlay.querySelectorAll<HTMLElement>("[data-opening-letter]");
+      characters.forEach((letter, index) => {
+        letter.style.visibility = "visible";
+        animate(letter, [{ transform: "translateY(100%)" }, { transform: "translateY(0%)" }], start + index * 25, 1250);
       });
 
       const rings = ringImages.map((src) => {
@@ -178,42 +199,59 @@ export function HomeOpening() {
         const photoX = gsap.utils.clamp(width - bounds.width * scale, 0, width / 2 - bounds.width * scale * focusX);
         const photoY = gsap.utils.clamp(height - bounds.height * scale, 0, height / 2 - bounds.height * scale * .38);
         const available = rings.filter((img) => readyRings.has(img));
-        windowMask.append(replica, ...available.toReversed());
+        pictures.append(replica, ...available.toReversed());
         const content = hero.querySelectorAll("[data-hero-opening-content]");
         const headline = hero.querySelectorAll("[data-hero-line]");
 
-        scope.add(() => {
-          gsap.set(replica, { inset: "auto", top: 0, left: 0, width: bounds.width, height: bounds.height, autoRound: false,
-            translate: "none", transformOrigin: "0 0", x: photoX, y: photoY, scale });
-          gsap.set(windowMask, { x: leftEdge, y: topEdge, width, height, autoRound: false, clipPath: "inset(0 50% 0 50%)" });
-
-          timeline.addLabel("apertureOpen", 1.375)
-            .to(center.children, { yPercent: -100, duration: .26 }, "apertureOpen")
-            .to(center, { width, duration: .85 }, "apertureOpen")
-            .set(windowMask, { visibility: "visible" }, "apertureOpen+=0.14")
-            .to(windowMask, { clipPath: "inset(0 0% 0 0%)", duration: .71 }, "apertureOpen+=0.14")
-            .addLabel("imageMontage", 2.375);
-
-          if (available.length) {
-            timeline.to(available, { opacity: 0, duration: .08, stagger: .5, ease: "none" }, "imageMontage");
-          }
-
-          timeline.addLabel("heroExpand", 3.08)
-            .to(windowMask, { x: destination.x, y: destination.y, width: destination.width, height: destination.height,
-              duration: 1.62, autoRound: false }, "heroExpand")
-            .to(replica, { x: 0, y: bounds.top - destination.top, scale: 1, duration: 1.62 }, "heroExpand")
-            .to(first, { x: destination.left - leftEdge - .12 * em, duration: 1.62 }, "heroExpand")
-            .to(last, { x: destination.right - leftEdge - width + .12 * em, duration: 1.62 }, "heroExpand")
-            .to(background, { opacity: 0, duration: .38, ease: "power2.inOut" }, "heroExpand+=1.12")
-            .addLabel("heroContentReveal", 4.48)
-            .from(headline, { yPercent: 42, opacity: 0, duration: .88, ease: "power2.out" }, "heroContentReveal")
-            .from(content, { y: 14, opacity: 0, duration: .74, ease: "power2.out" }, "heroContentReveal+=0.19")
-            .to(windowMask, { opacity: 0, duration: .18, ease: "none" }, "heroExpand+=1.62")
-            .to(overlay.querySelector("button"), { opacity: 0, duration: .18 }, "heroExpand+=1.62")
-            .addLabel("complete");
-          timeline.eventCallback("onComplete", finish);
-          timeline.play();
+        Object.assign(replica.style, {
+          inset: "auto", top: "0", left: "0", width: bounds.width + "px", height: bounds.height + "px",
+          translate: "none", transformOrigin: "0 0",
         });
+        // Opposing translations open the crop without relayout or scaling the rings.
+        const gap = (width - glyph.width) / 2;
+        const dx = destination.width - width;
+        const dy = destination.height - height;
+        for (const img of available) Object.assign(img.style, { width: width + "px", height: height + "px" });
+        Object.assign(windowMask.style, {
+          width: destination.width + "px", height: destination.height + "px", visibility: "visible",
+        });
+        const open = Math.max(start + 1375, now());
+        const expand = open + 1705;
+        function slide(node: HTMLElement, from: string, hold: string, to: string, delay = 140) {
+          // Overlapping transform effects on one element prevent compositor playback.
+          const duration = expand + 1620 - open - delay;
+          animate(node, [
+            { transform: from, easing: ease },
+            { transform: hold, offset: (850 - delay) / duration },
+            { transform: hold, offset: (expand - open - delay) / duration, easing: ease },
+            { transform: to },
+          ], open + delay, duration, "linear");
+        }
+        const exit = center.children[0].animate([{ transform: "translateY(0%)" }, { transform: "translateY(-100%)" }],
+          { duration: 260, easing: ease, fill: "forwards" });
+        exit.startTime = open;
+        animations.push(exit);
+        slide(first, move(0), move(-gap), move(-gap + destination.left - leftEdge - .12 * em), 0);
+        slide(last, move(0), move(gap), move(gap + destination.right - leftEdge - width + .12 * em), 0);
+        slide(windowMask, move(leftEdge + width / 2, topEdge), move(leftEdge, topEdge), move(destination.x, destination.y));
+        slide(farEdge, move(-destination.width, -dy), move(-dx, -dy), move(0));
+        slide(pictures, move(dx + width / 2, dy), move(dx, dy), move(0));
+        const fade = [{ opacity: 1 }, { opacity: 0 }];
+        available.forEach((img, i) => animate(img, fade, open + 1000 + i * 500, 180, "ease-in-out"));
+        animate(replica, [
+          { transform: move(photoX, photoY) + ` scale(${scale})` },
+          { transform: move(0, bounds.top - destination.top) + " scale(1)" },
+        ], expand, 1620);
+        animate(background, fade, expand + 1120, 380, "ease-in-out");
+        for (const el of [windowMask, overlay.querySelector("button")!]) animate(el, fade, expand + 1620, 180, "linear");
+        const reveal = (node: Element, from: string, delay: number, duration: number) => animate(node, [
+          { transform: `translateY(${from})`, opacity: 0 },
+          { transform: "translateY(0)", opacity: 1 },
+        ], expand + delay, duration, "cubic-bezier(.215,.61,.355,1)");
+        headline.forEach(el => reveal(el, "42%", 1400, 880));
+        content.forEach(el => reveal(el, "14px", 1590, 740));
+        const final = animations[animations.length - 1];
+        final.onfinish = finish;
       }).catch(finish);
     });
 
@@ -225,6 +263,7 @@ export function HomeOpening() {
     <div ref={preflight} className={styles.preflight} aria-hidden hidden suppressHydrationWarning
       dangerouslySetInnerHTML={{ __html: `<script>${openingBootstrap}</script>` }} />
     <dialog ref={dialog} className={styles.opening} data-home-opening aria-label="Memora introduction">
+      <span className="sr-only" tabIndex={-1} data-opening-title>Memora introduction</span>
       <div ref={paper} className={styles.paper} aria-hidden />
       <div className={styles.wordmark} aria-hidden>
         <div className={styles.word}>
@@ -233,7 +272,9 @@ export function HomeOpening() {
           <span ref={right} className={styles.group}>{letters("RA")}</span>
         </div>
       </div>
-      <div ref={aperture} className={styles.aperture} data-opening-aperture aria-hidden />
+      <div ref={aperture} className={styles.aperture} data-opening-aperture aria-hidden>
+        <div ref={crop} className={styles.crop}><div ref={montage} className={styles.montage} /></div>
+      </div>
       <button type="button" className={styles.skip} onClick={() => skip.current()}>Skip intro</button>
     </dialog>
   </>;

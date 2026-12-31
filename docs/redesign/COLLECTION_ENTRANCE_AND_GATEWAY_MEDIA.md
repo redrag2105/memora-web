@@ -7,7 +7,7 @@ The checked-out `dev` renders the Collection Cabinet at `/collection`. The Cabin
 ## Entry lifecycle
 
 - The shared navigation provider recognizes a fresh visit, an existing history entry, and a handoff from the Studio Gateway. A fresh entry and a browser reload run the 1.2-second double-door animation. An existing browse entry or deep link skips it.
-- Collection can stream its heading and status. The Studio entrance now shows the lobby photograph with two sets of placeholder captions. When the gate is interactive, a scoped GSAP timeline traces both doorways at once.
+- Collection can stream its heading and status. The Studio entrance retains the previous view until the static gateway mounts. Its two signs and actions ship with the page. A scoped GSAP timeline settles the lobby camera and shade.
 - The panels are decorative and accept no pointer events. GSAP tears down the scoped timeline and listeners when the route changes. Wheel, touch scrolling, keyboard navigation, Escape and a change in reduced-motion preference can settle the entrance early.
 - Before leaving a Cabinet or Salon through an existing storefront link, the provider records the page's scroll position and full URL on that history entry. A matching Back or Forward restores the saved position once the view can accommodate it. Chapter anchors retain their existing behavior.
 
@@ -18,14 +18,16 @@ The checked-out `dev` renders the Collection Cabinet at `/collection`. The Cabin
 | Left · Collection Gallery | `Walkthrough_8bc113c8_1080p.mp4` | `collection-passage.mp4` |
 | Right · Design Atelier | `Walkthrough_048dbf3a_1080p.mp4` | `atelier-passage.mp4` |
 
-Both videos are H.264 MP4 at 1920 × 1080, 24 fps and five seconds at normal playback speed. They use fast-start metadata and contain no audio. The common lobby poster comes from the left clip. For the right clip, frame 0 uses the same lobby. Frames 1–9 register that image to the moving camera using optical flow and ease back to the source footage. Frame 119 uses the existing Atelier still. The player shows the decoded frame without overlaying moving architecture on a static poster. Only playback completion can activate the final still. A stalled or unavailable video falls back to navigation.
+The silent H.264 clips use fast-start metadata. Collection retains its five-second 24 fps source and its three-second playback target. Atelier plays at native speed for three seconds, with 180 frames at 60 fps. The browser selects `atelier-passage-mobile.mp4` (960 × 540) at up to 600 CSS pixels in the narrow layout and `atelier-passage.mp4` (1920 × 1080) elsewhere.
 
-For the Atelier comparison, FFmpeg decoded both clips to BGR24 with accurate rounding and full chroma interpolation. The mean absolute channel difference against the same stills at 416 × 234 fell from 4.26 to 0.66 at the start and from 1.36 to 0.94 at the end on a 0–255 scale. These measurements describe decoded frames. They do not measure frame pacing on a device. The revised asset is 5,771,489 bytes, up from 4,306,650 bytes. The entrance requests it only after the visitor selects that doorway.
+The former Atelier file contained a dissolve between incompatible views of the desk, lamp and rear windows. The replacement uses the continuous opening through frame 46 of the file at `a86e8ad`. Bidirectional motion estimation interpolates the shot while a separate eased crop moves the view into the right room. The lobby supplies the first frame. The decoded last frame supplies `atelier-end.avif`. Keep the clip and still together when replacing this shot.
+
+Hover, focus or selection can prepare the media. Playback waits for playable frames. The last still is reserved for a completed passage. Skip or failed playback takes the direct route.
 
 ## Components
 
 - `collection/exhibition-interaction.tsx` and `collection-exhibition.module.css` own the new Collection entrance.
-- `page-transition-layer.tsx` owns entry intent and browsing restoration. `storefront-frame.tsx` and `storefront-route-loading.tsx` supply the Studio loading view and retain the Gateway handoff.
+- `page-transition-layer.tsx` owns entry intent and browsing restoration. `storefront-frame.tsx` and `storefront-route-loading.tsx` exclude the static Studio entrance from route covers and retain the Gateway handoff.
 - The Collection page waits for the actual published Cabinet and uses the existing unavailable and empty states for catalog responses.
 - Studio Gateway reuses the same media player, hotspots and routing with the updated local files and AVIF frames.
 

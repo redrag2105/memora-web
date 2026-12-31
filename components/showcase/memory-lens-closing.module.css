@@ -63,8 +63,8 @@
   height: 100%;
   object-fit: cover;
 }
-.frame .poster { z-index: 1; pointer-events: none; }
-.frame[data-started] .poster { visibility: hidden; }
+.frame .poster { z-index: 1; pointer-events: none; transition: opacity .22s ease-out; }
+.frame[data-started] .poster { opacity: 0; }
 .playback {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) 4ch 44px;
@@ -140,5 +140,5 @@
   .playback { min-height: 52px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .icon { transition: none; }
+  .icon, .frame .poster { transition: none; }
 }

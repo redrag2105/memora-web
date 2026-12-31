@@ -14,7 +14,7 @@ const sealedAt = .15;
 const pocketClearAt = .60;
 const flapOpenedAt = .47;
 const memoryScrollPace = createScrollPace([
-  [0, 0], [.12, .14], [.24, .28], [.39, flapOpenedAt], [.52, pocketClearAt], [.63, .71], [.80, .86], [.96, gallerySettledAt], [1, 1],
+  [0, 0], [.09, .14], [.19, .28], [.32, flapOpenedAt], [.46, pocketClearAt], [.76, .73], [.89, .86], [.98, gallerySettledAt], [1, 1],
 ]);
 
 type Geometry = {
@@ -127,7 +127,7 @@ function compose(target: HTMLElement, geometry: () => Geometry, onUpdate: (progr
   mode: "scroll" | "tap" | "drawer" = "drawer") {
   const settle = CustomEase.create("", "M0,0 C.18,.62 .32,1 1,1");
   const slide = CustomEase.create("", "M0,0 C.38,0 .22,1 1,1");
-  const turn = CustomEase.create("", "M0,0 C.3,0 .18,1 1,1");
+  const turn = "sine.inOut";
   const spread = CustomEase.create("", "M0,0 C.22,0 .24,.37 .48,.72 .67,.93 .84,1 1,1");
   const g = geometry;
   const state = sealedFrame(g());
@@ -157,7 +157,7 @@ function compose(target: HTMLElement, geometry: () => Geometry, onUpdate: (progr
   at(flapOpenedAt, { hy: () => g().inY, ey: 0 }, { hy: () => g().riseY, ey: () => g().drop, duration: pocketClearAt - flapOpenedAt, ease: slide });
   at(pocketClearAt, { hz: 3 }, { hz: 30, duration: 0 });
   at(pocketClearAt, { hx: () => g().inX, hy: () => g().riseY, hr: () => g().orientation },
-    { hx: 0, hy: 0, hr: 0, duration: .13, ease: turn });
+    { hx: 0, hy: 0, hr: 0, duration: mode === "tap" ? .19 : .13, ease: turn });
   at(.60, { hs: () => g().inScale }, { hs: () => g().turnScale, duration: .05, ease: "sine.out" });
   at(.65, { hs: () => g().turnScale }, { hs: 1, duration: .08, ease: "sine.inOut" });
   at(.60, { lift: 0, pitch: 0 }, { lift: () => g().lift, pitch: -7, duration: .055, ease: "sine.out" });
@@ -299,13 +299,13 @@ export function useMemoryOpening(section: RefObject<HTMLElement | null>, enabled
       let replayOrigin: number | undefined;
       const scrollPose = { progress: 0 };
       const seek = gsap.quickTo(scrollPose, "progress", {
-        duration: .32, ease: "power2.out", onUpdate: () => score.progress(scrollPose.progress),
+        duration: .46, ease: "power1.out", onUpdate: () => score.progress(scrollPose.progress),
       });
       const play = (delay = 0) => {
         playback?.kill();
         if (reduced) { score.progress(1); replayOrigin = undefined; return; }
         playback = gsap.to(score, {
-          progress: 1, duration: 3.45 * (1 - score.progress()), delay, ease: "none",
+          progress: 1, duration: 4.2 * (1 - score.progress()), delay, ease: "none",
           onComplete: () => { playback = undefined; replayOrigin = undefined; },
         });
       };

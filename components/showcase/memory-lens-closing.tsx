@@ -36,13 +36,16 @@ export function MemoryLensClosing() {
     const scene = frame.current;
     if (!media || !scene) return;
 
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const preload = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) {
+        const network = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+        if (!reducedMotion.matches && !network?.saveData) media.preload = "auto";
         loadFilm(media);
         preload.disconnect();
       }
-    }, { rootMargin: "220px" });
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    }, { rootMargin: "1000px 0px" });
+    let idle = 0;
     let sectionVisible = false;
     const startAutomatically = () => {
       if (!sectionVisible || document.hidden || reducedMotion.matches ||
@@ -61,21 +64,36 @@ export function MemoryLensClosing() {
       media.pause();
     };
 
+    // Give the scroll compositor priority over decoder startup. A deliberate
+    // Play click bypasses this quiet period, as does a user-initiated replay.
+    const schedule = () => {
+      clearTimeout(idle);
+      if (sectionVisible && !document.hidden && !reducedMotion.matches &&
+        (!playbackRequested.current || resumeMutedPlayback.current)) {
+        idle = window.setTimeout(startAutomatically, 150);
+      }
+    };
     const playback = new IntersectionObserver(([entry]) => {
       sectionVisible = entry.intersectionRatio >= .5;
+      if (sectionVisible) window.addEventListener("scroll", schedule, { passive: true });
+      else window.removeEventListener("scroll", schedule);
       if (entry.intersectionRatio < .25) suspendPlayback();
-      startAutomatically();
+      schedule();
     }, { threshold: [.25, .5] });
     const syncVisibility = () => {
       if (document.hidden) suspendPlayback();
-      else startAutomatically();
+      schedule();
     };
     preload.observe(scene);
     playback.observe(scene);
+    reducedMotion.addEventListener("change", schedule);
     document.addEventListener("visibilitychange", syncVisibility);
     return () => {
       preload.disconnect();
       playback.disconnect();
+      clearTimeout(idle);
+      window.removeEventListener("scroll", schedule);
+      reducedMotion.removeEventListener("change", schedule);
       document.removeEventListener("visibilitychange", syncVisibility);
       media.pause();
     };

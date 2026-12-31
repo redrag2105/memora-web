@@ -17,7 +17,7 @@ export const storefrontLinks = {
 export const primaryNavigation = [storefrontLinks.collection, storefrontLinks.studio, storefrontLinks.designs,
   storefrontLinks.orders, storefrontLinks.about];
 export const menuNavigation = [
-  storefrontLinks.home, storefrontLinks.collection, storefrontLinks.studio,
+  storefrontLinks.home, storefrontLinks.collection, storefrontLinks.studio, storefrontLinks.designs,
   storefrontLinks.orders, storefrontLinks.bag, storefrontLinks.about,
 ];
 export const clientCareLinks = [storefrontLinks.sizing, { ...storefrontLinks.orders, label: "Track an order" }];

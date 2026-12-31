@@ -35,7 +35,11 @@ export function engravingReliefPixels(rgba: Uint8ClampedArray, width: number, he
 }
 
 export function engravingReliefTexture(rgba: Uint8ClampedArray, width: number, height: number) {
-  const texture = new DataTexture(engravingReliefPixels(rgba, width, height), width, height, RGBAFormat, UnsignedByteType);
+  return textureFromReliefPixels(engravingReliefPixels(rgba, width, height), width, height);
+}
+
+export function textureFromReliefPixels(pixels: Uint8Array, width: number, height: number) {
+  const texture = new DataTexture(pixels, width, height, RGBAFormat, UnsignedByteType);
   texture.name = "Studio engraving relief";
   texture.colorSpace = NoColorSpace;
   texture.flipY = false;

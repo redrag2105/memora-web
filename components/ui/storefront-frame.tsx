@@ -31,7 +31,7 @@ export function StorefrontFrame({ children, accountConsultationEnabled }: { chil
   const pendingPath = pendingHref?.split("?", 1)[0];
   const pendingPolicy = pendingPath ? storefrontPolicy(pendingPath) : undefined;
   const isCollectionEntry = pendingPath === "/collection";
-  const holdsGateway = pendingPath !== "/design" && pendingPolicy?.immersive && pendingPolicy.render.header !== "none";
+  const holdsGateway = pendingPolicy?.immersive && pendingPolicy.render.header !== "none";
   const pendingPassage = Boolean(presentation?.finalFrame && pendingPath);
   const usesDefaultCover = pendingPath && pendingPath !== "/" && !holdsGateway && !isCollectionEntry;
   const nextCover = pendingPassage || usesDefaultCover ? pendingHref : null;

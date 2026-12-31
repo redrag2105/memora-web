@@ -5,6 +5,8 @@
   background: var(--luminous-porcelain);
 }
 
+.opening [data-opening-title]:focus { outline: none; }
+
 .opening {
   position: fixed;
   inset: 0;
@@ -45,6 +47,11 @@
 }
 
 .group { display: flex; }
+.opening[open] :is(.group, [data-opening-letter], .aperture, .crop, .montage, .montage > div) {
+  will-change: transform;
+}
+.crop, .montage { position: absolute; inset: 0; }
+.crop { overflow: hidden; }
 
 .letter {
   display: block;
@@ -71,6 +78,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  will-change: opacity;
 }
 
 .skip {

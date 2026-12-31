@@ -8,7 +8,7 @@ import type { GatewayPortal } from "./gateway-portals";
 
 type Phase = "idle" | "preparing" | "playing" | "handoff" | "recovery";
 type Connection = { saveData?: boolean; effectiveType?: string };
-const passageSeconds = 3;
+const collectionPassageSeconds = 3;
 const mediaDeadline = 1500;
 const recoveryDelay = 8000;
 
@@ -102,8 +102,8 @@ export function useGatewayPassage() {
     function start() {
       if (!element || started || issued.current || !Number.isFinite(element.duration) || element.duration <= 0) return;
       started = true;
-      element.playbackRate = element.duration / passageSeconds;
-      // loadeddata guarantees a decoded opening frame. Never dissolve moving walls over the still.
+      // Atelier is mastered at 60 fps for the full three-second passage.
+      if (portal?.href === "/collection") element.playbackRate = element.duration / collectionPassageSeconds;
       setPhase("playing");
       void element.play().then(() => {
         if (signal.aborted || issued.current) return;
@@ -113,13 +113,16 @@ export function useGatewayPassage() {
         watchdog = window.setTimeout(watchProgress, mediaDeadline);
       }).catch(fail);
     }
-    element.addEventListener("loadeddata", start, { signal });
-    element.addEventListener("error", fail, { signal });
+    element.addEventListener("canplay", start, { signal });
+    // Source errors do not bubble. Let the browser try the desktop fallback first.
+    element.addEventListener("error", (event) => {
+      if (event.target === element || event.target === element.lastElementChild) fail();
+    }, { capture: true, signal });
     element.addEventListener("ended", () => finish(playing), { signal });
     preference.addEventListener("change", fail, { signal });
     document.addEventListener("visibilitychange", () => { if (document.hidden) fail(); }, { signal });
-    if (element.error) fail();
-    else if (element.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) start();
+    if (element.error || element.networkState === HTMLMediaElement.NETWORK_NO_SOURCE && element.readyState === 0 && element.currentSrc) fail();
+    else if (element.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) start();
     return () => {
       listeners.abort();
       clearTimeout(deadline);

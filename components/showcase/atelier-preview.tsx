@@ -14,7 +14,7 @@ import { atelierConcepts, realizeConcept, stoneLabel, surpriseConcept } from "./
 import { observeAtelierCurtain } from "./atelier-curtain";
 import {
   allowsAtelierPackage, atelierForms, atelierGemstones, atelierPackageLabel, atelierPackages, atelierPoster, gemstoneFinish,
-  readAtelierForm, reconcileAtelier, rememberAtelierSelection, restoreAtelierSelection,
+  illustrationForms, readAtelierForm, reconcileAtelier, rememberAtelierSelection, restoreAtelierSelection,
   type AtelierFinish, type AtelierForm, type AtelierPackage, type AtelierSelection, type AtelierStone,
 } from "./atelier-materials";
 import type { AtelierFocus, AtelierOrbit } from "./atelier-sculpture";
@@ -38,6 +38,7 @@ type Idea = { concept: { key: string }; base: AtelierSelection };
 const stoneName = (stone: Pick<AtelierStone, "name">) => stoneLabel(stone).replace("Lab-Grown Diamond", "Lab diamond");
 
 function studioHref({ form, finish, package: pack, stones }: AtelierSelection) {
+  if (form.illustration) return `/design/${form.templateId}`;
   const options = new URLSearchParams({ variant: finish.variantId, package: pack });
   if (stones.length) options.set("stones", stones.map(({ slotNumber, optionId }) => `${slotNumber}:${optionId}`).join(","));
   return `/design/${form.templateId}?${options}`;
@@ -141,6 +142,7 @@ export function AtelierPreview() {
   const hoveredTool = useRef<Tool | undefined>(undefined);
   const seenPrompts = useRef(new Set<string>());
   const [near, setNear] = useState(false);
+  const [warmed, setWarmed] = useState(false);
   const [canRender, setCanRender] = useState(false);
   const [inView, setInView] = useState(false);
   const [autoRotate, setAutoRotate] = useState(false);
@@ -232,12 +234,11 @@ export function AtelierPreview() {
     const observer = new IntersectionObserver(([entry]) => {
       setNear(entry.isIntersecting);
       if (!entry.isIntersecting) {
-        setReady(false);
         setTool(undefined);
         setProposal(undefined);
         inertia.current?.kill();
       }
-    }, { rootMargin: "280px 0px" });
+    }, { rootMargin: "540px 0px 3200px" });
     observer.observe(node);
     let inViewport = false;
     let exposed = true;
@@ -270,13 +271,34 @@ export function AtelierPreview() {
     };
   }, []);
 
+  // The second WebGL context can block the main thread on first use. Load
+  // the assets early, then wait for a pause in scrolling to create it. Keep
+  // the demand-driven canvas for repeat visits. Only rotate in the viewport.
+  useEffect(() => {
+    if (!near || warmed || !canRender || !selection) return;
+    let timer: number;
+    const warm = () => setWarmed(true);
+    const schedule = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(warm, 140);
+    };
+    schedule();
+    window.addEventListener("scroll", schedule, { passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("scroll", schedule);
+    };
+  }, [near, warmed, canRender, selection]);
+
   useEffect(() => {
     if (!near || forms) return;
     const abort = new AbortController();
-    const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(10500)]);
-    void Promise.allSettled(atelierForms.map((form) => readAtelierForm(form, signal))).then((results) => {
+    const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(2000)]);
+    void Promise.allSettled(atelierForms.map((form) => readAtelierForm(form, signal))).then(async (results) => {
       if (abort.signal.aborted) return;
-      const available = results.flatMap((entry) => entry.status === "fulfilled" && entry.value ? [entry.value] : []);
+      const published = results.flatMap((entry) => entry.status === "fulfilled" && entry.value ? [entry.value] : []);
+      const available = published.length ? published : await illustrationForms(abort.signal);
+      if (abort.signal.aborted) return;
       setForms(available);
       const offers = atelierConcepts.flatMap((concept) => {
         const base = realizeConcept(concept, available);
@@ -348,7 +370,7 @@ export function AtelierPreview() {
     return () => media.revert();
   }, { scope: section });
 
-  const mount = Boolean(near && canRender && selection && !failed);
+  const mount = Boolean(warmed && canRender && selection && !failed);
   const interactive = mount && ready;
   const offered = forms ? atelierConcepts.flatMap((concept) => {
     const base = realizeConcept(concept, forms);

@@ -4,7 +4,6 @@ import { CustomerMasthead, CustomerPageHeading } from "./customer-page";
 import { Skeleton } from "./skeleton";
 import { CatalogRouteLoading } from "@/components/collection/catalog-route-loading";
 import { OriginalDesignLoading } from "@/components/shop/designer/atelier-creative";
-import { GatewayLoading } from "@/components/shop/designer/studio-gate/gateway-lobby";
 import { CustomReferenceLoading } from "@/components/collection/product/custom-reference-loading";
 import { ProductDetailLoading } from "@/components/collection/product/product-detail-loading";
 import { CartSkeleton } from "@/components/cart/cart-layout";
@@ -107,8 +106,7 @@ function EditorialRouteLoading({ pathname }: { pathname: string }) {
 export function StorefrontRouteLoading({ pathname, search, accountConsultationEnabled = false }: {
   pathname: string; search?: Pick<URLSearchParams, "get">; accountConsultationEnabled?: boolean;
 }) {
-  if (pathname === "/" || pathname === "/collection") return null;
-  if (pathname === "/design") return <GatewayLoading />;
+  if (pathname === "/" || pathname === "/collection" || pathname === "/design") return null;
   if (/^\/collection\/[^/]+\/[^/]+$/.test(pathname)) return <ProductDetailLoading />;
   if (pathname.startsWith("/collection/")) return <CatalogRouteLoading page="collection" path={pathname} />;
   if (pathname === "/design/shared") return <CatalogRouteLoading page="shared" />;

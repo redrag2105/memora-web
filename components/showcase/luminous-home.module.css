@@ -21,6 +21,12 @@
 .home :global(.footer-content) :focus-visible { outline-color: var(--luminous-porcelain); }
 .home a svg { flex: none; }
 
+@property --curtain-progress {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
 .curtainScene {
   --trace-anchor-offset: 84px;
   display: grid;
@@ -58,12 +64,14 @@
 .curtainScene[data-curtain-active] > [data-flagship-hero] { z-index: 1; clip-path: url(#memora-curtain); }
 .curtainScene[data-curtain-active] > [data-curtain-fabric] {
   display: block;
+  overflow: clip;
   z-index: 2;
   pointer-events: none;
   width: 100%;
 }
 .curtainScene[data-curtain-state="revealed"] > [data-curtain-fabric] { visibility: hidden; }
-.curtainScene[data-curtain-active][data-curtain-covered] > [data-curtain-incoming] { visibility: hidden; }
+.curtainScene [data-curtain-fabric] canvas { display: block; width: 100%; }
+.curtainScene[data-curtain-active]:not([data-curtain-state="revealed"]) :is([data-hero-stage], [data-curtain-frame]) { will-change: transform; }
 .curtainScene[data-curtain-active] > [data-curtain-removed] { visibility: hidden; }
 .curtainScene[data-curtain-active] .traceAnchor {
   grid-area: 1 / 1;
@@ -129,12 +137,9 @@
 @media (prefers-reduced-motion: reduce) {
   .home *, .home *::before, .home *::after { animation: none; transition: none; }
 }
-/* The gallery enters from below once the delivery frame has cleared. */
+/* Bring the next heading into view while the van is still driving away. */
 .curtainScene[data-assembly-active]:has([data-ring-journey]) ~ :global(#showroom) {
-  --delivery-overlap: 22svh;
+  --delivery-overlap: 60svh;
   margin-top: calc(-1 * var(--delivery-overlap));
   scroll-margin-top: calc(-1 * var(--delivery-overlap));
-}
-.curtainScene[data-assembly-active]:has([data-ring-journey]) ~ :global(#showroom) [data-showroom-stage] {
-  translate: 0 calc((1 - var(--delivery-gallery-entry, 0)) * var(--delivery-overlap));
 }

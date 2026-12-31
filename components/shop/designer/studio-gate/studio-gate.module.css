@@ -27,11 +27,6 @@
 .stage { overflow: hidden; pointer-events: none; }
 .camera, .lobby { position: absolute; inset: 0; }
 .camera { transform-origin: 50% 55%; }
-@media (prefers-reduced-motion: no-preference) {
-  .page[data-route-loading] .lobby { transform: scale(var(--arrival-scale)); transform-origin: 50% 55%; }
-}
-.page[data-route-loading] .sign { cursor: default; pointer-events: none; }
-[data-storefront-cover="exit"] .page .lobby img { visibility: visible; }
 .media { position: absolute; inset: 0; width: 100%; height: 100%; }
 .media[data-gateway-video][data-visible="false"] { opacity: 0; }
 
@@ -41,10 +36,6 @@
   pointer-events: none;
   opacity: 0;
   background: radial-gradient(ellipse at 48% 43%, transparent 15%, rgb(32 27 24 / 40%) 88%);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .page[data-route-loading] .arrivalShade { opacity: 1; }
-  [data-storefront-cover="exit"] .page .arrivalShade { visibility: visible; }
 }
 .utility {
   display: flex;

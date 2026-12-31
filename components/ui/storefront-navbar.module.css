@@ -42,8 +42,24 @@
   font-family: var(--luminous-sans);
   color: var(--luminous-porcelain);
 }
-.shell[data-luminous][data-nav-state="compact"][data-nav-settled] {
+.shell[data-luminous]:not(.homeShell)[data-nav-state="compact"][data-nav-settled] {
   backdrop-filter: blur(10px) saturate(115%);
+}
+
+/* A changing rounded gradient and backdrop blur compete with the first
+   curtain reveal. Fade the existing full-width finish over solid navy. */
+.shell.homeShell[data-luminous] {
+  background: var(--luminous-ocean);
+  box-shadow: none;
+}
+.homeShell::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(100deg, #0d1826, var(--luminous-ocean) 55%, #344862);
+  opacity: calc(1 - var(--nav-compact-progress));
+  will-change: opacity;
 }
 
 .shell[data-nav-session-pending] { --nav-reserve-inbox: 1; }

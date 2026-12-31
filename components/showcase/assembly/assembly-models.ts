@@ -1,7 +1,8 @@
 import {
-  Box3, Color, Group, Mesh, MeshStandardMaterial, PlaneGeometry, ShaderMaterial, Triangle, Vector3, DoubleSide,
+  Box3, Color, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, ShaderMaterial, Triangle, Vector3, DoubleSide,
   type BufferGeometry, type Material, type Object3D,
 } from "three";
+import { exampleRelief } from "./example-relief";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { normalizeRingObject } from "@/components/3d/prepare-ring-model";
 import { inspectStudioEngraving, makeStudioEngraving } from "@/components/3d/studio-engraving";
@@ -218,9 +219,16 @@ async function prepareRing(trace: Trace, signal: AbortSignal, showcase: boolean)
         if (result.clear) clearStones.push(result.clear);
       }
     }
+    // The inset stones on the scroll illustration are backed by metal.
+    // Keep their facet reflections without a second full-scene refraction pass.
+    if (showcase) for (const { stone } of binding.slots.values()) {
+      if (stone.material instanceof MeshPhysicalMaterial) stone.material.transmission = 0;
+    }
     const inspected = inspectStudioEngraving(scene, ring.templateCode, trace, ring.engravingAnchor ?? undefined);
     if (!inspected.surface) throw new Error(inspected.reason);
-    const engraving = await makeStudioEngraving(sample.sampleSvg, inspected.surface, signal);
+    const engraving = showcase
+      ? await exampleRelief(trace, signal).catch(() => makeStudioEngraving(sample.sampleSvg, inspected.surface!, signal))
+      : await makeStudioEngraving(sample.sampleSvg, inspected.surface, signal);
     if (engraving.reason !== undefined) throw new Error(engraving.reason);
     cleanupEngraving = engraving.dispose;
     const relief = bindStudioRelief(inspected.surface.mesh);

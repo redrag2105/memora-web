@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { restorePageScroll } from "@/components/landing/lenis-scroll-bridge";
 import { gsap, requestScrollRefresh, ScrollTrigger, useGSAP } from "@/lib/gsap-setup";
 import { homeScrollProfile } from "@/lib/motion";
-import { foldGeometry } from "./silk-fold";
+import { drawFold, foldGeometry } from "./silk-fold";
 
 export function FlagshipHeroImage() {
   const [fallback, setFallback] = useState(false);
@@ -40,14 +40,10 @@ export function FlagshipMotion() {
     const incoming = scene?.querySelector<HTMLElement>("[data-curtain-incoming]");
     const anchor = scene?.querySelector<HTMLElement>("#capabilities");
     const path = scene?.querySelector<SVGPathElement>("[data-curtain-path]");
-    const fabric = scene?.querySelector<SVGSVGElement>("[data-curtain-fabric]");
-    const shadow = fabric?.querySelector("[data-silk-shadow]");
-    const silk = fabric?.querySelector("[data-silk-material]");
-    const hem = fabric?.querySelector("[data-silk-hem]");
-    const glint = fabric?.querySelector("[data-silk-glint]");
+    const fabric = scene?.querySelector<HTMLCanvasElement>("[data-curtain-fabric] canvas");
     const copy = hero?.querySelector<HTMLElement>("[data-curtain-outgoing-copy]");
     const controls = Array.from(hero?.querySelectorAll<HTMLElement>("a[href]") ?? []);
-    if (!scene || !hero || !stage || !frame || !incoming || !anchor || !path || !fabric || !shadow || !silk || !hem || !glint || !copy) return;
+    if (!scene || !hero || !stage || !frame || !incoming || !anchor || !path || !fabric || !copy) return;
     const initialHash = location.hash;
     const target = initialHash && initialHash !== "#top" ? document.getElementById(initialHash.slice(1)) : null;
     let anchorFrame = 0;
@@ -80,6 +76,8 @@ export function FlagshipMotion() {
       if (!(conditions.desktop || conditions.narrow) || !CSS.supports("clip-path", "url(#memora-curtain)") ||
         incoming.dataset.curtainReadiness === "pending") return;
 
+      const brush = fabric.getContext("2d", { willReadFrequently: true, alpha: true });
+      if (!brush) return;
       const clear = () => {
         hero.inert = false;
         incoming.inert = false;
@@ -92,7 +90,10 @@ export function FlagshipMotion() {
         scene.removeAttribute("data-curtain-covered");
         scene.removeAttribute("data-curtain-state");
         scene.style.removeProperty("--curtain-progress");
+        fabric.width = 0;
         fabric.style.removeProperty("opacity");
+        fabric.style.removeProperty("transform");
+        fabric.style.removeProperty("height");
         path.setAttribute("d", "M0 0H1000V1000H0Z");
       };
       scene.setAttribute("data-curtain-covered", "");
@@ -110,9 +111,15 @@ export function FlagshipMotion() {
       let shift = 0;
       let copyTop = 0;
       let linkBounds: Array<{ top: number; bottom: number }> = [];
+      let painted = -1;
       const measure = () => {
+        painted = -1;
         const frame = hero.getBoundingClientRect();
         height = frame.height;
+        // The full-resolution mask defines the edge. Only the soft shading
+        // is sampled at a bounded resolution to limit each canvas upload.
+        const width = Math.min(1152, Math.round(frame.width * Math.min(devicePixelRatio, 1.5)));
+        if (fabric.width !== width) fabric.width = width;
         stageHeight = stage.offsetHeight;
         copyTop = copy.getBoundingClientRect().top - frame.top + shift;
         linkBounds = controls.map((link) => {
@@ -127,6 +134,8 @@ export function FlagshipMotion() {
       };
       const paint = () => {
         const progress = lift.progress;
+        if (progress === painted && (progress === 0 || progress === 1)) return;
+        painted = progress;
         // The front of the campaign retreats with the seam. The hem and its shadow have separate profiles.
         const narrow = Boolean(conditions.narrow);
         const fold = foldGeometry(progress, height, narrow, fabricMotion);
@@ -142,10 +151,12 @@ export function FlagshipMotion() {
         frame.style.translate = `0 ${-shift}px`;
         stage.style.translate = `0 ${-photoShift}px`;
         path.setAttribute("d", fold.clip);
-        shadow.setAttribute("d", fold.shadow);
-        silk.setAttribute("d", fold.cloth);
-        hem.setAttribute("d", fold.hem);
-        glint.setAttribute("d", fold.glint);
+        if (fabric.style.height !== fold.stripHeight + "px") fabric.style.height = fold.stripHeight + "px";
+        fabric.style.transform = `translate3d(0,${fold.stripTop}px,0)`;
+        const rows = Math.min(240, fold.stripHeight);
+        if (fabric.height !== rows) fabric.height = rows;
+        if (fold.foldDepth > 0) drawFold(brush, fold);
+        else brush.clearRect(0, 0, 1000, 1000);
         fabric.style.opacity = String(unit(progress / .075) * unit((1 - progress) / .12));
         const copyScore = unit((progress - .27) / .45);
         const copyClarity = (1 - copyScore * copyScore * (3 - 2 * copyScore)) * unit((copyTop - shift - 43) / 74);

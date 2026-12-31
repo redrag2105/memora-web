@@ -7,6 +7,7 @@ import {
   Color, DirectionalLight, Euler, Group, Matrix3, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial,
   NeutralToneMapping, PerspectiveCamera, SRGBColorSpace, Texture, Vector3, type Material,
 } from "three";
+import { exampleRelief } from "./assembly/example-relief";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { normalizeRingObject } from "@/components/3d/prepare-ring-model";
 import { bindStudioGemstoneSlots, isGemstoneSetting, showStudioGemstone } from "@/components/3d/studio-gemstone-model";
@@ -70,6 +71,15 @@ async function loadModel(form: AtelierForm, signal: AbortSignal) {
   if (signal.aborted || !metal.size) { dispose(); throw new Error("Atelier metal surfaces unavailable"); }
   normalizeRingObject(scene, 2.56);
   const gems = bindStudioGemstoneSlots(scene, form.ring.gemstoneAnchorMetadata);
+  // Match the facet material before compilation, including hidden stone options.
+  // Opaque seats use the reflected studio rig instead of a second transmission pass.
+  for (const { stone } of gems.slots.values()) {
+    if (stone.material instanceof MeshPhysicalMaterial) {
+      stone.material.transmission = 0;
+      stone.material.clearcoat = 1;
+      stone.material.clearcoatRoughness = .02;
+    }
+  }
   return { scene, metal, gems, dispose, form };
 }
 
@@ -218,7 +228,16 @@ function Ring({ selection, requested, orbit, autoRotate, reduced, theme, focus, 
     let pending = models.get(target.templateId);
     if (!pending) {
       const controller = new AbortController();
-      const entry = { controller, model: loadModel(target, AbortSignal.any([controller.signal, AbortSignal.timeout(16000)])) };
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(16000)]);
+      const entry = { controller, model: loadModel(target, signal).then(async model => {
+        try {
+          await gl.compileAsync(model.scene, camera, scene);
+          return model;
+        } catch (error) {
+          model.dispose();
+          throw error;
+        }
+      }) };
       pending = entry;
       models.set(target.templateId, entry);
       void entry.model.catch(() => { if (models.get(target.templateId) === entry) models.delete(target.templateId); });
@@ -352,7 +371,6 @@ function Ring({ selection, requested, orbit, autoRotate, reduced, theme, focus, 
       if (result.status !== "unavailable" && mesh?.material instanceof MeshStandardMaterial) {
         mesh.material.roughness = .03;
         mesh.material.envMapIntensity = 2.3;
-        if (mesh.material instanceof MeshPhysicalMaterial) { mesh.material.clearcoat = 1; mesh.material.clearcoatRoughness = .02; }
       }
       return { result, mesh };
     });
@@ -394,15 +412,33 @@ function Ring({ selection, requested, orbit, autoRotate, reduced, theme, focus, 
     if (!surface) { onDetail("The sample artwork is unavailable for this surface."); return; }
     let clear: (() => void) | undefined;
     const tweens: gsap.core.Animation[] = [];
-    void fetch(`/api/engraving-examples/${kind}?sample=${sample}`, { signal }).then(async (response) => {
+    const artworkSource = asset.form.illustration ? Promise.resolve(asset.form.illustration)
+      : fetch(`/api/engraving-examples/${kind}?sample=${sample}`, { signal }).then(async (response) => {
       if (!response.ok) throw new Error("Sample unavailable");
-      const { sampleSvg } = studioSampleResponse.parse(await response.json());
-      const artwork = await makeStudioEngraving(sampleSvg, surface, signal);
+      return studioSampleResponse.parse(await response.json());
+    });
+    void artworkSource.then(async ({ sampleSvg }) => {
+      if (signal.aborted) return;
+      const artwork = asset.form.illustration
+        ? await exampleRelief(kind, signal).catch(() => makeStudioEngraving(sampleSvg, surface, signal))
+        : await makeStudioEngraving(sampleSvg, surface, signal);
       if (artwork.reason !== undefined) throw new Error(artwork.reason);
       if (signal.aborted) { artwork.dispose(); return; }
       const base = surface.mesh.material;
       const relief = bindStudioRelief(surface.mesh);
       if (!relief || !(base instanceof MeshStandardMaterial)) { artwork.dispose(); throw new Error("Sample material unavailable"); }
+      // Keep the current finish on screen while the engraved material compiles.
+      relief.apply(artwork.texture, artwork.depthUv);
+      const compiling = gl.compileAsync(surface.mesh, camera, scene);
+      surface.mesh.material = base;
+      try {
+        await compiling;
+        signal.throwIfAborted();
+      } catch (error) {
+        relief.dispose();
+        artwork.dispose();
+        throw error;
+      }
       artworkSurface.current = { mesh: surface.mesh, base };
       relief.apply(artwork.texture, artwork.depthUv);
       const edge = { value: surface.bounds[0] - .03, phase: 0 };
@@ -427,7 +463,7 @@ function Ring({ selection, requested, orbit, autoRotate, reduced, theme, focus, 
       if (beam) beam.intensity = 0;
       invalidate();
     };
-  }, [asset, packageChoice, reduced, onDetail, invalidate]);
+  }, [asset, packageChoice, reduced, onDetail, invalidate, gl, camera, scene]);
 
   return <>
     {environment}

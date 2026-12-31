@@ -9,7 +9,8 @@ export const gatewayPortals = [
     video: `${media}/collection-passage.mp4`, finalFrame: `${media}/collection-end.avif`, prefetch: true },
   { id: 1, title: "The Design Atelier", description: "Create an entirely new ring, without an existing preset.",
     label: "Design an original ring", cursor: "Enter atelier", href: originalDesignEntryPath,
-    video: `${media}/atelier-passage.mp4`, finalFrame: `${media}/atelier-end.avif`, prefetch: false },
+    video: `${media}/atelier-passage.mp4`, mobileVideo: `${media}/atelier-passage-mobile.mp4`,
+    finalFrame: `${media}/atelier-end.avif`, prefetch: false },
 ] as const;
 
 export type GatewayPortal = (typeof gatewayPortals)[number];

@@ -1,5 +1,56 @@
 # Renaissance milestone QA
 
+## Landing page · Opening, curtain and Memory Lens
+
+Local standalone build `q91Ko02-bzvj0hPploI-n` passed the ten Chrome checks in `tests/home-journey.spec.ts` with browser API responses set to 503. The ten navigation unit tests, scoped ESLint and TypeScript checks passed. The opening test measures the stable layout box while its transform changes. Tests also cover Skip intro, the reversible prompt, a manual film pause, offscreen suspension and reduced motion.
+
+Inspected opening and curtain frames at 1920 × 1080 and emulated 414 × 896. Touch emulation at widths 390 and 320 returned to scroll position zero after a reverse swipe. The film played at both widths. Checked the expanded menu on the dev server before and after the compact transition at widths 1920, 390 and 320. Escape preserved the scroll position.
+
+Chrome at 1920 × 1080, local server, fourteen wheel inputs of 105 px and a reverse pass. The O window is 1.2 to 3.1 seconds after the first letter animation starts. The figures below are page requestAnimationFrame intervals. The compositor can continue an opening animation between callbacks. These measurements do not count presented frames.
+
+| Run | O window p95 / max (ms) | First downward pass p95 / max (ms) |
+| --- | --- | --- |
+| Earlier baseline, fresh Chrome | 7.3 / 145.5 | 6.3 / 175.9 |
+| Final build, fresh Chrome | 8.1 / 262.6 | 24.2 / 133.3 |
+| Final build, second visit in same Chrome | 7.8 / 12.7 | 24.4 / 42.7 |
+
+Fresh sessions varied considerably. The lower maximum on the first downward pass came with a higher p95. The first opening still stalled on the test machine. Intermediate traces showed GPU raster flushes and WebGL context setup competing for time. No claim of consistently smooth cold playback.
+
+In a separate test starting 1.9 viewports before Memory Lens, Chrome reported 1 of 94, 0 of 94 and 0 of 95 video frames dropped through three seconds of playback. The worst page callback gaps were 781.8, 66.3 and 569.5 ms. The two largest gaps ended before the playing event. Do not infer scroll smoothness from the video frame count.
+
+A separate continuous 880 px/s pass from the opening to Memory Lens recorded a 139.3 ms maximum at the first curtain and 72.8 ms over the last 1970 px leading to Memory Lens (p95 13 ms). Two of 101 frames dropped in 3.24 seconds. Earlier sections still registered isolated gaps, up to 541.3 ms around scroll position 8480. With WebGL disabled for diagnosis, the O still registered a 533.2 ms gap. The live 3D sequence remains enabled.
+
+## Landing page · Silk and expanded navigation
+
+Standalone build `CSgIQ_lhVuYAYYXDePeJI` passed all eight tests in `tests/home-journey.spec.ts` in Chrome with browser API calls returning 503. The tests include changing finish and lighting and checking that the same atelier canvas survives a scroll away and back. All ten navigation unit tests passed. Checked the menu at widths 1920, 1474, 1366, 414 and 320. My Designs now matches the adjacent links at each width. Captured the ribbon's leading edge, folds and trailing edge at 1920 × 1080 and emulated 414 × 896.
+
+Chrome on RTX 4050 Laptop, D3D11, 1920 × 1080, local standalone server. After skipping the intro, waited 600 ms and sampled requestAnimationFrame during a scripted 880 px/s scroll from the top to the bottom. The comparison uses one run per build. These timings include startup work and vary with graphics caching and system load.
+
+| Build and pass | Longest frame interval | Intervals over 50 ms | Main-thread long tasks | Longest interval near silk (5140–5680 px) |
+| --- | ---: | ---: | ---: | ---: |
+| K1NIil0WMKToLeAt-Tiot first | 1394 ms | 14 | 10 | 206 ms |
+| CSgIQ_lhVuYAYYXDePeJI first | 612 ms | 20 | 4 | 54 ms |
+| K1NIil0WMKToLeAt-Tiot repeat | 42 ms | 0 | 0 | 12 ms |
+| CSgIQ_lhVuYAYYXDePeJI repeat | 243 ms | 5 | 1 | 30 ms |
+
+Scroll smoothness remains open. The longest initial pauses dropped and more individual frames crossed 50 ms. The repeat pass regressed in this comparison. A Chrome trace during tuning also showed raster stalls on the GPU thread. The new static backgrounds address the silk transition. Continue checking the opening curtain and the handoff to the showroom on physical devices.
+
+Also tested wheel input after letting the intro play through. Scrolled both ways with pauses at each chapter. The first pass had 15 intervals over 50 ms and the repeat had one. Peak intervals were 507 and 231 ms respectively, both at the opening curtain. The first handoff near the showroom reached 504 ms. The silk window peaked at 24 ms on each pass. Desktop Chrome emulation does not measure physical phone performance.
+
+## Landing page · Scroll and 3D
+
+Standalone build `K1NIil0WMKToLeAt-Tiot` passed all six Chrome tests in `tests/home-journey.spec.ts` with browser API requests returning 503. The tests cover initial focus and Tab, scroll-controlled typing in both directions, the delivery handoff, local 3D material changes, card rotation and reduced motion. On a controlled desktop scroll across 34% of the memory track in 2.1 seconds, the largest observed per-frame change in the card's CSS angle was 2.14 degrees. This measures animation state on one machine, not display frame rate.
+
+Reviewed actual route captures at 1920 × 1080 and emulated 414 × 896, 390 × 844 and 320 × 680. At 414 the signet rotated under drag, the sample switched to the bar and tapping opened the memory gallery. The short 680px viewport uses ordinary section scrolling in place of the curtain. Catalog availability and live checkout were outside this offline check.
+
+## Studio gateway and Atelier passage
+
+Standalone build `Zeq5qZGQ9IF_erUM135yy` ran locally with isolated guest responses on Chrome 159. No Studio loading cover appeared at widths 1920, 414, 390 or 320. Three complete right-door runs per viewport reported 2, 3 and 0 dropped frames out of 180 at 1920 × 1080 and 5, 7 and 1 at 414 × 896. The two larger mobile drops occurred near the opening. All six reached the guest sign-in screen. Skip worked at 390 and Escape restored focus to the right portal at 320.
+
+The Chrome regression suite in `tests/studio-gateway.spec.ts` passed five checks with a signed-out session fixture on the local development server. The checks cover navigation from About without a lobby skeleton, native playback and keyboard cancellation, reduced motion, small-screen source selection and completion, and navigation on failed video requests.
+
+FFprobe reported 180 frames at 60 fps in each three-second MP4. All 180 decoded full-size frames had distinct hashes. At 416 × 234 the mean absolute channel difference on a 0–255 scale was 0.66 for the opening against the lobby and 0.56 for the last frame against the new still. These are file checks. During concurrent builds and cold starts, Chrome sometimes dropped frames. Mobile dimensions represent browser emulation on Windows.
+
 ## Signed-out Claims and consultation actions
 
 On production build `jBmxNIYzf6FBCLoIwqffg` with isolated guest fixtures, Chrome measured equal action heights at widths 1920, 414, 390 and 320 px. At 1920 × 1080 both buttons were 64 px tall and aligned. At 414 × 896 both measured 310 × 56.1 CSS pixels. The stacked buttons also matched widths at 390 and 320 with no horizontal page overflow. View guest claims opened `/account/claims?view=guest`. The unit suite passed all 753 tests.

@@ -1,3 +1,4 @@
+import { studioSampleResponse } from "@/lib/catalog/studio-engraving";
 import { publicRingAssetKey } from "@/lib/catalog/public-catalog";
 import { studioGemstonePositions } from "@/lib/catalog/studio-gemstones";
 import { studioRingSchema, type StudioRing } from "@/lib/catalog/studio-retail";
@@ -40,7 +41,8 @@ export const atelierFinishes = [
 export type AtelierStone = NonNullable<StudioRing["standardStones"]>[number];
 export type AtelierFinish = typeof atelierFinishes[number] & { variantId: string };
 export type AtelierFormSlug = typeof atelierForms[number]["slug"];
-export type AtelierForm = typeof atelierForms[number] & { ring: StudioRing; url: string; finishes: AtelierFinish[] };
+export type AtelierForm = typeof atelierForms[number] & { ring: Pick<StudioRing, "standardStones" | "gemstoneAnchorMetadata" | "requiredSlots" | "packages" | "engravingAnchor">;
+  illustration?: { sampleSvg: string }; url: string; finishes: AtelierFinish[] };
 export const atelierPackages = ["NONE", "FINGERPRINT", "SOUNDWAVE"] as const;
 export type AtelierPackage = typeof atelierPackages[number];
 export type AtelierSelection = {
@@ -87,6 +89,27 @@ export function publishedAtelierPortrait(templateCode: string | undefined, mater
   const metal = materialName?.trim();
   const finish = metal === "Platinum 950" ? "platinum" : atelierFinishes.find(item => item.name === metal)?.key;
   if (finish) return `/image/order-rings/showroom/${form.slug}-${finish}.webp`;
+}
+
+// The same authored assets that drive RingJourney can run the preview without the
+// catalog. Their palette keys must never be sent to Studio as purchasable variants.
+export async function illustrationForms(signal: AbortSignal): Promise<AtelierForm[]> {
+  const examples = await Promise.allSettled((["fingerprint", "soundwave"] as const).map(async (kind): Promise<AtelierForm> => {
+    const base = "/showcase/assembly/" + kind;
+    const response = await fetch(base + ".json", { signal, redirect: "error" });
+    if (!response.ok) throw new Error("Missing illustration");
+    const example = await response.json();
+    const ring = studioRingSchema.pick({ templateCode: true, gemstoneAnchorMetadata: true,
+      engravingAnchor: true, standardStones: true }).parse(example.ring);
+    const form = atelierForms.find(item => item.templateCode === ring.templateCode);
+    if (!form) throw new Error("Unknown illustration");
+    const finishes = atelierFinishes.map(finish => ({ ...finish, variantId: "preview-" + finish.key }));
+    const standardStones = finishes.flatMap(({ variantId }) =>
+      ring.standardStones?.map(stone => ({ ...stone, variantId })) ?? []);
+    return { ...form, url: base + ".glb", finishes, illustration: studioSampleResponse.parse(example.sample),
+      ring: { ...ring, standardStones, packages: ["NONE", kind === "fingerprint" ? "FINGERPRINT" : "SOUNDWAVE"] } };
+  }));
+  return examples.flatMap(result => result.status === "fulfilled" ? [result.value] : []);
 }
 
 export async function readAtelierForm(form: typeof atelierForms[number], signal: AbortSignal): Promise<AtelierForm | undefined> {
