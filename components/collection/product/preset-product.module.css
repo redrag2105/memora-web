@@ -44,7 +44,7 @@
 }
 .mediaFrame:fullscreen { width: 100%; height: 100%; border-radius: 0; }
 .imageTrigger { position: absolute; inset: 0; width: 100%; height: 100%; cursor: zoom-in; }
-.imageTrigger:focus-visible { outline-offset: -4px !important; z-index: 1; }
+.imageTrigger:focus-visible:where(:not([data-escape-focus])) { outline-offset: -4px !important; z-index: 1; }
 .heroPhoto, .configuredPhoto { object-fit: contain; object-position: center; }
 .enlarge, .modelControls { position: absolute; z-index: 2; right: 12px; bottom: 12px; }
 .enlarge, .modelControls button {
@@ -145,7 +145,7 @@
 .wheelTrack button > span { display: block; align-self: end; width: 1px; height: 11px; background: currentColor; opacity: .66; }
 .wheelTrack button[data-major] > span { height: 19px; }
 .wheelTrack button[data-current] > span { width: 2px; height: 20px; opacity: 1; }
-.wheelTrack button:focus-visible { outline-offset: -4px; border-radius: 8px; }
+.wheelTrack button:focus-visible:where(:not([data-escape-focus])) { outline-offset: -4px; border-radius: 8px; }
 .wheelTrack button[data-current] { border-radius: 9px; color: var(--pdp-ink); background: var(--pdp-selected-surface); font-weight: 780; }
 .wheelTrack button[aria-pressed="true"] { border-radius: 9px; color: var(--pdp-paper); background: var(--pdp-ink); }
 .wheelTrack button[aria-pressed="true"]:focus-visible { outline-color: var(--pdp-paper); }
@@ -167,7 +167,7 @@
 .gemSwatch { display: grid; justify-items: center; align-content: start; gap: 7px; min-width: 0; min-height: 61px; padding: 6px 3px; border-radius: 10px; color: var(--pdp-muted); text-align: center; font-size: .875rem; line-height: 1.25; overflow-wrap: anywhere; cursor: pointer; }
 .gemSwatch:has(:checked) { color: var(--pdp-ink); font-weight: 730; }
 .gemSwatch:has(:disabled) { color: var(--pdp-muted); cursor: default; }
-.gemSwatch:has(:focus-visible) { outline: 2px solid var(--luminous-lapis); outline-offset: 1px; }
+.gemSwatch:has(:focus-visible:where(:not([data-escape-focus]))) { outline: 2px solid var(--luminous-lapis); outline-offset: 1px; }
 .gemWell { position: relative; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--pdp-rule); border-radius: 50%; background: #f7f9f9; }
 .gemSwatch:has(:checked) .gemWell { border-color: var(--pdp-ink); outline: 1px solid var(--pdp-ink); outline-offset: 2px; }
 .gemSwatch:has(:disabled) .gemWell { opacity: .45; }
@@ -272,7 +272,7 @@
 .shoppingBenefits small { color: #e7cfad; font-size: .75rem; }
 .shoppingBenefits svg { flex: none; color: var(--luminous-solid-gold); }
 .shoppingBenefits .supportTrigger { width: 100%; justify-content: flex-start; white-space: normal; color: inherit; text-align: inherit; text-decoration: none; }
-.shoppingBenefits li > :is(a, .supportTrigger):is(:hover, :focus-visible) { background: color-mix(in srgb, white 9%, transparent); text-decoration: none; }
+.shoppingBenefits li > :is(a, .supportTrigger):is(:hover, :focus-visible:where(:not([data-escape-focus]))) { background: color-mix(in srgb, white 9%, transparent); text-decoration: none; }
 .benefitChevron { margin-inline-start: auto; }
 .customPanel { display: grid; grid-template-columns: minmax(0, 1fr); position: relative; isolation: isolate; overflow: hidden;
   align-items: center; column-gap: clamp(.5rem, 1.1vw, 1rem); color: var(--pdp-paper); background: linear-gradient(115deg, var(--luminous-midnight), var(--pdp-ink));
@@ -284,7 +284,7 @@
 .customArt { position: relative; height: 100%; min-height: 5.25rem; pointer-events: none; }
 .customArt::before { content: ""; position: absolute; inset: -36% -22% -28% -26%; z-index: -1; background: radial-gradient(ellipse at center, #33465b 0%, transparent 67%); }
 .customArt img { object-fit: contain; padding: 3px; filter: drop-shadow(0 8px 10px #0006); transition: transform 430ms var(--pdp-ease); }
-.customPanel:focus-within .customArt img { transform: translateY(-2px) scale(1.035); }
+.customPanel:focus-within:where(:not(:has([data-escape-focus]))) .customArt img { transform: translateY(-2px) scale(1.035); }
 @media (hover: hover) { .customPanel:hover .customArt img { transform: translateY(-2px) scale(1.035); } }
 .customLink { display: inline-flex; align-items: center; gap: 6px; width: fit-content; min-height: 44px; font-size: .83rem; font-weight: 730; }
 .customLink:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -298,7 +298,7 @@
 .productStory > section[id], .aftercare > section[id] { scroll-margin-block-start: 1rem; }
 .storyNav { display: flex; flex-wrap: wrap; gap: 0 clamp(.875rem, 2vw, 1.75rem); border-block-end: 1px solid var(--pdp-rule); margin-block-end: clamp(1.5rem, 2.4vw, 2rem); }
 .storyNav a, .relatedHeading a { display: inline-flex; align-items: center; min-height: 44px; color: var(--pdp-muted); font: 700 .875rem/1.4 var(--luminous-sans); text-underline-offset: .22em; }
-.storyNav a:is(:hover, :focus-visible), .relatedHeading a { text-decoration: underline; }
+.storyNav a:is(:hover, :focus-visible:where(:not([data-escape-focus]))), .relatedHeading a { text-decoration: underline; }
 .productStory:has([id="finer-details"]:target) .storyNav a[href="#finer-details"],
 .productStory:has([id="warranty-aftercare"]:target) .storyNav a[href="#warranty-aftercare"],
 .productStory:has([id="related-pieces"]:target) .storyNav a[href="#related-pieces"] {
@@ -367,7 +367,7 @@
 .relatedImage { position: relative; display: grid; place-items: center; aspect-ratio: 5 / 4; background: radial-gradient(ellipse at center, #f8f3e7, #ece7dc); border-radius: 13px; overflow: hidden; }
 .relatedImage img { object-fit: contain; max-inline-size: 100%; max-block-size: 100%; padding: .625rem; transition: transform 360ms var(--pdp-ease); }
 .relatedImage > span, .related li p { color: var(--pdp-muted); font-size: .8125rem; }
-.related a:is(:hover, :focus-visible) img { transform: scale(1.03); }
+.related a:is(:hover, :focus-visible:where(:not([data-escape-focus]))) img { transform: scale(1.03); }
 .related a { display: block; border-radius: 13px; overflow-wrap: anywhere; }
 .related h3 { margin-block-start: .75rem; }
 .related li p { margin-block-start: .25rem; line-height: 1.35; }
@@ -486,7 +486,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .boutique *, .boutique *::before, .boutique *::after { animation: none !important; transition: none !important; }
-  .related a:is(:hover, :focus-visible) img { transform: none; }
+  .related a:is(:hover, :focus-visible:where(:not([data-escape-focus]))) img { transform: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .wheel { transition: border-color 200ms ease-out; }

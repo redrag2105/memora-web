@@ -133,7 +133,7 @@
 .conciergeContext, .conciergeFooter { color: var(--concierge-muted); }
 .conciergeComposer { background: var(--concierge-paper); }
 .conciergeComposer > div { border-color: var(--concierge-rule); background: #fff; }
-.conciergeComposer > div:focus-within { border-color: var(--color-ring-primary); }
+.conciergeComposer > div:focus-within:where(:not(:has([data-escape-focus]))) { border-color: var(--color-ring-primary); }
 .conciergeComposer button[type="submit"]:enabled { background: var(--color-ring-primary); color: #fff; }
 .conciergeComposer button[type="submit"]:enabled:hover { background: var(--luminous-midnight); }
 .conciergeComposer button[type="submit"]:disabled { background: #dfe5e7; color: #40535e; }

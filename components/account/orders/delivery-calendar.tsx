@@ -1,10 +1,11 @@
+import folio from "./order-folio.module.css";
 import { useState } from "react";
 import { ArrowRight, CalendarDays, Check, ChevronLeft, ChevronRight, Sun, Sunrise, Sunset } from "lucide-react";
 import { OperationalDialog } from "@/components/ui/folio-dialogs";
 import type { DeliveryAppointmentInput, DeliveryAppointmentView } from "@/lib/delivery-appointment";
 import styles from "./order-actions.module.css";
 
-const labels: Record<string, string> = { AM: "08:00 – 12:00", PM: "13:00 – 18:00", FLEXIBLE: "Either window" };
+const labels: Record<string, string> = { AM: "08:00 – 12:00", PM: "13:00 – 18:00", FLEXIBLE: "Morning or afternoon" };
 export const windowLabel = (slot: string) => labels[slot] ?? slot;
 const fullDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" });
 const monthName = new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: "UTC" });
@@ -13,7 +14,7 @@ type Slot = DeliveryAppointmentInput["timeWindow"];
 const periods = {
   AM: { label: "Morning", icon: Sunrise },
   PM: { label: "Afternoon", icon: Sun },
-  FLEXIBLE: { label: "Flexible", icon: Sunset },
+  FLEXIBLE: { label: "Either", icon: Sunset },
 };
 const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" });
 const shortDate = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
@@ -37,7 +38,7 @@ export function DeliveryCalendar({ orderNo, booking, current, pending, disabled,
     setDate(value);
     setSlot(undefined);
   }
-  return <OperationalDialog atelierMotion contentClassName={styles.schedule} pending={pending}
+  return <OperationalDialog overlayClassName={folio.documentOverlay} atelierMotion contentClassName={styles.schedule} pending={pending}
     onOpenChange={() => { setPage(0); selectDay(""); }}
     title={<>{current ? "Reschedule" : "Schedule"} <em>delivery</em></>}
     description={<>

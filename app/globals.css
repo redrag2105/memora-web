@@ -15,6 +15,16 @@ body[data-signature-atelier] :is([data-ai-chat-root], [data-memora-advice]) { vi
 }
 
 @custom-variant dark (&:is(.dark *));
+@custom-variant focus-visible (&:focus-visible:where(:not([data-escape-focus])));
+@custom-variant focus-within (&:focus-within:where(:not(:has([data-escape-focus]))));
+
+/* Native outlines and wrappers (including portalled controls) during Escape restoration. */
+html [data-escape-focus]:focus,
+html :is(label, [data-slot="input-group"]):has([data-escape-focus]:focus) {
+  outline: none !important;
+  --tw-ring-shadow: 0 0 #0000 !important;
+  --tw-ring-offset-shadow: 0 0 #0000 !important;
+}
 
 @utility font-signature {
   font-family: var(--font-brand-signature);

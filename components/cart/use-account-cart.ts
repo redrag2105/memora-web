@@ -138,7 +138,7 @@ export function useAccountCart(checkoutOnly = false) {
     setReview(null);
   }, [checkoutOnly, sharedCart, state, refreshing, claiming, changing]);
 
-  const refresh = useCallback(async (savedDraftId?: string, confirmGuestCheckout = false, resetSession = false) => {
+  const refresh = useCallback(async (confirmGuestCheckout = false, resetSession = false) => {
     if (!checkoutOnly && current.current && !resetSession) return;
     let retain = !checkoutOnly && !resetSession && Boolean(lastReady.current);
     current.current?.abort();
@@ -181,7 +181,7 @@ export function useAccountCart(checkoutOnly = false) {
       await waitForStudioCart();
       const cartRevision = watchStudioCart();
       const loadCart = () => cartRequest(accountCartPath, signal, accountCartViewSchema, unavailable);
-      const shared = await readStudioCart(Boolean(savedDraftId || confirmGuestCheckout || retain)).catch(() => undefined);
+      const shared = await readStudioCart(Boolean(confirmGuestCheckout || retain)).catch(() => undefined);
       signal.throwIfAborted();
       const loaded = shared?.scope === "account" && shared.owner === session.account.id ? shared.cart : await loadCart().catch(async (error: unknown) => {
         if (!(error instanceof CartRequestError) || error.status !== 401) throw error;
@@ -222,9 +222,6 @@ export function useAccountCart(checkoutOnly = false) {
           const sameCart = lastReady.current?.account.cart.id === account.cart.id;
           setSelected((previous) => sameCart ? retainCartSelection(previous, account.cart.items.filter(canSelectAccountRing)) : []);
         }
-        if (savedDraftId && account.cart.items.some(({ draftId }) => draftId === savedDraftId)) {
-          toast.success("A copy of the shared design was added to your cart.", { id: `cart-import:${savedDraftId}` });
-        }
       }
     } catch (error) {
       if (signal.aborted) return;
@@ -247,10 +244,10 @@ export function useAccountCart(checkoutOnly = false) {
   useEffect(() => {
     const account = getAccountSessionChannel();
     const guest = getGuestSessionChannel();
-    const resetAccount = () => { void refresh(undefined, false, true); };
+    const resetAccount = () => { void refresh(false, true); };
     const onAccount = ({ data }: MessageEvent<unknown>) => { if (data === accountSessionChanged) resetAccount(); };
     const onGuest = ({ data }: MessageEvent<unknown>) => {
-      if (data === guestSessionChanged) void refresh(undefined, false, true);
+      if (data === guestSessionChanged) void refresh(false, true);
       if (data === guestCartClaimCompleted) reloadAccountCart();
     };
     function reloadAccountCart() {
@@ -396,7 +393,7 @@ export function useAccountCart(checkoutOnly = false) {
     } catch (error) {
       if (signal.aborted) return false;
       notifyCartChanged();
-      if (error instanceof CartRemovalScopeChanged) void refresh(undefined, false, true);
+      if (error instanceof CartRemovalScopeChanged) void refresh(false, true);
       else setFeedback({ error: true, focus: true, message: removeUncertain });
       return false;
     } finally {

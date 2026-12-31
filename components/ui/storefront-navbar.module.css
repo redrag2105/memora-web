@@ -172,7 +172,7 @@
 }
 .action > svg { width: 17px; height: 17px; }
 
-.shell[data-luminous] .action:is(:hover, :focus-visible, [aria-current], [aria-expanded="true"])::before {
+.shell[data-luminous] .action:is(:hover, :focus-visible:where(:not([data-escape-focus])), [aria-current], [aria-expanded="true"])::before {
   background: #dce5ed20;
 }
 
@@ -189,7 +189,7 @@
   color: #17283a;
 }
 
-.avatar:is(:hover, :focus-visible) .avatarInitial { background: #efd59f; }
+.avatar:is(:hover, :focus-visible:where(:not([data-escape-focus]))) .avatarInitial { background: #efd59f; }
 
 .shell[data-luminous] [data-nav-link] {
   display: flex;
@@ -230,7 +230,7 @@
   font-weight: 700;
 }
 
-.luminousMenuAside a:is(:hover, :focus-visible) {
+.luminousMenuAside a:is(:hover, :focus-visible:where(:not([data-escape-focus]))) {
   color: #bdd6ff;
 }
 

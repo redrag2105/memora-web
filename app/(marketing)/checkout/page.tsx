@@ -23,6 +23,7 @@ export default async function Page({ searchParams }: {
   if (ids.length && ringIds.length !== ids.length) redirect("/cart");
   const purchase = typeof query.purchase === "string" ? query.purchase : undefined;
   if (query.purchase !== undefined && (!purchase || ringIds.length)) redirect("/cart");
+  if ((query.from === "designs" || query.from === "studio") && !purchase && ringIds.length !== 1) redirect("/cart");
   return <CheckoutPage key={purchase ? `studio:${purchase}` : ringIds.join(":")} ringIds={ringIds} purchase={purchase}
     phonePreview={checkoutPhonePreviewEnabled()}
     pickupStore={{
@@ -30,5 +31,5 @@ export default async function Page({ searchParams }: {
       phone: process.env.OPERATIONS_DELIVERY_STORE_PHONE?.trim() || process.env.MEMORA_STORE_PHONE?.trim(),
     }}
     resumeGuest={!purchase && ringIds.length > 0 && query.resume === "guest"}
-    origin={purchase || query.from === "studio" ? "studio" : undefined} />;
+    origin={purchase || query.from === "studio" ? "studio" : query.from === "designs" ? "designs" : undefined} />;
 }

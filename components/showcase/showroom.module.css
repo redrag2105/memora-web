@@ -79,7 +79,7 @@
   border-radius: 4px;
   font-size: 15px;
 }
-.explore:is(:hover, :focus-visible) { background: #254660; }
+.explore:is(:hover, :focus-visible:where(:not([data-escape-focus]))) { background: #254660; }
 .closing { min-height: 44px; display: flex; align-items: center; justify-content: end; gap: 8px 18px; margin-top: 8px; }
 .closing p { margin-inline-end: auto; font-size: 14px; }
 .atelierLink { font-size: 14px; text-decoration: underline; text-underline-offset: 5px; }
@@ -89,8 +89,8 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .showroom :is(a, button) svg { transition: translate var(--motion-expressive) var(--motion-settle); }
-  .showroom :is(a, button):is(:hover, :focus-visible) svg { translate: 2px -2px; }
-  .showroom .atelierLink:is(:hover, :focus-visible) svg { translate: 0 2px; }
+  .showroom :is(a, button):is(:hover, :focus-visible:where(:not([data-escape-focus]))) svg { translate: 2px -2px; }
+  .showroom .atelierLink:is(:hover, :focus-visible:where(:not([data-escape-focus]))) svg { translate: 0 2px; }
   .explore, .rail { transition: background-color var(--motion-expressive) var(--motion-settle); }
 }
 
@@ -170,7 +170,7 @@
   transition: background-color 180ms ease-out;
 }
 .railName { writing-mode: vertical-rl; font-weight: 675; font-size: clamp(28px, min(3vw, 5vh), 42px); letter-spacing: -.025em; }
-.rail:is(:hover, :focus-visible) { background-color: color-mix(in srgb, currentColor 8%, transparent); }
+.rail:is(:hover, :focus-visible:where(:not([data-escape-focus]))) { background-color: color-mix(in srgb, currentColor 8%, transparent); }
 .showroom[data-showroom-journey] .rail:focus-visible { outline-offset: -5px; }
 
 @media (max-width: 760px) {

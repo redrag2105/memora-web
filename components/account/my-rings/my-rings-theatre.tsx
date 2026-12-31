@@ -89,7 +89,6 @@ function RingArtwork({ ring, previous, next, position }: { ring: OwnedRing; prev
     {ring.preview ? <OrderTurntable number={position} ring={{ templateName: ring.name, materialName: ring.material, preview: ring.preview }}
       fallbackArtwork={unavailable => <RingPoster hero src={src} unavailable={unavailable} />} />
       : <RingPoster hero />}
-    {ring.preview && <figcaption className={styles.artCaption}>Design preview</figcaption>}
   </figure>;
 }
 

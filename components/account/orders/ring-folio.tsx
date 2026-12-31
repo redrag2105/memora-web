@@ -104,7 +104,7 @@ export function RingFolio({ result, backToOrder, heading, openRing, pendingRingI
             <OrderRingThumbnail key={currentId ?? ring.id} design={current?.preview} materialName={current?.materialName}
               exhibition className={styles.ringPortrait} />
           </div>
-          <figcaption className={styles.artCaption}>{current?.preview ? "Catalog preview" : "Design preview unavailable"}</figcaption>
+          {!current?.preview && <figcaption className={styles.artCaption}>Design preview unavailable</figcaption>}
         </>}
       </figure>
     </header>

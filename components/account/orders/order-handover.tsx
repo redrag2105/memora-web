@@ -1,3 +1,4 @@
+import folio from "./order-folio.module.css";
 import { useState } from "react";
 import { AccountPickupStatus } from "@/components/account/account-pickup-status";
 import { OrderDeliveryAddress } from "@/components/account/order-delivery-address";
@@ -25,19 +26,19 @@ export function OrderHandover({ order, scope, pickupAvailable, buttonClass, onHo
   const departed = ["OUT_FOR_DELIVERY", "IN_TRANSIT"].includes(order.status);
   const delivery = order.fulfillmentMode === "DELIVERY";
   const props = { orderId: order.id, buttonClass, panelClass: styles.panel };
-  if (!delivery) return pickupAvailable && <OperationalDialog atelierMotion contentClassName={styles.salon}
+  if (!delivery) return pickupAvailable && <OperationalDialog overlayClassName={folio.documentOverlay} atelierMotion contentClassName={styles.salon}
     title={<>Store <em>pickup</em></>} description="Your handover at Memora"
     trigger={<button type="button"><Store size={18} aria-hidden />Pickup details</button>}>
     <AccountPickupStatus {...props} pickupReady={ready} onGuestAccessExpired={onGuestAccessExpired} />
   </OperationalDialog>;
-  if (departed) return <OperationalDialog atelierMotion contentClassName={styles.handover}
+  if (departed) return <OperationalDialog overlayClassName={folio.documentOverlay} atelierMotion contentClassName={styles.handover}
     title={<>Handover <em>code</em></>} description={order.orderNo}
     trigger={<button type="button"><QrCode size={18} aria-hidden />Show handover QR</button>}>
     <OrderDeliveryQr key={order.id} {...props} scope={scope} openOnMount panelClass={styles.code} onGuestAccessExpired={onGuestAccessExpired} />
   </OperationalDialog>;
   return <OrderDeliveryAppointment {...props} orderNo={order.orderNo} panelClass={styles.appointment} {...{ scope, onHold, onGuestAccessExpired, onOrderUpdated }}
     renderDetails={(schedule, savingSchedule, view) => (
-      <OperationalDialog atelierMotion contentClassName={styles.delivery} pending={savingAddress || savingRecipient || savingSchedule}
+      <OperationalDialog overlayClassName={folio.documentOverlay} atelierMotion contentClassName={styles.delivery} pending={savingAddress || savingRecipient || savingSchedule}
         title={<>Home <em>delivery</em></>} description={order.orderNo}
         trigger={<button type="button"><MapPin size={18} aria-hidden />Delivery details</button>}>
         <h2>Delivery <em>details</em></h2>

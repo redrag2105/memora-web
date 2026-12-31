@@ -90,7 +90,7 @@
 .piece::before { content:""; position:absolute; inset:0; background:radial-gradient(closest-side,var(--ring-glow),transparent); opacity:0; transition:opacity .32s; }
 .piece:not(:only-child)[data-selected=true]::before { opacity:1; }
 .piece:focus-within { z-index:1; }
-.piece:not(:only-child):has(:focus-visible)::before { opacity:1; box-shadow:inset 0 -32px 36px -30px var(--gold); }
+.piece:not(:only-child):has(:focus-visible:where(:not([data-escape-focus])))::before { opacity:1; box-shadow:inset 0 -32px 36px -30px var(--gold); }
 .turntable,.live,.still,.surface,.poster { position:absolute; inset:0; width:100%; height:100%; }
 .turntable { isolation:isolate; }
 .still { pointer-events:none; mix-blend-mode:plus-lighter; }
@@ -267,7 +267,7 @@
 .searchBox { flex:1; min-width:0; }
 .searchBox button { display:grid; place-items:center; width:34px; height:34px; padding:0; flex:none; border-radius:50%; margin-right:-8px; }
 .searchBox button:hover { background:#122b3c12; }
-.searchBox:focus-within { outline:2px solid var(--ink); }
+.searchBox:focus-within:where(:not(:has([data-escape-focus]))) { outline:2px solid var(--ink); }
 .bar input { min-width:0; width:100%; background:none; outline:none; font-size:14px; }
 .bar>button { position:relative; font-size:14px; }
 .bar>button:last-child { margin-left:12px; padding:0; width:46px; height:46px; justify-content:center; }

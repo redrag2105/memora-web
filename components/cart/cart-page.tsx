@@ -3,16 +3,15 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
-import { ArrowLeft, ArrowRight, Bookmark, Pencil } from "lucide-react";
+import { ArrowUpRight, Bookmark, ArrowDownUp, ChevronLeft, ChevronRight } from "lucide-react";
 import { retailCarePlanLabel } from "@/lib/catalog/retail-care-plan";
 import { canSelectAccountRing, cartCheckoutBlock, selectAllState, selectedCartEstimate } from "@/lib/catalog/cart-selection";
 import { CartError, CartLayout, CartSkeleton, CartSummary, EmptyCart, cartAction } from "@/components/cart/cart-layout";
-import { CartItemOptions, CartSelection } from "@/components/cart/cart-controls";
+import { CartItemMenu, RemoveRings, CartSelection } from "@/components/cart/cart-controls";
 import { CartItemCard } from "@/components/cart/cart-item-card";
 import { ringPhysicalDetails } from "@/components/cart/cart-product";
 import { ConfiguredDesignThumbnail } from "@/components/cart/configured-design-thumbnail";
 import { canEditPlainGuestDraft } from "@/lib/catalog/guest-cart";
-import { DesignCodeTicket } from "@/components/cart/design-code-ticket";
 import { useAccountCart } from "@/components/cart/use-account-cart";
 import { useCartPrices, type CartPrice } from "@/components/cart/use-cart-prices";
 import { cartSelectionHref } from "@/lib/catalog/studio-retail";
@@ -22,9 +21,8 @@ import { guestCartPendingLabels, useGuestCart } from "@/components/cart/use-gues
 import { StandardConfirmation } from "@/components/ui/folio-dialogs";
 import { formatDateTime } from "@/lib/formatters";
 import { PriceAmount } from "@/components/ui/price-amount";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Pagination, PaginationContent, PaginationEllipsis, PaginationItem } from "@/components/ui/pagination";
-import { designPageNumbers } from "@/lib/catalog/design-library-results";
+import { buttonVariants } from "@/components/ui/button";
+import bagStyle from "./shopping-bag.module.css";
 import { cn } from "@/lib/utils";
 import { studioCartError } from "@/components/shop/designer/studio-cart-add";
 import { largeCartEditReturnHref, orderCheckoutCapabilityIssue, orderSelectionLimit } from "@/lib/catalog/order-selection";
@@ -32,13 +30,20 @@ import { rememberLargeCartEditSelection } from "@/lib/catalog/cart-edit-selectio
 import { cartItemEstimate, selectedCartBillItems } from "./cart-bill-items";
 import { GuestCartTransfer } from "./guest-cart-transfer";
 import { useCartSnapshot } from "@/components/ui/use-cart-badge";
-import styles from "./cart.module.css";
 
 const cartButton = buttonVariants({ variant: "customer-secondary", size: "customer" });
-const editButton = buttonVariants({ variant: "customer-tertiary", size: "customer", className: "px-2" });
-const cartPageSize = 6;
+const editButton = bagStyle.edit;
+const cartPageSize = 5;
 
-function useCartPage<T extends { draftId: string }>(items: readonly T[], cartId?: string) {
+function useCartPage<T extends { draftId: string; updatedAt?: string; templateName: string }>(source: readonly T[], cartId?: string) {
+  const dated = source.every(item => item.updatedAt);
+  const [sort, setSort] = useState("");
+  const items = source.toSorted((a, b) => {
+    if (sort === "name") return a.templateName.localeCompare(b.templateName);
+    if (!dated || !a.updatedAt || !b.updatedAt) return 0;
+    const difference = Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
+    return sort === "old" ? -difference : difference;
+  });
   const target = useSearchParams().get("item");
   const [view, setView] = useState<{ cartId?: string; target: string | null; page: number }>();
   const pageCount = Math.max(1, Math.ceil(items.length / cartPageSize));
@@ -61,25 +66,33 @@ function useCartPage<T extends { draftId: string }>(items: readonly T[], cartId?
     row.scrollIntoView({ block: "nearest" });
   }, [activeTarget, cartId, target]);
   return {
-    visible: items.slice(offset, offset + cartPageSize),
+    visible: items.slice(offset, offset + cartPageSize), offset, count: items.length, sort, dated,
+    sortBy(next: string) { setSort(next); setView({ cartId, target, page: 1 }); },
     page, pageCount, activeTarget, missingTarget: Boolean(cartId && target && targetIndex === -1),
     change: (next: number) => setView({ cartId, target, page: next }),
   };
 }
 
-function CartPages({ page, pageCount, change }: { page: number; pageCount: number; change: (page: number) => void }) {
-  if (pageCount < 2) return null;
-  return <Pagination aria-label="Shopping bag pages" className="mt-4"><PaginationContent>
-    <PaginationItem><Button type="button" variant="customer-secondary" size="customer-icon" aria-label="Previous page" disabled={page === 1}
-      onClick={() => change(page - 1)}><ArrowLeft aria-hidden /></Button></PaginationItem>
-    {designPageNumbers(page, pageCount).map((number) => <PaginationItem key={number} className={number === page ? undefined : "hidden sm:block"}>
-      {typeof number === "string" ? <PaginationEllipsis /> : <Button type="button" variant={number === page ? "customer-primary" : "customer-secondary"}
-        size="customer-icon" aria-label={`Page ${number}`} aria-current={number === page ? "page" : undefined}
-        onClick={() => change(number)}>{number}</Button>}
-    </PaginationItem>)}
-    <PaginationItem><Button type="button" variant="customer-secondary" size="customer-icon" aria-label="Next page" disabled={page === pageCount}
-      onClick={() => change(page + 1)}><ArrowRight aria-hidden /></Button></PaginationItem>
-  </PaginationContent></Pagination>;
+function CartPages({ page, pageCount, change, offset, count, sort, sortBy, dated }: ReturnType<typeof useCartPage>) {
+  return <>
+    {pageCount > 1 && <nav className={bagStyle.pager} aria-label="Shopping bag pages">
+      <button type="button" aria-label="Previous page" disabled={page === 1} onClick={() => change(page - 1)}>
+        <ChevronLeft size={18} aria-hidden />
+      </button>
+      <span aria-live="polite">{offset + 1}–{Math.min(count, offset + cartPageSize)} of {count}</span>
+      <button type="button" aria-label="Next page" disabled={page === pageCount} onClick={() => change(page + 1)}>
+        <ChevronRight size={18} aria-hidden />
+      </button>
+    </nav>}
+    {count > 1 && <label className={bagStyle.sort}>
+      <ArrowDownUp size={18} aria-hidden />
+      <select aria-label="Sort rings" value={sort} onChange={e => sortBy(e.target.value)}>
+        <option value="">{dated ? "Newest first" : "Bag order"}</option>
+        {dated && <option value="old">Oldest first</option>}
+        <option value="name">Ring name</option>
+      </select>
+    </label>}
+  </>;
 }
 
 const subscribeToHydration = () => () => {};
@@ -118,19 +131,20 @@ export function CartPage({ phonePreview, multiRingEnabled }: { phonePreview: boo
   const selectedTotal = selectedCartEstimate(selected, billItems, {});
   const blocker = cartCheckoutBlock(selected, items.map((item) => ({ ...item, canCheckout: Boolean(item.reviewKey) })), prices, selectedTotal)
     ?? orderCheckoutCapabilityIssue(selected.length, multiRingEnabled);
+  const single = selected.length === 1 ? items.find(item => item.draftId === selected[0]) : undefined;
   const selectable = items.filter(({ draftId, reviewKey, inStock }) => reviewKey && (prices[draftId]?.isValid || inStock !== false && (!prices[draftId] || prices[draftId]?.unavailable)));
   const checked = selectAllState(selected, selectable);
   const removableCount = items.filter((item) => item.removeKey && selected.includes(item.draftId)).length;
-  const ticket = state.phase === "ready" &&
-    <DesignCodeTicket scope="account" disabled={Boolean(estimateBlocked)} onSaved={(id) => void refresh(id)} />;
   return (
     <CartLayout
       headingRef={headingRef}
       count={bagCount}
       busy={cartLocked}
       toolbar={state.phase === "ready" && items.length > 0 &&
-        <CartSelection scope="account" selected={selected} selectable={selectable.length > 0 || selected.length > 0} checked={checked}
+        <CartSelection items={items} navigation={<CartPages {...pages} />} selected={selected} selectable={selectable.length > 0 || selected.length > 0} checked={checked}
           toggleAll={checked === true ? clearSelection : () => selectAll(selectable.map(({ draftId }) => draftId))}
+          menu={single && <CartItemMenu key={single.draftId} scope="account" ring={single} disabled={Boolean(estimateBlocked)}
+            duplicate={single.duplicateKey && !single.quote ? () => void changeRing("copy", single.draftId) : undefined} />}
           removableCount={removableCount} remove={removeRings} removing={changing === "remove"}
           locked={cartLocked} stale={Boolean(feedback?.error)} />}
       items={<>
@@ -177,35 +191,30 @@ export function CartPage({ phonePreview, multiRingEnabled }: { phonePreview: boo
           {items.length ? pages.visible.map((item) => {
             const selectedItem = selected.includes(item.draftId);
             const price = prices[item.draftId];
-            return <CartItemCard key={item.draftId} draftId={item.draftId} targeted={item.draftId === pages.activeTarget} name={item.templateName} preview={item.preview}
+            return <CartItemCard key={item.draftId} draftId={item.draftId} targeted={item.draftId === pages.activeTarget} name={item.templateName} updatedAt={item.updatedAt} quote={item.quote} preview={item.preview}
               price={cartItemEstimate(item, price)}
               selected={selectedItem} onToggle={canSelectAccountRing(item) ? () => toggleSelection(item.draftId) : undefined}
               disableToggle={cartLocked} checkoutUnavailable={!item.reviewKey}
               physical={ringPhysicalDetails(item.materialName, item.targetSize, item.gemstoneCount)}
               services={ringServices(accountPackageName[item.personalizationPackage], item.memoryEnabled,
                 item.hasMaintenance ? (item.maintenancePlan ? retailCarePlanLabel : "Care plan included") : undefined)}
-              actions={<>
-                <EditCartLink scope="account" cartId={state.account.cart.id} draftId={item.draftId}
-                  selected={selected} disabled={Boolean(estimateBlocked)} />
-                <CartItemOptions scope="account" draftId={item.draftId} name={item.templateName} disabled={Boolean(estimateBlocked)}
-                  duplicate={item.duplicateKey ? () => void changeRing("copy", item.draftId) : undefined}
-                  remove={item.removeKey ? () => changeRing("remove", item.draftId) : undefined} />
-              </>}
+              actions={!item.quote && <EditCartLink scope="account" cartId={state.account.cart.id} draftId={item.draftId}
+                  selected={selected} disabled={Boolean(estimateBlocked)} />}
+              options={item.removeKey && <RemoveRings rings={[item]} disabled={Boolean(estimateBlocked)}
+                  onRemove={() => changeRing("remove", item.draftId)} />}
             >
               <CartPriceNote price={price} inStock={item.inStock} />
             </CartItemCard>;
           }) : !guest?.revision && <EmptyCart />}
-          <CartPages {...pages} />
+
           {pages.missingTarget && <p role="status" className="mt-3 text-sm">This ring is no longer available in your bag.</p>}
-          {!items.length && <div className="mx-auto max-w-96">{ticket}</div>}
         </>}
       </>}
       summary={state.phase === "ready" && items.length > 0 && <>
-        <CartSummary selected={selected} items={billItems} total={selectedTotal} preview={phonePreview} blocker={blocker} disabled={Boolean(estimateBlocked)} bagCount={bagCount}
+        <CartSummary selected={selected} items={billItems} total={selectedTotal} preview={phonePreview} blocker={blocker} disabled={Boolean(estimateBlocked)}
           retryPrices={retry}
           savedEstimate={selected.some((id) => prices[id]?.unavailable)}
           checking={selected.some((id) => priceRequests.includes(id))} />
-        {ticket}
       </>}
     />
   );
@@ -233,24 +242,23 @@ function LiveCart({ canSignIn = false, phonePreview, multiRingEnabled }: {
   const total = selectedCartEstimate(selected, billItems, {});
   const blocker = cartCheckoutBlock(selected, items.map((item) => ({ ...item, canCheckout: true })), prices, total)
     ?? orderCheckoutCapabilityIssue(selected.length, multiRingEnabled);
+  const single = selected.length === 1 ? items.find(item => item.draftId === selected[0]) : undefined;
   const selectable = items.filter(({ draftId, inStock }) => prices[draftId]?.isValid || inStock !== false && (!prices[draftId] || prices[draftId]?.unavailable));
   const checked = selectAllState(selected, selectable);
   const cartLocked = refreshing || pending !== null || sizeEditor?.phase === "loading";
   const stale = refreshFailed || Boolean(feedback?.error);
   if (state.phase === "loading") return <CartSkeleton guest />;
-  const ticket = state.phase === "ready" &&
-    <DesignCodeTicket scope="guest" disabled={cartLocked || stale} onSaved={(id) => void load("current", id)} />;
 
   return (
     <CartLayout
       count={bagCount}
       busy={cartLocked}
-      notice={items.length > 0 && (canSignIn || expiresAt) && <div className={styles.guestNotice}>
+      notice={items.length > 0 && (canSignIn || expiresAt) && <div className={bagStyle.guest}>
         <div className="flex min-w-0 items-start gap-3 py-1">
           <Bookmark aria-hidden className="mt-0.5 size-4 shrink-0 text-customer-warning" />
           <div className="min-w-0 space-y-0.5">
-            {canSignIn && <p className="font-semibold">Keep your designs for later</p>}
-            {expiresAt && <p className="text-customer-muted">Your guest bag is saved until <time dateTime={expiresAt}>{formatDateTime(expiresAt)}</time>.</p>}
+            {canSignIn && <p className="font-semibold">Guest bag</p>}
+            {expiresAt && <p className="text-customer-muted">Saved until <time dateTime={expiresAt}>{formatDateTime(expiresAt)}</time>.</p>}
           </div>
         </div>
         {canSignIn && <Link href={accountSignInHref(cartSelectionHref(selected))} className={cartAction}>
@@ -258,9 +266,11 @@ function LiveCart({ canSignIn = false, phonePreview, multiRingEnabled }: {
         </Link>}
       </div>}
       toolbar={state.phase === "ready" && items.length > 0 &&
-        <CartSelection key={state.cart.id} scope="guest" selected={selected} selectable={selectable.length > 0 || selected.length > 0} checked={checked}
+        <CartSelection items={items} navigation={<CartPages {...pages} />} key={state.cart.id} selected={selected} selectable={selectable.length > 0 || selected.length > 0} checked={checked}
           toggleAll={checked === true ? clearSelection : () => selectAll(selectable.map(({ draftId }) => draftId))} removableCount={selected.length}
           remove={removeRings} removing={pending === "bulkRemove" || pending === "remove"}
+          menu={single && !sizeEditor && <CartItemMenu key={single.draftId} scope="guest" ring={single} disabled={cartLocked || stale}
+            duplicate={canEditPlainGuestDraft(single) ? () => void change({ kind: "duplicate", item: single }) : undefined} />}
           locked={cartLocked} stale={stale}
           clear={() => change({ kind: "abandon", cartId: state.cart.id })} />}
       items={<>
@@ -293,7 +303,7 @@ function LiveCart({ canSignIn = false, phonePreview, multiRingEnabled }: {
               key={item.draftId}
               draftId={item.draftId} targeted={item.draftId === pages.activeTarget}
               name={item.templateName}
-              preview={item.preview}
+              preview={item.preview} updatedAt={item.updatedAt}
               price={cartItemEstimate(item, price)}
               selected={selectedItem}
               disableToggle={cartLocked}
@@ -307,11 +317,8 @@ function LiveCart({ canSignIn = false, phonePreview, multiRingEnabled }: {
                   disabled={stale || pending !== null || (cartLocked && !editor)} onClick={() => editor ? closeSize() : void openSize(item.draftId)}>
                   {editor ? "Cancel size edit" : "Edit size"}
                 </button>}
-                <CartItemOptions scope="guest" draftId={item.draftId} name={item.templateName} disabled={cartLocked || stale}
-                  sharingDisabled={Boolean(editor)}
-                  duplicate={canEdit && !editor ? () => void change({ kind: "duplicate", item }) : undefined}
-                  remove={() => change({ kind: "remove", item })} />
               </>}
+              options={<RemoveRings rings={[item]} disabled={cartLocked || stale} onRemove={() => change({ kind: "remove", item })} />}
             >
               <CartPriceNote price={price} inStock={item.inStock} />
               {editor && (
@@ -346,16 +353,14 @@ function LiveCart({ canSignIn = false, phonePreview, multiRingEnabled }: {
             </CartItemCard>
           );
         }) : <EmptyCart />)}
-        <CartPages {...pages} />
+
         {pages.missingTarget && <p role="status" className="mt-3 text-sm">This ring is no longer available in your bag.</p>}
-        {!items.length && ticket && <div className="mx-auto max-w-96">{ticket}</div>}
       </>}
       summary={state.phase === "ready" && items.length > 0 && (<>
-        <CartSummary selected={selected} items={billItems} total={total} preview={phonePreview} blocker={blocker} disabled={cartLocked || stale} bagCount={bagCount}
+        <CartSummary selected={selected} items={billItems} total={total} preview={phonePreview} blocker={blocker} disabled={cartLocked || stale}
           retryPrices={retry}
           savedEstimate={selected.some((id) => prices[id]?.unavailable)}
           checking={selected.some((id) => priceRequests.includes(id))} />
-        {ticket}
       </>)}
     />
   );
@@ -366,10 +371,12 @@ function EditCartLink({ draftId, scope, cartId, selected, disabled }: {
 }) {
   const restoreLocally = selected.length > orderSelectionLimit;
   const from = restoreLocally ? largeCartEditReturnHref : cartSelectionHref(selected);
-  return disabled ? <button type="button" disabled className={editButton}>Edit design</button> :
-    <Link href={`/design/edit/${draftId}?${new URLSearchParams({ scope, from })}`} className={editButton}
+  const label = scope === "guest" ? "Edit options" : "Open in Studio";
+  const className = editButton;
+  return disabled ? <button type="button" disabled className={className}>{label}</button> :
+    <Link href={`/design/edit/${draftId}?${new URLSearchParams({ scope, from })}`} className={className}
       onClick={restoreLocally ? () => rememberLargeCartEditSelection({ scope, cartId }, selected) : undefined}>
-      <Pencil aria-hidden className="size-3.5" /> Edit design
+      {label} <ArrowUpRight aria-hidden size={16} />
     </Link>;
 }
 
@@ -379,7 +386,7 @@ function CartPriceNote({ price, inStock }: { price?: CartPrice; inStock?: boolea
   return <p className={cn("mt-2 text-sm", outOfStock ? "text-customer-error" : "text-customer-warning")} role="status">
     {outOfStock ? "The saved material or gemstone is out of stock. Edit your design to choose another one."
       : price?.unavailable ? "Couldn’t check the latest estimate. Check the price again or deselect this ring."
-        : price?.issues?.some(({ code }) => code === "PRICE_CHANGED") ? "The estimate changed. Open Edit design to review it."
+        : price?.issues?.some(({ code }) => code === "PRICE_CHANGED") ? "The estimate changed. Open the ring in Studio to review it."
           : "This ring’s current estimate is unavailable."}
   </p>;
 }

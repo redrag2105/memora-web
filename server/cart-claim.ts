@@ -72,6 +72,7 @@ function duplicateKey(cart: ActiveCart, item: ActiveCart["items"][number], sessi
 function accountCartView(cart: ActiveCart, session: AccountSession, config: AccountConfig) {
   return {
     cart: { id: cart.id, items: cart.items.map((item) => ({ ...summarizeCartItem(item), draftId: item.draftId,
+      ...(item.updatedAt && { updatedAt: item.updatedAt }),
       reviewKey: accountReviewKey(cart, item, session, config),
       duplicateKey: duplicateKey(cart, item, session, config),
       removeKey: accountCartItemKey("account-cart-remove", cart, item, session, config),

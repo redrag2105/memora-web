@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
-import { CheckCircle2, FileText } from "lucide-react";
+import { FileText } from "lucide-react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -22,8 +22,8 @@ function scopeLabel({ ringNumbers }: Option) {
   return `Fingerprint · ${ringNumbers.length === 1 ? "Ring" : "Rings"} ${ringNumbers.join(" and ")}`;
 }
 
-export function AccountConsentAcceptance({ orderId, complete, openAfterPayment, refresh }: {
-  orderId: string; complete?: boolean; openAfterPayment?: boolean; refresh: () => void;
+export function AccountConsentAcceptance({ orderId, openAfterPayment, refresh }: {
+  orderId: string; openAfterPayment?: boolean; refresh: () => void;
 }) {
   const writesBlocked = useOrderWritesBlocked();
   const [open, setOpen] = useState(false);
@@ -38,7 +38,7 @@ export function AccountConsentAcceptance({ orderId, complete, openAfterPayment, 
   useEffect(() => () => active.current?.abort(), []);
   const promptKey = `memora:consent-prompt:${orderId}`;
   const offerConsent = useEffectEvent(() => {
-    if (offered.current || open || complete) return;
+    if (offered.current || open) return;
     try { if (sessionStorage.getItem(promptKey)) return; } catch { /* Storage is optional. */ }
     changeOpen(true);
   });
@@ -119,11 +119,7 @@ export function AccountConsentAcceptance({ orderId, complete, openAfterPayment, 
   const options = review?.state === "ready" ? review.options : [];
   const option = options.find(({ proof }) => proof === selected);
   const checked = Boolean(option && acknowledged.has(option.proof));
-  const recorded = complete || review?.state === "complete";
-
-  if (recorded && !open) return <p role="status" className="flex items-center gap-2 text-sm font-semibold text-customer-ink">
-    <CheckCircle2 size={16} className="shrink-0 text-customer-secondary" aria-hidden /> Personalization consent recorded
-  </p>;
+  if (review?.state === "complete" && !open) return null;
 
   return <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
     <p className="flex-1 text-sm text-customer-muted">

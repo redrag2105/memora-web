@@ -112,7 +112,16 @@
   text-wrap: balance;
   max-width: 62ch;
 }
-.hero [data-state-part="actions"] { justify-content: center; }
+.hero [data-state-part="actions"] {
+  --action-disc: clamp(36px, 4.7svh, 50px);
+  --action-inset: 6px;
+  justify-content: center;
+}
+/* Match the leading action's disc, padding and borders even when actions stack. */
+.hero [data-state-part="actions"] > :first-child:not(:only-child):not(:has(svg)),
+.hero [data-state-part="actions"] > :first-child:not(:has(svg)) ~ :is(a,button) {
+  min-height: calc(var(--action-disc) + 2 * (var(--action-inset) + 1px));
+}
 .hero [data-state-part="actions"] > :is(a,button) {
   min-height: clamp(50px, 6.1svh, 68px);
   height: auto;
@@ -121,12 +130,12 @@
 }
 .hero [data-state-part="actions"] > :first-child:not(:has(svg)) {
   gap: 24px;
-  padding: 6px 6px 6px 26px;
+  padding: var(--action-inset) var(--action-inset) var(--action-inset) 26px;
 }
 .hero [data-state-part="actions"] > :first-child:not(:has(svg))::after {
   content: "";
   flex: none;
-  width: clamp(36px, 4.7svh, 50px);
+  width: var(--action-disc);
   aspect-ratio: 1;
   background: #f7d694 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23122a40' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M5 19 19 5M5 5h14v14'/%3E%3C/svg%3E") center / 44% no-repeat;
   border-radius: 50%;

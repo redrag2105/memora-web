@@ -95,7 +95,7 @@
 .receivingChoice > svg { grid-area: 1 / 1; }
 .receivingChoice > span { grid-area: 1 / 2; }
 .receivingChoice:has(:checked) { border-color: var(--color-customer-secondary); background: var(--checkout-selected); }
-.receivingChoice:has(:focus-visible) { outline: 2px solid var(--color-customer-secondary); outline-offset: 2px; }
+.receivingChoice:has(:focus-visible:where(:not([data-escape-focus]))) { outline: 2px solid var(--color-customer-secondary); outline-offset: 2px; }
 .receivingChoice:has(:disabled) { cursor: default; }
 .deliveryCard { display: grid; gap: 4px; padding: 6px 12px 10px; border: 1px solid var(--folio-border); border-radius: 10px; background: var(--checkout-control); }
 .deliveryCard:focus-visible { outline: 2px solid var(--color-customer-secondary); outline-offset: 2px; }

@@ -1,93 +1,185 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { ArrowUpRight, CircleDot } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { cartCheckoutHref, cartSelectionHref } from "@/lib/catalog/studio-retail";
+import { notifyCartChanged } from "@/lib/catalog/studio-picker-cart";
+import { ArrowUpRight, ShoppingBag } from "lucide-react";
+import { PriceAmount } from "@/components/ui/price-amount";
+import { PromptSeal } from "./orders/order-seal";
+import styles from "./my-designs.module.css";
 import { Button } from "@/components/ui/button";
 import { StandardConfirmation } from "@/components/ui/folio-dialogs";
 import { StorefrontLink } from "@/components/ui/storefront-link";
-import { PriceAmount } from "@/components/ui/price-amount";
-import { cartCheckoutHref } from "@/lib/catalog/studio-retail";
-import { actions, decisionFor, designProgressList, validResult, type DesignDecision, type DesignProgress } from "@/lib/catalog/design-progress";
-import { formatDateTime } from "@/lib/formatters";
+import {
+  decisionFor,
+  quoteAction,
+  quotedDraft,
+  designProgressList,
+  validResult,
+  type DesignProgress,
+} from "@/lib/catalog/design-progress";
 import type { useDesignProgress } from "./use-design-progress";
-import styles from "@/components/cart/my-designs.module.css";
 
-const explanation = {
-  ready: "Your design is complete. Ask Memora for a price, or make changes before sending it.",
-  checking: "A jeweler is checking whether we can craft this design. We’ll let you know if anything else is needed.",
-  pricing: "The jeweler has confirmed your design. Memora is preparing your price.",
-  clarify: "The jeweler needs a little more information before preparing your quote.",
-  rejected: "We can’t craft this version. Start a new design to explore another approach.",
-  quoted: "The price covers your ring and selected services. Delivery is calculated separately.",
-  expired: "We’ll check the price, materials and lead time again for the same design.",
-  declined: "This request is closed. You can start a new design at any time.",
-  accepted: "Your quote is accepted. Continue to checkout to review delivery and pay your deposit.",
-};
-
-export function DesignNextStep({ progress, owner, label, detail, studio, action, remember, leaving, commerce }: {
-  progress?: DesignProgress; owner: string; label: string; detail: string; studio: string; action: string;
-  remember: () => void; leaving: boolean; commerce?: Pick<ReturnType<typeof useDesignProgress>, "apply" | "state" | "refresh">;
+export function DesignNextStep({
+  progress,
+  title,
+  owner,
+  detail,
+  studio,
+  action,
+  commerce,
+}: {
+  title: string;
+  progress?: DesignProgress;
+  owner: string;
+  detail: string;
+  studio: string;
+  action: string;
+  commerce?: Pick<
+    ReturnType<typeof useDesignProgress>,
+    "apply" | "state" | "refresh"
+  >;
 }) {
-  const [confirm, setConfirm] = useState<DesignDecision>();
-  const [answer, setAnswer] = useState("");
-  const router = useRouter();
-  const stage = progress?.stage;
-  const checkout = progress?.stage === "accepted" ? cartCheckoutHref(progress.checkoutRings) : undefined;
-  const decision: DesignDecision | undefined = stage === "ready" ? "request" : stage === "quoted" ? "accept"
-    : stage === "expired" ? "renew" : stage === "clarify" ? "reply" : undefined;
-  const closed = stage === "declined" || stage === "rejected";
+  const [confirm, setConfirm] = useState(false);
+  const ready = progress?.stage === "ready";
+  const rejected = progress?.stage === "rejected";
   async function submit() {
     if (!progress || !confirm || commerce?.state !== "ready") return false;
-    const body = decisionFor(progress, confirm, answer.trim(), Date.now());
+    const body = decisionFor(progress, "request");
     if (!body) return false;
     const response = await fetch("/api/account/design-progress", {
-      method: "POST", credentials: "same-origin", redirect: "error", cache: "no-store",
-      headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      method: "POST",
+      credentials: "same-origin",
+      redirect: "error",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
     });
     if (!response.ok) return false;
     const result = designProgressList.parse(await response.json());
     const next = result.items[0];
-    if (result.owner !== owner || result.items.length !== 1 || !next || !validResult(progress, next, confirm)) return false;
+    if (
+      result.owner !== owner ||
+      result.items.length !== 1 ||
+      !next ||
+      !validResult(progress, next)
+    )
+      return false;
     commerce.apply(next);
-    if (next.stage === "accepted") {
-      remember();
-      router.push(cartCheckoutHref(next.checkoutRings));
-    }
     return true;
   }
-  return <div className={styles.previewAction}>
-    <span className={styles.previewStatus} data-tone={decision ? "warning" : "progress"}><CircleDot aria-hidden />{label}</span>
-    {progress && "amount" in progress && <div className={styles.quotePrice}>
-      <PriceAmount amount={progress.amount} variant="total" />
-      <span>{stage === "expired" ? "Expired" : "Valid until"} {formatDateTime(progress.expiresAt)}</span>
-    </div>}
-    <p className={styles.stepText}>{stage ? explanation[stage] : detail}</p>
-    {progress && "message" in progress && <blockquote className={styles.jewelerNote}>{progress.message}</blockquote>}
-    {stage === "clarify" && <textarea className={styles.reply} aria-label="Reply to the jeweler" maxLength={500}
-      placeholder="Your reply to the jeweler" value={answer} onChange={event => setAnswer(event.target.value)} />}
-    {!leaving && <div className={styles.stepActions}>
-      {commerce?.state === "unavailable" && <p role="alert">Couldn’t refresh this quote. <button type="button" onClick={commerce.refresh}>Try again</button></p>}
-      {decision && <Button type="button" variant="customer-primary" size="customer" className={styles.exhibitAction}
-        onClick={() => setConfirm(decision)} disabled={commerce?.state !== "ready" || (decision === "reply" && !answer.trim())}>
-        {actions[decision]}<span className={styles.actionArrow}><ArrowUpRight aria-hidden /></span>
-      </Button>}
-      {stage === "quoted" && <Button type="button" variant="customer-secondary" size="customer" disabled={commerce?.state !== "ready"} onClick={() => setConfirm("decline")}>Decline quote</Button>}
-      {(stage === "checking" || stage === "pricing") && <Button type="button" variant="customer-secondary" size="customer" onClick={commerce?.refresh} disabled={commerce?.state === "loading"}>{commerce?.state === "loading" ? "Updating…" : "Refresh status"}</Button>}
-      {(!stage || stage === "ready" || closed || (checkout && commerce?.state === "ready")) && <Button asChild variant={stage === "ready" ? "customer-secondary" : "customer-primary"}
-        size="customer" className={stage === "ready" ? undefined : styles.exhibitAction}>
-        <StorefrontLink href={checkout ?? (closed ? "/design" : studio)} onNavigate={remember}>
-          {checkout ? "Continue to checkout" : closed ? "Start a design" : stage === "ready" ? "Edit in Studio" : action}
-          {stage !== "ready" && <span className={styles.actionArrow}><ArrowUpRight aria-hidden /></span>}
-        </StorefrontLink>
-      </Button>}
-    </div>}
-    {confirm && <StandardConfirmation open onOpenChange={open => { if (!open) setConfirm(undefined); }}
-      title={actions[confirm]} confirmLabel={actions[confirm]} cancelLabel="Go back" destructive={confirm === "decline"}
-      description={confirm === "request" ? "Check the size, stones and engraving. Sending locks this version, including any SoundWave, text and fingerprint position. Changes require a new design."
-        : confirm === "decline" ? "This will close the quote for this design. You won’t be charged."
-        : confirm === "accept" ? "Continue with this locked version. Your deposit is 50% of the product price. No payment is taken here."
-        : confirm === "renew" ? "Ask for a new price for this locked version. Your design will stay the same." : "Send your answer without changing the locked design."}
-      failureMessage="We couldn’t confirm the change. Refresh the status before trying again." onConfirm={submit} />}
-  </div>;
+  if (progress?.stage === "quoted") {
+    return <PricedDesign key={progress.revision} progress={progress} owner={owner} commerce={commerce} />;
+  }
+  if (progress?.stage === "expired") {
+    return <div data-pool-step=""><p>This quote has expired. Review your design before requesting a new price.</p>
+      <div><Button asChild variant="customer-primary" size="customer"><StorefrontLink href={studio}>Review in Studio <ArrowUpRight aria-hidden /></StorefrontLink></Button></div>
+    </div>;
+  }
+  return (
+    <div data-pool-step="">
+      <p>
+        {ready
+          ? "Request a quote for this version or make changes in Studio."
+          : rejected
+            ? progress.message
+            : progress
+              ? "Your quote will appear here when it’s ready."
+              : detail}
+      </p>
+      <div>
+        {ready && (
+          <Button
+            type="button"
+            variant="customer-primary"
+            size="customer"
+            disabled={commerce?.state !== "ready"}
+            onClick={() => setConfirm(true)}
+          >
+            Request a quote
+          </Button>
+        )}
+        {(!progress || ready || rejected) && (
+          <Button
+            asChild
+            variant={ready ? "customer-secondary" : "customer-primary"}
+            size="customer"
+          >
+            <StorefrontLink href={studio}>
+              {rejected
+                ? "Revise in Studio"
+                : ready
+                  ? "Edit in Studio"
+                  : action}{" "}
+              <ArrowUpRight aria-hidden />
+            </StorefrontLink>
+          </Button>
+        )}
+      </div>
+      {confirm && (
+        <StandardConfirmation
+          open
+          onOpenChange={setConfirm}
+          contentClassName={styles.quotePrompt}
+          artwork={<PromptSeal kind="quill" />}
+          title={<><span>{title}</span>Request a <em>quote?</em></>}
+          confirmLabel="Send request"
+          cancelVariant="customer-secondary"
+          cancelLabel="Go back"
+          description="Check the size, stones and engraving before sending. This version will be locked for review. Your quote will appear in My Designs."
+          failureMessage="We couldn’t confirm the change. Refresh the status before trying again."
+          onConfirm={submit}
+        />
+      )}
+    </div>
+  );
+}
+
+function PricedDesign({ progress, owner, commerce }: Pick<Parameters<typeof DesignNextStep>[0], "owner" | "commerce"> & { progress: Extract<DesignProgress, { quoteId: string }> }) {
+  const request = useRef<AbortController | null>(null);
+  const [pending, setPending] = useState<"add-to-cart" | "buy-now">();
+  const [error, setError] = useState(false);
+  useEffect(() => () => request.current?.abort(), []);
+  async function purchase(decision: "add-to-cart" | "buy-now") {
+    if (request.current || commerce?.state !== "ready") return;
+    const body = quoteAction(progress, decision, Date.now());
+    if (!body) return commerce.refresh();
+    const controller = new AbortController();
+    request.current = controller;
+    setPending(decision);
+    setError(false);
+    try {
+      const response = await fetch("/api/account/design-progress", {
+        method: "POST", credentials: "same-origin", redirect: "error", cache: "no-store",
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+      });
+      const id = response.ok && quotedDraft(owner, body, await response.json());
+      if (controller.signal.aborted) return;
+      if (!id || !quoteAction(progress, decision, Date.now())) throw new Error();
+      if (decision === "add-to-cart") notifyCartChanged();
+      window.location.assign(decision === "buy-now" ? cartCheckoutHref([id], false, "designs") : cartSelectionHref([id]));
+    } catch {
+      if (controller.signal.aborted) return;
+      request.current = null;
+      setPending(undefined);
+      setError(true);
+      void commerce.refresh();
+    }
+  }
+  const disabled = !!pending || commerce?.state !== "ready";
+  return (
+    <div data-pool-step="">
+      <p data-quote-total="">Quoted price <strong><PriceAmount amount={progress.amount} compactCurrency /></strong></p>
+      <div>
+        <Button variant="customer-primary" size="customer" disabled={disabled} onClick={() => purchase("buy-now")}>
+          {pending === "buy-now" ? "Opening checkout…" : "Buy now"} <ArrowUpRight aria-hidden />
+        </Button>
+        <Button variant="customer-secondary" size="customer" disabled={disabled} onClick={() => purchase("add-to-cart")}>
+          {pending === "add-to-cart" ? "Adding…" : "Add to cart"} <ShoppingBag aria-hidden />
+        </Button>
+      </div>
+      {error && <p role="alert">We couldn’t verify this quote. Check your bag before trying again.</p>}
+    </div>
+  );
 }

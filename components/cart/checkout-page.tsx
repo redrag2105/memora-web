@@ -31,11 +31,11 @@ function checkoutIssue(review: { isValid: boolean; issues?: { code: string }[] }
 function selectionIssue(selected: string[], ringIds: string[], purchase: string | undefined, handoff: ReturnType<typeof readStudioCheckout>) {
   if (purchase) {
     if (handoff?.error) return handoff.error;
-    if (!handoff || handoff.expectedCount !== selected.length || !handoff.draftIds.every((id) => selected.includes(id))) {
+    if (!handoff || handoff.expectedCount !== 1 || selected.length !== 1 || handoff.draftIds.length !== 1 || !handoff.draftIds.every((id) => selected.includes(id))) {
       return "This Studio selection could not be restored. Open your cart to select the rings again.";
     }
   } else if (!ringIds.length || ringIds.length !== selected.length || !ringIds.every((id) => selected.includes(id))) {
-    return "Choose one or two available rings in your cart to continue.";
+    return "Choose available rings in your shopping bag to continue.";
   }
 }
 
@@ -75,7 +75,7 @@ function StudioCheckoutRecovery({ items, studioHref }: { items: CheckoutItem[]; 
 
 function ReviewedCheckout({ items, quote, origin, reviewNotice, onReviewAgain, phonePreview, ...order }: Omit<ComponentProps<typeof CartPlaceOrder>,
   "priceReview" | "onPriceReview" | "updatedTotal" | "onOrderLock" | "phonePreviewEnabled" | "quote" | "items" | "frame"> & {
-  items: CheckoutItem[]; quote?: CartCheckoutQuote; origin?: "studio"; reviewNotice?: ReactNode; phonePreview: boolean;
+  items: CheckoutItem[]; quote?: CartCheckoutQuote; origin?: "studio" | "designs"; reviewNotice?: ReactNode; phonePreview: boolean;
 }) {
   const [placement, setPlacement] = useState<{ ticket: string; review: CheckoutPriceReview }>();
   const [orderLocked, setOrderLocked] = useState(false);
@@ -110,7 +110,7 @@ function ReviewedCheckout({ items, quote, origin, reviewNotice, onReviewAgain, p
 type CheckoutOptions = { onDeposit: ComponentProps<typeof CartPlaceOrder>["onDeposit"]; phonePreview: boolean; pickupStore: PickupStore };
 
 type CheckoutSelection = Omit<CheckoutOptions, "onDeposit"> & {
-  ringIds: string[]; purchase?: string; resumeGuest: boolean; origin?: "studio";
+  ringIds: string[]; purchase?: string; resumeGuest: boolean; origin?: "studio" | "designs";
 };
 
 export function CheckoutPage(props: CheckoutSelection) {
@@ -120,7 +120,7 @@ export function CheckoutPage(props: CheckoutSelection) {
 }
 
 function CheckoutSelectionForm({ ringIds, purchase, resumeGuest, origin, phonePreview, pickupStore, onDeposit }: CheckoutOptions & {
-  ringIds: string[]; purchase?: string; resumeGuest: boolean; origin?: "studio";
+  ringIds: string[]; purchase?: string; resumeGuest: boolean; origin?: "studio" | "designs";
 }) {
   const { state, selected, review, reviewing, reviewError, checkEstimates, refresh } = useAccountCart(true);
   const handoff = purchase && state.phase === "ready" ? readStudioCheckout() : undefined;
@@ -155,12 +155,12 @@ function CheckoutSelectionForm({ ringIds, purchase, resumeGuest, origin, phonePr
       {handoff && <StudioCheckoutRecovery items={items} studioHref={handoff.studioHref} />}
       <GuestOrderSyncLink returnTo={cartSelectionHref(ringIds)} />
       {resumeGuest && state.account.claimKey && <button type="button" className={`${link} cursor-pointer`}
-        onClick={() => void refresh(undefined, true)}>Move your guest rings and continue</button>}
+        onClick={() => void refresh(true)}>Move your guest rings and continue</button>}
     </CheckoutNotice>
   </CheckoutFrame>;
 }
 
-function GuestCheckout({ ringIds, purchase, origin, phonePreview, pickupStore, onDeposit }: CheckoutOptions & { ringIds: string[]; purchase?: string; origin?: "studio" }) {
+function GuestCheckout({ ringIds, purchase, origin, phonePreview, pickupStore, onDeposit }: CheckoutOptions & { ringIds: string[]; purchase?: string; origin?: "studio" | "designs" }) {
   const { state, selected, review, pending, feedback, checkEstimates, load } = useGuestCart();
   const handoff = purchase && state.phase === "ready" ? readStudioCheckout() : undefined;
   const issue = state.phase === "ready" ? selectionIssue(selected, ringIds, purchase, handoff) : undefined;

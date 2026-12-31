@@ -105,10 +105,11 @@ export function PaymentConfirmed({ payment, order, className }: {
 }
 
 export function OrderPayOsPayment({ orderId, scope, due, deliveryHold, emphasized = true, disabled = false, checkoutFlow = false,
-  startDeposit = false, saveHref, onAccessExpired, onOrderUpdated, onPaymentConfirmed, onPaymentPending }: {
+  depositOrder, startDeposit = false, saveHref, onAccessExpired, onOrderUpdated, onPaymentConfirmed, onPaymentPending }: {
   orderId: string; scope: "account" | "guest"; due?: Due; deliveryHold?: { date: string; payBy: string }; emphasized?: boolean; disabled?: boolean;
   checkoutFlow?: boolean;
   startDeposit?: boolean;
+  depositOrder?: number;
   saveHref?: string;
   onAccessExpired?: () => void; onOrderUpdated?: () => void;
   onPaymentConfirmed?: (payment: PaymentConfirmation) => void;
@@ -196,7 +197,8 @@ export function OrderPayOsPayment({ orderId, scope, due, deliveryHold, emphasize
       }
       const next = orderPaymentView.parse(payload);
       if ((next.state === "review" || next.state === "confirmed") &&
-          (next.stage !== "DEPOSIT_P1" && next.stage !== "FINAL_P3" || checkoutFlow && next.stage !== "DEPOSIT_P1" ||
+          (next.stage !== "DEPOSIT_P1" && next.stage !== "FINAL_P3" || (checkoutFlow || depositOrder !== undefined) && next.stage !== "DEPOSIT_P1" ||
+            depositOrder !== undefined && next.amount !== depositOrder ||
             due && (next.stage !== due.stage || next.amount !== due.amountDue))) {
         setView(undefined);
         setCheckout(undefined);
@@ -262,25 +264,35 @@ export function OrderPayOsPayment({ orderId, scope, due, deliveryHold, emphasize
   const deadline = review?.deadline ?? (due && due.stage === stage && due.amountDue === amount && due.currency === "VND" ? due.expiresAt : undefined);
   const validCheckout = !writesBlocked ? checkout : undefined;
   // Only the explicit click on the live review can initiate a fresh transfer on mount.
-  // A reload or Cart link can resume a QR but must not create a payment.
+  // A reload or order link can resume a QR but must not create a payment.
   const begin = useEffectEvent((snapshot: string) => { void load(snapshot); });
   useEffect(() => {
     if (!requested.current || pending || (!view && !error)) return;
     requested.current = false;
-    if (checkoutFlow && review && !review.checkout && !writesBlocked && !error && qrOpen)
+    if (checkoutFlow && review && !review.pending && !review.checkout && !writesBlocked && !error && qrOpen)
       begin(review.snapshot);
   }, [checkoutFlow, view, review, pending, error, writesBlocked, qrOpen]);
   if (confirmed) return <PaymentConfirmed payment={confirmed} />;
-  if (checkoutFlow) {
+  if (checkoutFlow || depositOrder !== undefined || stage === "DEPOSIT_P1") {
     const unavailableNow = !review || writesBlocked;
-    return <div className={deposit.payment}>
+    return <div id={checkoutFlow ? undefined : "order-payment-due"} className={checkoutFlow ? deposit.payment : undefined}>
+      {!checkoutFlow && amount !== undefined && <>
+        <div data-due-amount>
+          <h2 id="order-payment-title">50% deposit</h2>
+          <strong>{orderMoney(amount, "VND")}</strong>
+        </div>
+        <div data-due-note>
+          <p>Your deposit covers half the product total. The balance follows quality checks.</p>
+          <p>Bank transfer via PayOS</p>
+        </div>
+      </>}
       {review && <Button ref={payButton} type="button" variant="customer-primary" size="customer" className={deposit.primary}
         disabled={writesBlocked || pending} onClick={() => {
           setQrOpen(true);
           if (!validCheckout) void load(review.snapshot);
         }}>Pay deposit <ArrowRight aria-hidden /></Button>}
       {saveHref && <Button asChild variant="customer-secondary" size="customer-lg">
-        <a href={saveHref}>Back to Awaiting Deposit</a>
+        <a href={saveHref}>View order</a>
       </Button>}
       {!qrOpen && unavailableNow && <>
         <p role="status">{error ?? (pending ? "Checking payment availability…" : checkingOutcome ?
@@ -293,7 +305,7 @@ export function OrderPayOsPayment({ orderId, scope, due, deliveryHold, emphasize
         description="PayOS · Bank transfer">
         {validCheckout && amount !== undefined ? <DepositTransfer checkout={validCheckout} amount={amount} />
           : !error && <div className={deposit.progress} role="status">{pending || !view ? "Preparing your transfer…"
-            : review ? "Close this window and select Pay deposit to open a new transfer." : "No active transfer is available."}</div>}
+            : review?.pending ? "We’re checking your transfer. Wait for confirmation before paying again." : review ? "Close this window and select Pay deposit to open a new transfer." : "No active transfer is available."}</div>}
         {error && <CustomerNotice tone="error">{error}</CustomerNotice>}
         <div className={deposit.manage}>
           {validCheckout && <a href={validCheckout.url} rel="noreferrer">Open PayOS <ArrowUpRight size={17} aria-hidden /></a>}

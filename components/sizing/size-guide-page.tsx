@@ -203,7 +203,7 @@ export function SizeGuidePage({ memoraScale = false }: { memoraScale?: boolean }
                 placeholder={mode === "diameter" ? "e.g. 16.4" : "e.g. 51.5"}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                className="w-full border-b border-ring-primary/20 bg-transparent py-3 font-serif text-[clamp(2rem,4vw,2.75rem)] tracking-[-0.02em] text-ring-primary outline-none placeholder:text-ring-primary/20 focus:border-ring-accent/55"
+                className="w-full border-b border-ring-primary/20 bg-transparent py-3 font-serif text-[clamp(2rem,4vw,2.75rem)] tracking-[-0.02em] text-ring-primary outline-none placeholder:text-ring-primary/20 [&:focus:not([data-escape-focus])]:border-ring-accent/55"
               />
             </label>
 

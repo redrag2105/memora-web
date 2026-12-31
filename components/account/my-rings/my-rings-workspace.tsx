@@ -119,7 +119,6 @@ function RingDetail({ ring }: { ring: OwnedRing }) {
     <div className="mt-2 flex flex-wrap items-center gap-4">
       {ring.preview && <div className="w-20 shrink-0">
         <OrderRingThumbnail design={ring.preview} materialName={ring.material} exhibition />
-        <p className="text-xs text-customer-muted">Design preview</p>
       </div>}
       <div className="min-w-0 wrap-anywhere">
         <p className="font-semibold">{ring.displaySerial}</p>

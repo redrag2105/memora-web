@@ -30,7 +30,6 @@ function RingSpecificationsLayout({ itemNo, orderNo, name, preview, materialName
       <div className="contents" aria-hidden="true">
         <OrderRingThumbnail design={preview} materialName={materialName} exhibition className={styles.dialogRingPortrait} />
       </div>
-      <figcaption>Catalog preview</figcaption>
     </figure>}
     <div className={styles.dialogRingContent}>
       <p className={styles.dialogRingReference}><b>Ring {String(itemNo).padStart(2, "0")}</b><span>{orderNo}</span></p>

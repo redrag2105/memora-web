@@ -23,6 +23,7 @@ export type CheckoutItem = {
   draftId: string; templateCode?: string; templateName: string; materialName: string; targetSize: number; estimatedPrice: number;
   personalizationPackage: PublicRingPackage; memoryEnabled?: boolean; gemstoneCount?: number; hasMaintenance?: boolean;
   maintenancePlan?: string;
+  quote?: import("@/lib/catalog/account-cart").BagQuote;
   preview?: DesignPreviewDescriptor;
 };
 

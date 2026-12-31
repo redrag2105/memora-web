@@ -68,7 +68,7 @@
 }
 @media (hover: hover) and (pointer: fine) {
   a:hover .motion-product-image,
-  a:focus-visible .motion-product-image,
+  a:focus-visible:where(:not([data-escape-focus])) .motion-product-image,
   .motion-artwork:hover .motion-product-image { transform: scale(1.025); }
   .motion-rail-control:hover:enabled { background-color: rgb(255 255 255 / .55); }
 }
@@ -136,7 +136,7 @@
   [data-slot="accordion-trigger-icon"],
   [data-variant="line"] > [data-slot="tabs-trigger"]::after { transition: none; }
   .motion-product-image, .motion-rail-control { transition: none; }
-  a:is(:hover, :focus-visible) .motion-product-image,
+  a:is(:hover, :focus-visible:where(:not([data-escape-focus]))) .motion-product-image,
   .motion-artwork:hover .motion-product-image { transform: none; }
   .motion-rail-control:active:enabled { scale: none; }
   :is([data-slot="button"], [data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"],

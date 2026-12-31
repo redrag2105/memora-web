@@ -1,24 +1,61 @@
 # Memora web handoff
 
-**Original Studio · Gemstones** — The stone panel uses a separate surface for band choice, stone options, placement and saved stones. Short desktop viewports scroll the options independently of the Material and Gemstones actions. Local QA used the signed-in sample shape on desktop and mobile. See [Gemstones QA](mf01/STUDIO_GEMSTONES_QA.md). Inventory, scale and manufacturing approval remain outside this preview.
+The signed-out Claims and consultation screens share action sizing. Keep secondary actions as tall as the primary arrow action, including when they stack on small screens.
 
-**My Designs** — Open Shopping Bag and select My Designs. Studio return and account links open the tab at `/cart?tab=designs`.
+## My Designs · N
 
-**Product Detail · Compact price ticket** — The catalog and checkout edit share one viewport-sized sticky purchase rail on desktop. Small screens use document flow. The Lunar ticket brings the current price, reference price and savings into a compact row while retaining the preview label. Scoped GSAP feedback runs on controls, decoded photos and price changes. The 3D viewer stays mounted during configuration changes.
+Quote ready keeps Revise in Studio below each tab and uses the same navy action and gold arrow as the other Studio states. Search retains its magnifier and expands in place. Enter applies the query. Escape returns focus without painting a ring or underline on the trigger. Tab resumes normal visible navigation. Idle models drift independently on an 8–10 second cycle, capped at 6 CSS pixels each way. The arcball tracks this offset. Holding one model pauses only its own clock. Page transitions and focus changes pause the group. Reduced motion, hidden documents and offscreen canvases stop the idle loop. Only page transitions generate a wake.
 
-**Storefront loading** — Product Detail shares its responsive grid between the page and both route fallbacks, including checkout edit order. Shopping Bag keeps the requested tab during navigation, and My Rings uses the theatre layout while ownership data loads. Product purchase and Digital Memory keep their action labels during background account reads. Session checks and error recovery still govern those actions.
+Guest opens a full-width My Designs sign-in screen. Completed designs confirm the ring name and lock before sending a quote request. Quote ready opens Quote details by default with a persistent total, Buy now and Add to cart. Only My Designs offers revision from the breakdown. Cart displays a read-only quote. A missing breakdown leaves the quoted total visible without inventing line items. The current fixture supplies itemized amounts for Éclat. Design progress and mutations still need a live provider.
 
-**Homepage · Section 2** — [Ring journey QA](RING_JOURNEY_QA.md). `LuminousHome` mounts `RingJourney` in the existing curtain scene. The earlier assembly score is no longer the active homepage choreography. The two local GLBs, anchor data and example marks are illustrative only.
+The active tab indicator follows label position and width. Panels crossfade with a short vertical shift and inactive controls are inert. Only the outer panel can scroll, including when the brief is long. Ribbon hover and keyboard focus share motion. Reduced motion skips travel.
 
-**Original Studio · Shape design** — See [prompt through 3D verification](mf01/STUDIO_SHAPE_DIALOGUE_QA.md). Review can proceed as soon as guidance is ready. Additional contour questions are optional. Each 3D study opens its own submitted description and references. Keep fitting conditional on calibrated geometry.
+Panel A now uses a warm ivory fade, a silk edge, larger type and the N.2 status ribbon. Specifications shows the ring configuration. Design brief shows the prompt tied to the selected shape generation or the unchanged confirmed review before generation. Custom designs based on a preset can supply the approved text in the active ring's `confirmedRevision.prompt`. The gallery supplies seven mock briefs. The local preset workflow does not yet write consolidated prompt text. If unavailable, the panel states this explicitly and never substitutes a chat turn. W2 is the selected water shader. The projected shadow is set to 30% of the original intensity. The W2 study in Gallery offers 0 through 100 in steps of 10 for the overview and focused view on desktop and phone.
 
-**Homepage · The Art of Becoming** — Chapter II uses the existing GSAP scroll score for the camera, light sweep, projected sample and engraving reveal. The live 3D scene needs the published Signet and Bar assets. Reduced motion and short screens retain the illustrated sequence. Check the fingerprint handoff in both scroll directions at poses 0.30–0.46 and the two-ring composition at 0.59.
+Rotation uses the Product Details virtual sphere in screen space. The camera stays still and the selected model rotates around its own pivot. A downward drag at opposite edges produces opposite rolls. A drag through the centre tilts the model.
+
+Integrated `origin/dev` through `e66a982`. Studio, RingJourney, product details and My Rings loading use the new FE changes. `/account/designs` and `/cart` retain their separate routes and loading states. Unpaid orders live in Orders. The quoted purchase actions use the existing design progress boundary with isolated QA fixtures. The real provider is still unavailable.
+
+My Designs has one water view. Selecting the name or ring moves the model to the left on desktop or above the details on mobile. Escape or My designs returns to the same group and orientation. The detail menu offers rename, copy and delete for eligible drafts. Page controls and rotation unlock as the labels finish appearing, independently of the water settling.
+
+The selected treatments are N.2 (status ribbons above names) and A (details over water fading into ivory). On a page turn the descending rings displace the surface locally. Only the emerging rings throw a few low droplets. Rotation, focus and idle views stay still. Reduced motion bypasses the water transition. Use Preview-Gallery.cmd to open the interactive gallery in Chrome and launch My Designs or Orders from Video. Opening index.html directly keeps the gallery offline.
+
+The signed-in collection at `/account/designs` shows up to four Custom designs per page. Drag or use the arrow keys to turn a ring about its own center. Type in search and press Enter or use the magnifier to apply the query. Search ignores Vietnamese accents and combines with one status filter. Only a change of visible designs emits waves. The gallery fixture has seven Custom records, five shapes exported from concept N and two catalog reference shapes. It runs in an isolated browser context through `Preview-Designs.cmd`. No mock records are served by the app.
+
+## Shopping Bag empty and unavailable states
+
+CartLayout keeps the H.6 cover for the selection, loading, empty and recovery views. EmptyCart and CartError share the gold thread and bag illustration. Keep retry and session recovery actions independent. Cart and Orders ring artwork, the saved engraving and My Rings previews have no visible source or version captions. Keep version history, accessible image descriptions, missing-preview feedback and reference warnings.
+
+
+## Shopping Bag H.6 and Order Details
+
+The specifications and quote dialogs share the H.6 ticket artwork. Quotes show one rule above the total, then a Studio revision link. Shared Design Code creation and redemption are removed from the shopping UI. An existing read-only preview link is separate. The API adapters are legacy. The bag footer offers Continue shopping and Ask Memora AI. The nine retired deposit captures are in the gallery archive. Older deposit deep links remain for recovery.
+
+Shopping Bag H.6 is implemented at `/cart` for account and guest carts. Open `.workspace-artifacts/customer/galleries/Memora-Customer-QA/index.html#shopping` for captures from the web app. The original prototype remains in Concept → Giỏ hàng. Preset and quoted Custom each have an icon and label. Selecting rings works across pages of five. Open specifications from the ring, or remove rings from specifications or the selection bar. My Designs stays in the navbar.
+
+Run `node ../.workspace-artifacts/customer/cart-studies-20261230/verify-bag.cjs` from `memora-web` against the local build on port 5176 with multi-ring checkout enabled. The isolated browser fixture supplies 12 account rings including priced Custom revisions and three Guest presets. Review quote in Cart is read-only. Only My Designs offers Revise in Studio. The mock covers the cart UI only. Creating a new revision with the original blank and requesting another quote in Studio still require integration.
+
+In the web app, both delivery calendars show “Either” with “Morning or afternoon” for `FLEXIBLE`. Fingerprint cards omit redundant consent notices. Pending consent still requires review, and only accepted rings enter the fingerprint flow.
+
+## H.5 · Current design target
+
+Checkout creates an order before payment. Orders lists unpaid and paid orders for the authorized account or verified guest. Only a verified deposit releases fulfillment. Preset has no draft or autosave. Shopping Bag contains explicitly added Presets and priced Custom designs. Only the bag supports multiple selections. My Designs contains only Custom in progress, complete before submission, awaiting quote (specifications only), quoted, or rejected as infeasible by Jeweler. Open a higher revision in Studio with the same blank and editable other choices. Keep old versions immutable. Payment and receiving methods are selected at checkout, with address only for delivery and no slot. Keep receiving read-only until Ready for handover after QC, then automatically ask to keep or change the method in Order Details. Schedule only confirmed home delivery.
+
+See [Shopping workspace](mf01/SHOPPING_WORKSPACE.md) for the customer states. Earlier implementation evidence is historical.
+
+**Prototype.** Open `.workspace-artifacts/customer/cart-studies-20261230/Cart-H5.html` under MEMORA. Use #designs for My Designs, #order814 for an unpaid order and #order813 for the post-QC decision. Review quote opens a separate Studio handoff study. The project gallery contains 16 H.5 scenes at 390 and 1920 px. No production UI, order creation API or payment behavior changed in this study.
+
+**QA.** Edge with synthetic, session-only data. Checked 320, 390, 768, 1280, 1534 and 1920 px. Checked keyboard selection and removal, direct Studio checkout, same-order additions, an unpaid order in Orders, the QR dialog, read-only receiving before QC and both receiving choices after QC. Full Studio editing, real price issuance, live booking and settlement are outside the prototype.
+
+## Cart H.4 · superseded visual study
+
+[Shopping workspace](mf01/SHOPPING_WORKSPACE.md) describes the updated target. Studio works on one ring. A submitted Custom revision stays read-only in My Designs as **Awaiting quote**. Manager issuance leaves the priced revision here. Add to cart puts it in Shopping Bag. Buy now checks out just this ring. Review quote explains the breakdown. Editing and requesting a new price advances the revision. Checkout can include multiple quoted Custom rings and Presets together.
+
+Open `.workspace-artifacts/customer/cart-studies-20261230/Cart-H4.html` from the MEMORA workspace or see Concept → Giỏ hàng in the QA gallery. Offline prototype only. The Manager action and amounts are illustrative. Production integration, persistence and payments remain outside this study.
+
+Edge checks passed at 320, 390, 768, 1280, 1534 and 1920 px. The separate keyboard check covered selection across pages, tabs and sorting, two Custom rings, mixed checkout, resource reuse and quote revision. Gallery checks opened 13 states at both 390 and 1920 px.
 
 See [Studio checkpoint and transaction handoff](mf01/STUDIO_STATE_HANDOFF.md) for local recovery, Review blockers and verification by scenario.
-
-## Homepage opening
-
-Direct visits and reloads of `/` play the opening. The aperture expands into the campaign portrait, then GSAP reveals the headline and actions. Internal navigation back to Home, deep links, reduced motion and Skip intro show the hero directly.
 
 ## Order details · 2026-12-30
 
@@ -32,7 +69,7 @@ In transit, opening Handover Code G requests the recipient code for the current 
 
 ## Deposit and delivery · 2026-12-30
 
-For live checkout, Customer and verified Guest review the rings, recipient, receiving method and product-only 50% deposit in one place. Pay deposit saves the checkout and opens the PayOS dialog after the server validates the reviewed amount. Save to Awaiting Deposit goes to Cart without creating a payment. Resuming from Cart or reloading the URL never replays that click. Contact details stay in the original checkout component tree and are omitted when the resumed response lacks them.
+For live checkout, Customer and verified Guest review the rings, recipient, receiving method and product-only 50% deposit in one place. Pay deposit saves the checkout and opens the PayOS dialog after the server validates the reviewed amount. Place order & pay later opens the new order without creating a payment. Resuming from Orders or reloading the URL never replays that click. Contact details stay in the original checkout component tree and are omitted when the resumed response lacks them.
 
 The PayOS dialog shows validated bank data and the expiry of the transfer link only. The deposit has no displayed deadline. Seal the envelope only after a matching payment confirmation or verified post-deposit order state. The separate development SMS simulation does not initiate transfers.
 
@@ -42,9 +79,9 @@ MF01 records the recipient and delivery address with an estimate. MF03 schedules
 
 The customer-facing Orders collection starts at verified deposit. An earlier checkout reference identifies a payment attempt, not a paid order. Preserve a recovery path for verified guests before removing unpaid references from Orders. Keep the post-QC balance in Orders. Only purchased rings with completed handover belong in My Rings. A verified gift grant must not reveal the purchaser's order.
 
-Customer and verified Guest see unpaid checkout references under Cart → Awaiting Deposit. Orders filters these references before counting, selecting artwork, searching or opening details. Explicit deposit evidence takes precedence for ambiguous cancellations. Without the provisional flag, only post-deposit stages qualify.
+Customer and verified Guest can see all their orders immediately after checkout. An unpaid order can open the same PayOS deposit dialog as checkout. Opening an order alone never starts a transfer. Old Cart deposit links redirect to Orders and retain the selected order and guest scope.
 
-[My Designs](mf01/SHOPPING_WORKSPACE.md) resumes drafts and supports pre-checkout Custom decisions bound to the owner and revision. Guest can browse unengraved Presets or sign in. The isolated gallery preview simulates the provider up to the Checkout handoff. The real provider and Studio enforcement of locks remain integration work.
+[My Designs](mf01/SHOPPING_WORKSPACE.md) lists only current Custom work for the signed-in owner. Statuses include work in progress, completed designs, read-only requests awaiting a quote, priced and expired quotes, and infeasible designs with an explanation. The shopping bag shows priced Custom revisions alongside Presets. Adding a priced revision to the bag requires an explicit customer action. The local gallery exercises this contract using fixtures.
 
 The local checkout shows the product total, deposit, delivery estimate and balance. The optional estimatedDeliveryFee field is provisional. Without it, label the remaining product balance as excluding delivery. Store pickup is free. The integration with b374126 keeps both Cart artwork states, uses shared deposit validation for Awaiting Deposit, and forwards the optional Studio quote request callback to the draft. The quotation provider remains unconnected.
 
@@ -118,7 +155,7 @@ My Rings uses the protected account routes `/account/rings` and `/account/rings/
 
 ## My Designs Concept D
 
-Shopping Bag, Awaiting Deposit và My Designs dùng chung khung Cart. Xem [bảng trạng thái và hướng dẫn truy vết thiết kế](mf01/SHOPPING_WORKSPACE.md) để biết cách tiếp tục đúng đơn và các giới hạn của dữ liệu liên kết hiện tại.
+Giỏ hàng, My Designs và Orders là ba trang riêng. [Bảng trạng thái](mf01/SHOPPING_WORKSPACE.md) mô tả cách tiếp tục thiết kế và thanh toán.
 
 My Designs now includes the actionable draft group and a Design Theatre for loaded previews on the current page. See the [Concept D handoff](mf01/MY_DESIGNS_CONCEPT_D_HANDOFF.md) for scope, evidence and unresolved data associations.
 

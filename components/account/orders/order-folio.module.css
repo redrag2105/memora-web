@@ -226,7 +226,6 @@
   filter: drop-shadow(8px 17px 15px #06172930);
 }
 .dialogRingPortrait > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-.dialogRingArt figcaption { color: #ffe2ae; font-size: .875rem; }
 .dialogRingContent { min-width: 0; }
 .dialogRingArt + .dialogRingContent { padding: 65px clamp(28px,5vw,55px) 55px; }
 .dialogRingContent > h3 {
@@ -438,7 +437,6 @@
   .dialogRingArt:empty { min-height: 0; }
   .dialogRingArt { position: relative; height: 180px; padding: 0; }
   .dialogRingArt .dialogRingPortrait { width: 160px; }
-  .dialogRingArt figcaption { position: absolute; right: 17px; bottom: 12px; color: #102c43; font-size: .75rem; }
   .dialogRingArt + .dialogRingContent, .transactionLedger { padding: 20px clamp(17px,5vw,35px) 28px; }
   .dialogRingContent > h3 { margin: 14px 0 18px; }
   .dialogRingContent [data-slot="tabs"] { gap: 16px; }
@@ -468,7 +466,6 @@
 @media (max-width: 410px) {
   .dialogRingArt .dialogRingPortrait { margin-right: 54px; width: 143px; }
   .dialogRingContent .dialogRingTabs button { padding-inline: .45rem; }
-  .dialogRingArt figcaption { bottom: 6px; }
   .dialogRingContent ol .dialogRingSpecs { gap: .5rem 1.25rem; }
   .historyHeading + .dialogRingSpecs { gap: .6rem 1rem; }
   .dialogRingContent ol .dialogRingSpecs > div, .historyHeading + .dialogRingSpecs > div {

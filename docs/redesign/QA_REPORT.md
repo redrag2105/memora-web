@@ -1,5 +1,88 @@
 # Renaissance milestone QA
 
+## Signed-out Claims and consultation actions
+
+On production build `jBmxNIYzf6FBCLoIwqffg` with isolated guest fixtures, Chrome measured equal action heights at widths 1920, 414, 390 and 320 px. At 1920 × 1080 both buttons were 64 px tall and aligned. At 414 × 896 both measured 310 × 56.1 CSS pixels. The stacked buttons also matched widths at 390 and 320 with no horizontal page overflow. View guest claims opened `/account/claims?view=guest`. The unit suite passed all 753 tests.
+
+## My Designs ribbon labels, actions and Escape
+
+Chrome used isolated local fixtures on the Next production build `kF7Br0eC4-K0SxvAlmRra`. Captures cover 1920 × 1080 and 414 × 896. On the first page at desktop size, the gap from the bottom of the gold signet to the ribbon dropped from 212 to 140 px in the sampled frames. The label has a circular endpoint distinct from the keyboard focus indicator. Search expanded from 52 to 320 px on desktop and 46 to 250 px at 414. Checks covered closing with the X, reversing early with Escape, reduced motion, and the New design icon. At 390 × 844 the quote fit without scrolling. At 320 × 690 the sheet scrolled vertically and both shopping actions were fully visible at the end.
+
+In Chrome interaction checks, holding the second ring left its vertical centroid unchanged across six samples while the first moved by over 10 px. Escape restored focus without an outline or underline on the model and title, with Tab restoring visible keyboard focus. Also exercised the cart quote and specifications, main menu, order specifications, order search, Buy now, Add to cart and mixed checkout during the change. These checks use sample data and do not exercise real payment processing.
+
+## My Designs idle motion and revision action
+
+Chrome on local production build `uuXqYv1FpXgMItzmq0WrZ` used the gallery's isolated fixture at 1920 × 1080 and 414 × 896 CSS pixels. The quoted panel fit both viewports with no overflow. Revise in Studio remained visible in the same position across all three tabs. The mobile button measured 44 CSS pixels high. Escape returned focus to the selected label without a rectangular outline and Enter reopened the same design. The gold signet moved through a measured 10.6 CSS pixel vertical range in desktop captures. With reduced motion, the centroid stayed fixed. Chrome preview checks, scoped ESLint and the ten shopping workspace tests passed.
+
+## My Designs quotes and motion
+
+Production build `qBqz3iFmpGAjsWfxk0oFx` with isolated Chrome fixtures at 1920 × 1080 and 414 × 896 CSS pixels. Checked the guest sign-in destination, request cancellation and submission, itemized quote, revision link, read-only Cart quote, single ring Buy now and mixed checkout. No payment or live quote was sent. Chrome reported filter and transform transitions on the ribbon and opacity and transform on tab switches. Keyboard navigation, rapid tab reversal and reduced motion passed. Roseraie’s brief had equal client and scroll heights at both sizes. All 753 unit tests passed.
+
+## Quoted Custom checkout after FE integration
+
+Local production build `GII3oJOJH90QXW6GaGjhx` passed the Chrome purchase check with isolated fixtures. With another Preset in the bag, Buy now reviewed Éclat alone at 14,750,000 VND, showed a 7,375,000 VND deposit, omitted Edit ring and returned to My Designs. Add to cart kept the quoted design accessible and allowed checkout of the two selected IDs together at 21,750,000 VND. Repeating Buy now still reviewed only Éclat. Legacy designs and deposit links redirected with their query context. No payment was made. The design progress provider remains a mock boundary. All 752 unit tests passed.
+
+## My Designs · W2 at 30%
+
+Production build `wvP1_0Q7gVKN9jg6-a08_` supplied 28 My Designs screenshots and the 15-second video in Chrome using isolated data. The gallery audit matched 286 distinct current screenshots to route and hash evidence. 50 have explicit build IDs. Chrome passed the 1920 and 414 px gallery checks and the 60 saved timeline checks. The next checkout adjustment removes editing for locked quotes and restores the return link to My Designs.
+
+## Earlier W2 review
+
+The local Webpack production build `gxZyGvqSOHt_mN7WeLtKs` supplied the W2 video, 26 signed-in My Designs captures and two mobile Order Details captures using isolated mock data. The earlier rotation and zoom images were identical. The corrected crops show distinct scales. All 284 current PNGs now have unique digests and match their capture keys, routes and Next.js traces. 48 have build IDs and 236 have local capture records without build IDs. The two focused W2 views match the approved concept pixels exactly and were independently captured on the unmodified production route.
+
+The offline shadow study uses a separate preview shader and 44 Chrome frames across two viewport widths and two views. A keyboard sweep verified all eleven levels per combination. The customer route keeps the original shadow. Gallery verification passed at 1920 and 414 px. Focused ESLint and TypeScript passed.
+
+## Previous checkpoint · Panel A, brief and rotation
+
+The panel now separates Specifications from Design brief. The selected generation's approved prompt takes precedence over the editable message. The Studio path based on a preset still needs to persist the optional approved text. The Chrome gallery fixture supplies that text and a different raw message so the two cannot be confused. Missing data shows a neutral empty state.
+
+The local Webpack production build `bPPIMZsgujPayobYwlo8r` supplied 26 signed-in captures and the 15-second 60 fps clip from `/account/designs` using isolated mock records, local models and a controlled clock for the clip. The gallery audit matched the files, dimensions, routes and capture logs of 284 current images, 142 per width. This includes 258 retained images from earlier runs. W1, W2 and W3 use preview-only shader changes and appear exclusively under Concept.
+
+All 751 unit tests and three My Designs Playwright cases passed, along with focused lint and TypeScript. Chrome measurements at 1920, 1534, 414, 390 and 320 CSS pixels checked vertical tab stability and horizontal overflow. The subsequent compact layout applies only below 401 px. The shortest screens retain vertical scrolling. Rotation checks drag the left, centre and right of the same model in both the overview and detail views.
+
+## Previous checkpoint · Single water view
+
+Production build `4KpaH_JfWOKKsO2fedzTg` ran locally with mock data. In Chrome all seven ring crops at both 1920 and 414 CSS pixels changed after yaw and tilt and matched their starting pixels after reversing the inputs with keyboard focus held constant. Verified drag, touch, focus, Escape, paging, reduced motion, submit-only search, exact status filtering and clearing an empty result. The app uses the N.2 ribbons and panel A. D, E and F are concept renders only. Emerging rings now emit clusters of up to fourteen droplets. The 900-frame video samples the local production route at 60 fps using a controlled clock.
+
+The gallery contains 282 current captures. The 26 My Designs and 18 Shopping Bag images were captured on the above build. The remaining 238 have earlier Next.js capture logs, routes and matching file digests without per-image build IDs. The gallery audit CSV records this distinction. Cart H.6 is selected. Six design-library unit tests, three Playwright cases, focused ESLint, TypeScript and Webpack production build passed.
+
+## Previous checkpoint · N.2 and A
+
+The selected designs are the ribbon labels and the ivory fade. The current gallery now contains fourteen updated captures and archives the previous fourteen. Both sizes passed the Chrome gallery checks across 923 images. The video uses 900 frames at 60 fps, sampled from the web route with mock data.
+
+Checked individual frames of descent and emergence. Entry pushes a low lip of water out from the ring. On emergence, up to six beads per ring travel for 157–245 ms. The bead pass is hidden outside the rise and uses the existing wake clock. Touch, keyboard, reduced motion, focus and repeat paging passed. All four 248 px square crops centered on the rings matched exactly after returning to page one. The full screenshots differed slightly near the labels. Focused ESLint and TypeScript passed.
+
+## My Designs · N · Focus and paging
+
+Chrome on Windows with seven Custom fixtures. The production Webpack standalone build and the local dev server both kept ring selection on the original canvas. In the production check Playwright served static files from the build and public directory. The focused ring was centered at 499, 399, 194 and 160 CSS pixels from the left at widths 1920, 1534, 390 and 320 respectively. Short screens allow vertical scrolling in the sheet. The 414 × 896 emulation fits the sample quote and edit actions together.
+
+Dev checks covered desktop drag, touch, keyboard, reduced motion, repeat pagination, unchanged orientations after returning, rotation while focused, and Escape from both the confirmation and the sheet. The mock quote request updated the open sheet to read-only. Input resumes at 1.03 seconds of the 1.72 second timeline, independent of model loading time. Focused ESLint, TypeScript and the production build passed.
+
+The interactive Chrome launcher passed for both Orders and My Designs. Gallery checks covered 909 screenshots at two viewport sizes and playback of both clips. The 15-second, 60 fps My Designs video uses a controlled clock on the real dev route. The panel and label alternatives were isolated concept renders at this checkpoint.
+
+## My Designs · N · 2026-12-31
+
+Edge on Windows, Next development server with Webpack. Browser-local storage and network fixtures supply Custom designs, including catalog references. The WebGL view uses the GLB for each authorized preview. A design without usable geometry retains its title, status and detail action. Catalog geometry is a reference and may differ from the final custom shape.
+
+Verified drag and touch rotation, keyboard navigation with reduced motion, read-only quote details, Escape, list and gallery switching. Checked 1920, 1534, 414, 390 and 320 CSS pixels. Screenshots after rotating all four rings and returning from page two matched exactly. The gallery has six captures at 1920 and 414 covering four, three and one visible designs. The 12-second MP4 samples the actual route with a controlled browser clock at 60 frames per second. It is not a frame-rate benchmark.
+
+Focused ESLint, TypeScript and Webpack compilation passed. Production runtime appearance remains unverified because local production startup requires an approved HTTPS account origin. No live customer data or gateway writes were used.
+
+## Shopping Bag states and preview captions · 2026-12-31
+
+The H.6 cover stays in place while an empty or unavailable bag presents its action on the facing page. Local Edge checks used isolated mock responses. Both states fit 1920, 414, 390 and 320 CSS px without horizontal overflow in development. Retried the error case. The Webpack production build and focused ESLint, TypeScript and eight shopping workspace checks passed. My Rings navigation for two same-name pieces passed at 1920 and 414 after updating the assertions to the current delivery card and payment labels. Its paid fixture now reflects a 50% deposit on merchandise.
+
+Recaptured seven states at 1920 and emulated iPhone 11 Pro Max 414, including specifications, version history and removal from specifications. Confirmed captions were absent. Previous images are in the archive. Both directions of the empty bag comparison open at matching widths. Gallery checks passed for 877 images. Five My Designs concepts G–K are separate mock renders for review.
+
+## Shopping Bag H.6 · 2026-12-31
+
+- Compared both ticket dialogs on dev and production. The account fixture uses H.6 sample artwork for the two signet finishes in the catalog fallback path. This verifies layout and artwork, not live 3D rendering. Guest images use the configured model preview.
+- Open in Studio and Review quote measured 204 px at 1920, 124 px at 390 and 109 px at 320. On the 1920 × 1080 captures the shopping links end at y=1060 on pages one and three. Checked the read-only sharing dialog after retiring code import. Confirmed the currency stays with the price at 320 px.
+
+- Ran the production build locally in Edge with isolated responses for 12 Customer rings and three Guest rings. Checked the layout at 16 widths from 320 to 1920 px with reduced motion. Captured nine states at 1920, 390 and 320 px for the gallery.
+- Verified sort order, selection across three pages, specifications, the priced Custom breakdown and the Studio destination. Checked cancel, Escape, single removal with another selection retained, bulk removal and the AI drawer.
+- The production build, targeted ESLint and all 752 Node tests passed. The fixture covers the UI only. Live pricing, Studio revision creation and checkout of a mixed order were outside this check.
+
 ## Deposit review, PayOS and receipt · 2026-12-30
 
 - Checked production checkout with intercepted account and guest sessions, including guest email verification, editing details, two personalized rings, opening a transfer, saving without a payment request and returning to the correct Cart tab.

@@ -2,6 +2,10 @@
 
 Movement gives a piece of jewelry weight, shows a change of state or confirms an action. Home allocates time to material and craft. Discovery ties motion to the item the visitor is browsing. Studio, account and checkout prioritize immediate feedback, stable geometry and understandable state.
 
+## Continuity across states
+
+Treat every visible change as a motion state. Cover hover, focus, press, status, tab and panel changes, text and value replacements, layout, image and 3D model changes in both directions. Prefer a smooth morph like the Orders list. Keep shared elements mounted, interpolate position and scale, and crossfade distinct content with shared motion tokens. Allow immediate input and retarget interrupted transitions. Preserve keyboard focus and apply the final state immediately for reduced motion. Verify intermediate frames, rapid reversal and the settled layout in the production build and preview.
+
 ## Account Orders
 
 Use a single interactive ring canvas for the stage and search. Translate and scale its parent while the search surface enters from the right on desktop or below on phones. Measure the code, individual title lines, configuration and controls before and after the change. Animate their transforms from the painted position over the same 800 ms curve. Closing during the move uses the current pose. Reduced motion goes straight to the target layout. Scope dragging to the canvas and carousel and allow native vertical scrolling.

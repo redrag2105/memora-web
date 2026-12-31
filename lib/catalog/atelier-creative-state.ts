@@ -31,7 +31,7 @@ export const atelierCreativeSchema = z.strictObject({
   placement: z.string().max(100).optional(), attachments, inspiration: inspiration.optional(),
   messages: z.array(messageSchema).max(atelierMessageLimit), proposals: z.array(requestSchema).max(atelierMessageLimit).optional(),
   applied: z.array(z.uuid()).max(atelierMessageLimit),
-  confirmedRevision: z.strictObject({ id: z.uuid(), confirmedAt: z.iso.datetime({ offset: true }) }).optional(),
+  confirmedRevision: z.strictObject({ id: z.uuid(), confirmedAt: z.iso.datetime({ offset: true }), prompt: z.string().trim().min(1).max(1200).optional() }).optional(),
   preferences: atelierPreferencesSchema.optional(),
   preferenceDrafts: z.partialRecord(preferenceKey, z.string().max(180)).optional(),
   retainedPreset: z.array(z.uuid()).max(atelierMessageLimit).optional(),

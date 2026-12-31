@@ -312,7 +312,7 @@
   text-align: center;
 }
 .option:hover, .option[aria-pressed="true"] { color: var(--text); }
-.atelier .option:focus-visible { outline-offset: 1px; border-radius: 7px; }
+.atelier .option:focus-visible:where(:not([data-escape-focus])) { outline-offset: 1px; border-radius: 7px; }
 .optionSample { width: 47px; }
 .option[aria-pressed="true"] .optionSample { box-shadow: 0 0 0 1px var(--ring); }
 .seats { display: flex; gap: 11px; padding: 0 6px 2px; }
@@ -353,7 +353,7 @@
   background: var(--composer-bg);
   box-shadow: 0 8px 24px var(--composer-shadow);
 }
-.composer:focus-within { border-color: var(--ring); }
+.composer:focus-within:where(:not(:has([data-escape-focus]))) { border-color: var(--ring); }
 .composerText { min-width: 0; }
 .composerLabel { display: block; color: var(--accent); font-size: .76rem; font-weight: 700; }
 .prompt { min-height: 2.6em; display: grid; align-content: center; font-size: clamp(.875rem, 1.2vw, 1.1rem); line-height: 1.3; }

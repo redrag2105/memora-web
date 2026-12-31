@@ -1,3 +1,4 @@
+import { readInitialDeposit } from "@/lib/orders/initial-deposit";
 import { canOfferPayment, hasFingerprint as includesFingerprint, fingerprintSubmitted } from "@/lib/orders/mainflow";
 import { useState, type ReactNode, type Ref } from "react";
 import { PaymentConfirmed, useDepositReturn, type PaymentConfirmation } from "@/components/account/order-pay-os-payment";
@@ -53,7 +54,9 @@ export function AccountOrderOverview({ result, back, heading, refresh, openRingD
   const invoice = result.invoice.state === "ready" ? result.invoice.value : undefined;
   const due = result.nextPayment.state === "ready" && canOfferPayment(order.status, result.nextPayment.value.stage)
     ? result.nextPayment.value : undefined;
-  const showPayment = !activeCancellation && !order.productionWait && Boolean(due && due.canPay && due.currency === "VND" &&
+  const deposit = order.status === "AWAITING_P1" ? readInitialDeposit(result, order.id, Date.now()) : null;
+  const canOpenPayment = order.status !== "AWAITING_P1" || (deposit && ("due" in deposit || deposit.state === "pending"));
+  const showPayment = Boolean(canOpenPayment) && !activeCancellation && !order.productionWait && Boolean(due && due.canPay && due.currency === "VND" &&
     due.amountDue > 0 && due.stage !== confirmation?.stage);
   const { handoverFirst: priorityHandover } = orderActionPresentation({
     quote: false, payment: showPayment, handover,
@@ -147,7 +150,7 @@ export function AccountOrderOverview({ result, back, heading, refresh, openRingD
         })}
       </div>
     </OrderSection>}
-    {!design && ([result.consents, result.personalizationSources].some((record) =>
+    {order.status !== "AWAITING_P1" && !design && ([result.consents, result.personalizationSources].some((record) =>
       record.state === "unavailable" || (record.state === "ready" && record.value.length > 0))) &&
       <OrderSection id="order-personalization" title="Personalization">
         <OrderRecords group="personalization" {...{ result, openPayment, refresh }} />

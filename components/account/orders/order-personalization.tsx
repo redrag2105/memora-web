@@ -1,5 +1,5 @@
 import { fingerprintSubmitted, hasFingerprint } from "@/lib/orders/mainflow";
-import { ArrowUpRight, ShieldCheck } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { AccountConsentAcceptance } from "@/components/account/account-consent-acceptance";
 import { StorefrontLink } from "@/components/ui/storefront-link";
 import { useOrdersLocation } from "./order-gallery-navigation";
@@ -46,9 +46,8 @@ export function OrderPersonalization({ result, refresh }: {
     { delay: 5000, interval: 6000, maximum: 30_000 });
 
   return <div className="grid gap-3">
-    {(!consentComplete || (!fingerprints.some(ring => result.fingerprintSources?.some(s => s.ringId === ring.id && s.status === "READY")) &&
-      (result.consents.state !== "ready" || !result.consents.value.length))) &&
-      <AccountConsentAcceptance key={order.id} orderId={order.id} complete={consentComplete}
+    {!consentComplete &&
+      <AccountConsentAcceptance key={order.id} orderId={order.id}
         openAfterPayment={consent?.state === "pending"} refresh={refresh} />}
     {fingerprints.filter(({ review }) => !fingerprintSubmitted(review?.status)).map((ring) => {
       const status = result.fingerprintSources?.find(({ ringId }) => ringId === ring.id)?.status;
@@ -65,7 +64,6 @@ export function OrderPersonalization({ result, refresh }: {
             version: ring.currentVersionId, return: `/orders?${search}` })}` : ringFolioReturn(`/orders?${search}`, order.id, ring.id)}>
           Open Fingerprint Studio <ArrowUpRight size={18} aria-hidden />
         </StorefrontLink>
-          <small><ShieldCheck size={17} aria-hidden /> Consent recorded</small>
         </aside>}
       </article>;
     })}

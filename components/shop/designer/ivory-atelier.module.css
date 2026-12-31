@@ -21,7 +21,7 @@
   border: 1px solid color-mix(in srgb, var(--luminous-ocean) 17%, transparent); border-radius: 16px;
   background: #fcfaf5; padding: 11px; box-shadow: 0 12px 28px rgb(29 43 57 / .075);
 }
-.composer:focus-within { border-color: color-mix(in srgb, var(--luminous-ocean) 50%, transparent); }
+.composer:focus-within:where(:not(:has([data-escape-focus]))) { border-color: color-mix(in srgb, var(--luminous-ocean) 50%, transparent); }
 .composer textarea { min-height: 76px; max-height: min(30dvh, 200px); padding: 10px; background: transparent; }
 .guided { display: grid; gap: 10px; padding: 13px 0 11px; border-block: 1px solid rgb(125 104 69 / .19); animation: unfold 230ms var(--luminous-ease, ease-out) both; }
 .guided h3 { font-size: 1.45rem; font-weight: 500; line-height: 1.15; }

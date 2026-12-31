@@ -105,14 +105,14 @@
   grid-template-rows:minmax(0,1fr);
   background:linear-gradient(175deg,#f9f3e7,#fffcf6 29%);
 }
-.schedule[data-salon-size] [data-folio-section=header] {
+.schedule[data-salon-size][role=dialog] [data-folio-section=header] {
   min-height:0;
   position:relative;
   display:flex;
   flex-direction:column;
   align-items:center;
   padding:clamp(4.5rem,9vh,5.75rem) 1.1rem 0;
-  background:url('/showcase/anthology/delivery-skyline.svg') center bottom 4% /100% auto no-repeat,
+  background:url('/showcase/anthology/delivery-skyline.svg') 50% 96% /100% auto no-repeat,
     linear-gradient(0deg,#0d273e 4%,#0d253d0a 30%,#0e264288 65%,#10294300),
     url('/showcase/anthology/ocean-swell-soft.webp') 49% 73%/auto 43% no-repeat,
     radial-gradient(ellipse at 25% 0%,#204c71,#0a223c 72%);
@@ -180,7 +180,7 @@
 .calendar button:focus-visible { outline:3px solid #296790; outline-offset:3px; }
 @media(max-width:55rem), (max-height:38rem) {
   .schedule[data-salon-size] { display:block; }
-  .schedule[data-salon-size] [data-folio-section=header] {
+  .schedule[data-salon-size][role=dialog] [data-folio-section=header] {
     padding:1.1rem 1.15rem;
     align-items:start;
     text-align:left;
@@ -246,7 +246,7 @@
   color:#112b41;
 }
 .delivery [data-folio-section=header] {
-  background:url('/showcase/anthology/delivery-skyline.svg') center bottom 6%/100% auto no-repeat,
+  background:url('/showcase/anthology/delivery-skyline.svg') 50% 94%/100% auto no-repeat,
     linear-gradient(#0e254200,#0c284894),url('/showcase/anthology/ocean-swell-soft.webp') 47% 62%/auto 48% no-repeat,#102e4a;
   display:flex; flex-direction:column-reverse; justify-content:start; align-items:start; text-align:left;
   padding:clamp(2rem,4vw,4rem) clamp(1.5rem,3vw,3rem);
@@ -286,9 +286,7 @@
 .print h3 em { font:italic 500 1.17em/1 var(--luminous-emphasis); }
 .print article p { font-size:clamp(1rem,1.04vw,1.18rem); line-height:1.6; color:#f2f7fb; max-width:47ch; text-wrap:pretty; }
 .print article aside { display:grid; justify-items:center; gap:1rem; }
-.print article small,.print article a { display:inline-flex; align-items:center; gap:.5rem; }
-.print article small { font-size:.94rem; }
-.print article a { gap:1.3rem; min-height:50px; color:#112b41; background:#ffda95; border-radius:99px; padding:.43rem .43rem .43rem 1.5rem; font-weight:700; text-decoration:none; }
+.print article a { display:inline-flex; align-items:center; gap:1.3rem; min-height:50px; color:#112b41; background:#ffda95; border-radius:99px; padding:.43rem .43rem .43rem 1.5rem; font-weight:700; text-decoration:none; }
 .print article a:hover { background:#ffedbf; }
 .print article a svg { box-sizing:content-box; padding:11px; border-radius:50%; color:#ffda95; background:#112b41; flex:none; }
 @media(max-width:70rem) {

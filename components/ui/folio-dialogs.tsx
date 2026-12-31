@@ -32,6 +32,7 @@ type OperationalProps = DialogState & {
   size?: ComponentProps<typeof DialogContent>["salonSize"];
   titleRef?: Ref<HTMLHeadingElement>;
   contentClassName?: string;
+  overlayClassName?: string;
 };
 
 function useFolioDialogState(open: DialogState["open"], onOpenChange: DialogState["onOpenChange"], pending?: boolean) {
@@ -47,12 +48,12 @@ function useFolioDialogState(open: DialogState["open"], onOpenChange: DialogStat
 }
 
 export function OperationalDialog({ trigger, open, onOpenChange, pending, title, description, dismissible = true,
-  children, actions, document, branded, size, titleRef, contentClassName, onCloseAutoFocus, onOpenAutoFocus, atelierMotion }: OperationalProps) {
+  children, actions, document, branded, size, titleRef, contentClassName, overlayClassName, onCloseAutoFocus, onOpenAutoFocus, atelierMotion }: OperationalProps) {
   const state = useFolioDialogState(open, onOpenChange, pending);
   const opener = useRef<HTMLElement>(null);
   return <Dialog {...state}>
     {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
-    <DialogContent appearance="private-salon" folioDocument={document} salonSize={size} atelierMotion={atelierMotion} className={contentClassName}
+    <DialogContent appearance="private-salon" overlayClassName={overlayClassName} folioDocument={document} salonSize={size} atelierMotion={atelierMotion} className={contentClassName}
       showCloseButton={dismissible && !pending} aria-busy={pending || undefined}
       onOpenAutoFocus={(event) => {
         const active = window.document.activeElement;
@@ -116,9 +117,10 @@ export function BrandedAcknowledgement({ trigger, open, onOpenChange, onCloseAut
   </OperationalDialog>;
 }
 
-export function StandardConfirmation({ contentClassName, trigger, open, onOpenChange, pending, onCloseAutoFocus, onOpenAutoFocus, title, description, children,
+export function StandardConfirmation({ contentClassName, artwork, trigger, open, onOpenChange, pending, onCloseAutoFocus, onOpenAutoFocus, title, description, children,
   cancelLabel, confirmLabel, cancelVariant, confirmVariant, destructive, disabled, failureMessage = "The action could not be completed. Please try again.", onConfirm, atelierMotion }: DialogState & {
   contentClassName?: string;
+  artwork?: ReactNode;
   title: ReactNode; description: string; cancelLabel: string; confirmLabel: string;
   children?: ReactNode;
   destructive?: boolean; disabled?: boolean; failureMessage?: string; onConfirm: () => boolean | void | Promise<boolean | void>;
@@ -166,6 +168,7 @@ export function StandardConfirmation({ contentClassName, trigger, open, onOpenCh
         opener.current = active instanceof HTMLElement ? active : null;
         onOpenAutoFocus?.(event);
       }} onEscapeKeyDown={(event) => { if (busy) event.preventDefault(); }}>
+      {artwork}
       <div className={styles.dialogHeader}>
         <AlertDialogTitle className={styles.dialogTitle}>{title}</AlertDialogTitle>
         <AlertDialogDescription className={styles.description}>{description}</AlertDialogDescription>

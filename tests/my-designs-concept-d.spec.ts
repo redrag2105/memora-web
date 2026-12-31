@@ -24,7 +24,7 @@ function fixture() {
     const reference = id(100 + n);
     const title = n === 11 ? "Dấu Ấn Kỷ Niệm" : n === 10 ? "River Study" : `Band study ${n}`;
     saveOriginalDesign(storage, owner, id(n), {
-      title, profile: "", material: "18K Yellow Gold", gemstone: "", size: "14", brief: { prompt: "A softly sculpted ring body" },
+      title, profile: "", material: "18K Yellow Gold", gemstone: "", size: "14", brief: { prompt: "Raw customer request" },
       shapeSession: n < 10 ? undefined : {
         attempts: [{
           id: reference, designId: id(n), prompt: "A softly sculpted ring body", referenceIds: [], status: "succeeded",
@@ -47,7 +47,7 @@ function fixture() {
 
 test.use({ launchOptions: { args: ["--enable-webgl", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] } });
 
-test("Concept D recovers verification failures and isolates saved designs on account changes", async ({ page }) => {
+test("My Designs recovers verification failures and isolates saved designs on account changes", async ({ page }) => {
   await page.addInitScript((records) => {
     for (const [key, value] of Object.entries(records)) localStorage.setItem(key, value);
   }, fixture());
@@ -58,31 +58,26 @@ test("Concept D recovers verification failures and isolates saved designs on acc
     if (status === "unavailable") return route.fulfill({ status: 503, json: { error: "Unavailable" } });
     return route.fulfill({ json: status === "signed-in" ? { state: status, account: currentAccount } : { state: status } });
   });
-  await page.goto(origin + "/cart?tab=designs", { waitUntil: "domcontentloaded" });
-  await expect(page.getByText("Your account couldn’t be verified.")).toBeVisible();
-  await expect(page.locator("[data-draft-select]")).toHaveCount(0);
+  await page.goto(origin + "/account/designs", { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("Your account couldn’t be verified.")).toBeVisible({timeout:20000});
+  await expect(page.locator("[data-rotate]")).toHaveCount(0);
   status = "signed-in";
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(page.getByRole("heading", { name: "Needs your attention" })).toBeVisible();
-  await page.getByRole("button", { name: "Ordered designs" }).click();
-  await expect(page.getByRole("heading", { name: "Ordered design links unavailable" })).toBeVisible();
-  await expect(page.getByRole("main").getByRole("link", { name: "View orders" })).toHaveAttribute("href", "/orders");
-  await page.getByRole("button", { name: "Back to all designs" }).click();
-  await expect(page.locator("[data-draft-select]")).toHaveCount(10);
+  await expect(page.locator("[data-rotate]")).toHaveCount(4);
   currentAccount = { ...account, id: "concept-d-other-owner" };
   await page.evaluate(() => window.dispatchEvent(new Event("session-changed")));
   await expect(page.getByRole("heading", { name: "Your collection starts here" })).toBeVisible();
-  await expect(page.locator("[data-draft-select]")).toHaveCount(0);
+  await expect(page.locator("[data-rotate]")).toHaveCount(0);
   status = "signed-out";
   await page.evaluate(() => window.dispatchEvent(new Event("session-changed")));
-  await expect(page.getByText("Sign in to view designs saved for your account on this device.")).toBeVisible();
+  await expect(page.getByText(/Sign in to open your saved designs/)).toBeVisible();
 });
 
-for (const width of [1440, 390]) {
-  test(`Concept D groups actionable drafts and reuses the exact preview in Theatre at ${width}px`, async ({ page }) => {
+for (const width of [1920, 414]) {
+  test(`My Designs searches only after submit and restores the pool at ${width}px`, async ({ page }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width, height: 844 });
-    await page.emulateMedia({ reducedMotion: "reduce", colorScheme: width === 390 ? "dark" : "light" });
+    await page.emulateMedia({ reducedMotion: "reduce", colorScheme: width === 414 ? "dark" : "light" });
     await page.addInitScript((records) => {
       for (const [key, value] of Object.entries(records)) localStorage.setItem(key, value);
     }, fixture());
@@ -97,41 +92,31 @@ for (const width of [1440, 390]) {
       }
       return route.abort();
     });
-    await page.goto(origin + "/cart?tab=designs");
-    const attention = page.locator("#attention-list li");
-    await expect(attention).toHaveCount(2);
-    await expect(page.locator("[data-draft-select]")).toHaveCount(10);
-    await page.getByRole("button", { name: "View all (3)" }).click();
-    await expect(attention).toHaveCount(3);
-    await page.getByRole("button", { name: "Show less" }).click();
-    await page.getByRole("button", { name: "Preview River Study" }).scrollIntoViewIfNeeded();
-    await expect(page.locator('[data-design-thumbnail="ready"]').nth(1)).toBeVisible({ timeout: 35_000 });
-    await page.getByRole("button", { name: "Preview Dấu Ấn Kỷ Niệm" }).click();
-    const expand = page.getByRole("button", { name: "Expand view" });
-    await expand.click();
-    const dialog = page.getByRole("dialog", { name: /Design Theatre/ });
-    await expect(dialog.getByText("1 of 2 previews on this page")).toBeVisible();
-    await dialog.getByRole("button", { name: "Next preview" }).click();
-    await expect(dialog.getByRole("heading", { name: "River Study" })).toBeVisible();
-    await expect(dialog.getByRole("link", { name: "Continue designing" })).toHaveAttribute("href", `/design/new/${id(10)}?entry=designs`);
-    await dialog.getByRole("button", { name: "Preview 2: River Study" }).focus();
-    await page.keyboard.press("Home");
-    await expect(dialog.getByRole("heading", { name: "Dấu Ấn Kỷ Niệm" })).toBeVisible();
-    await page.keyboard.press("End");
+    await page.goto(origin + "/account/designs");
+    const rings = page.locator("[data-rotate]");
+    await expect(rings).toHaveCount(4);
+    await expect(page.locator("[data-pool]")).toHaveAttribute("data-busy","false",{timeout:35000});
+    await page.getByRole("button", {name:"Search designs"}).click();
+    const input = page.getByLabel("Design name");
+    await input.fill("dau an");
+    await expect(rings).toHaveCount(4);
+    await input.press("Enter");
+    await expect(rings).toHaveCount(1);
+    await page.getByText("Dấu Ấn Kỷ Niệm", {exact:true}).click();
+    await expect(page.locator("#pool-title")).toHaveText("Dấu Ấn Kỷ Niệm");
+    const brief = page.getByRole("tab", { name: "Design brief" });
+    const panel = page.getByRole("tabpanel");
+    await expect(panel).toContainText("Material");
+    await brief.click();
+    await expect(panel).toHaveText("A softly sculpted ring body");
+    await page.getByRole("tab", { name: "Specifications" }).click();
+    await expect(panel).toContainText("Material");
     await page.keyboard.press("Escape");
-    await expect(dialog).toBeHidden();
-    await expect(expand).toBeFocused();
-    await expect(page.locator("#design-preview-title")).toHaveText("River Study");
-    await page.getByRole("button", { name: width >= 1160 ? "Close preview" : "Back to My Designs" }).click();
-    await page.getByRole("button", { name: "Next page" }).click();
-    await expect(page.getByText("Showing 9–11 of 11 designs")).toBeVisible();
-    await page.getByRole("searchbox").fill("dau an");
-    await expect(page.locator("[data-draft-select]")).toHaveCount(1);
-    await expect(page.getByRole("heading", { name: "Needs your attention" })).toBeHidden();
-    await page.getByRole("button", { name: "Preview Dấu Ấn Kỷ Niệm" }).click();
-    await expand.click();
-    await expect(dialog.getByText("1 of 1 previews on this page")).toBeVisible();
-    await expect(dialog.getByRole("button", { name: "Previous preview" })).toBeDisabled();
-    await expect(dialog.getByRole("button", { name: "Next preview" })).toBeDisabled();
+    await expect(page.locator("[data-design-sheet]")).toHaveCount(0);
+    await page.getByRole("button", {name:"Filter by status"}).click();
+    await page.getByRole("menuitemradio", {name:"Awaiting quote"}).click();
+    await expect(rings).toHaveCount(0);
+    await page.getByRole("button", {name:"Clear search and filters"}).click();
+    await expect(rings).toHaveCount(4);
   });
 }

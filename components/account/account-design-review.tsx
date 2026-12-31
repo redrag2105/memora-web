@@ -165,7 +165,6 @@ export function AccountDesignReview({ order, ring, version, history, design, but
           setPreviewRead((current) => current?.asset === asset ? undefined : current);
           setMessage("The engraving image couldn’t be loaded. Open it again to try a fresh link.");
         }} />
-      <figcaption className="text-ring-primary/75">Saved engraving · Version {version.versionNo}</figcaption>
       {details?.fingerprint && <p className="text-sm text-customer-muted">{details.fingerprint.sizeMm} mm{details.fingerprint.rotationDeg !== undefined && ` · ${details.fingerprint.rotationDeg}° rotation`}</p>}
       {!loaded && <p role="status" className="text-sm">Loading saved engraving…</p>}
       {canSubmit && <Button type="button" variant="customer-primary" size="customer" className="w-fit"

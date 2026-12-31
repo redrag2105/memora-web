@@ -58,8 +58,8 @@ const rings = purchased.map((ring, index) => ({
 
 const absent = { state: "absent" };
 const ledger = [
-  { id: id(201), transactionType: "DEPOSIT", paymentStage: "DEPOSIT_P1", amount: 4725000, receiptNo: "QA-P1-1701" },
-  { id: id(202), transactionType: "PAYMENT", paymentStage: "FINAL_P3", amount: 11025000, receiptNo: "QA-P3-1701" },
+  { id: id(201), transactionType: "DEPOSIT", paymentStage: "DEPOSIT_P1", amount: total / 2, receiptNo: "QA-P1-1701" },
+  { id: id(202), transactionType: "PAYMENT", paymentStage: "FINAL_P3", amount: total / 2, receiptNo: "QA-P3-1701" },
 ].map(payment => ({ ...payment, currency: "VND", status: "SUCCEEDED", paymentMethod: "PAYOS",
   requestedAt: createdAt, completedAt: receivedAt }));
 

@@ -111,6 +111,10 @@ export function addStudioCartRings(items: { id: string; selection: AccountCartAd
 
 export async function prepareStudioCheckout(items: { id: string; selection?: AccountCartAddSelection; receipt?: StudioCartReceipt }[],
   lifecycle: StudioCartLifecycle, onFailure: (message: string, uncertain: boolean, code?: string, editDraftIds?: string[], editRingId?: string) => void) {
+  if (items.length !== 1) {
+    onFailure("Buy one ring here. To buy several, select them in your shopping bag.", false);
+    return;
+  }
   const handoff = {
     id: crypto.randomUUID(), draftIds: items.flatMap(({ receipt }) => receipt ? [receipt.draftId] : []),
     expectedCount: items.length, expires: Date.now() + 15 * 60_000, error: undefined as string | undefined,

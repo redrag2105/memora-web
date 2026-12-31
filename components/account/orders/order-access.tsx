@@ -56,7 +56,7 @@ export function OrdersSignIn({ heading, signInHref, guestHref, detail }: {
   return <OrderAccessScene>
     <OrderAccessHeading heading={heading} description={detail
       ? "Sign in to see the details, payments and delivery updates for this order."
-      : "Sign in to follow your rings from the first payment to delivery."}>
+      : "Sign in to follow your rings from checkout to delivery."}>
       {detail ? <>Your <em>order</em></> : <>My <em>orders</em></>}
     </OrderAccessHeading>
     <div className={s.actions}>

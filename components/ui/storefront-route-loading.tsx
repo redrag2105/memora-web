@@ -7,7 +7,8 @@ import { OriginalDesignLoading } from "@/components/shop/designer/atelier-creati
 import { GatewayLoading } from "@/components/shop/designer/studio-gate/gateway-lobby";
 import { CustomReferenceLoading } from "@/components/collection/product/custom-reference-loading";
 import { ProductDetailLoading } from "@/components/collection/product/product-detail-loading";
-import { CartWorkspaceLoading } from "@/components/cart/cart-workspace";
+import { CartSkeleton } from "@/components/cart/cart-layout";
+import { MyDesignsLoading } from "@/components/account/my-designs-loading";
 import { CheckoutLoading } from "@/components/cart/checkout-loading";
 import { OrdersRouteLoading } from "@/components/account/orders/order-gallery-loading";
 import { AuthenticationLoading } from "@/components/account/authentication-layout";
@@ -114,7 +115,8 @@ export function StorefrontRouteLoading({ pathname, search, accountConsultationEn
   if (pathname === "/design/new" || pathname.startsWith("/design/new/")) return <OriginalDesignLoading />;
   if (pathname.startsWith("/design/custom/")) return <CustomReferenceLoading />;
   if (pathname.startsWith("/design/")) return <CatalogRouteLoading page="studio" path={pathname} studioCollection={search?.get("collection")} studioFrom={search?.get("from")} />;
-  if (pathname === "/cart") return <CartWorkspaceLoading tab={search?.get("tab")} studioReturn={search?.get("studio")} />;
+  if (pathname === "/cart") return <CartSkeleton studioReturn={search?.get("studio")} />;
+  if (pathname === "/account/designs") return <MyDesignsLoading />;
   if (pathname === "/checkout") return <CheckoutLoading />;
   if (pathname === "/orders") return <OrdersRouteLoading guest={search?.get("view") === "guest"} orderId={search?.get("order") ?? undefined}
     ringOrderId={search?.get("ring") && !search.get("claim") ? search.get("order") ?? undefined : undefined} />;

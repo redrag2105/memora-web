@@ -3,7 +3,7 @@
 import { DepositPresentation } from "./deposit-presentation";
 import type { DepositOrder } from "./checkout-deposit";
 import deposit from "./deposit.module.css";
-import { depositCartHref, productDeposit, hasFingerprint } from "@/lib/orders/mainflow";
+import { productDeposit, hasFingerprint } from "@/lib/orders/mainflow";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { Collapsible } from "radix-ui";
 import { StorefrontLink as Link } from "@/components/ui/storefront-link";
@@ -356,7 +356,7 @@ export function CartPlaceOrder({ onDeposit, scope, draftKey, ticket: originalTic
             window.history.replaceState(null, "", `/checkout?${query}`);
             return;
           }
-          const href = order.status === "AWAITING_P1" ? depositCartHref(guest, order.orderId) : `/orders?${params}`;
+          const href = `/orders?${params}`;
           setPlaced({ href, number: order.orderNo });
           if (navigate) navigate(href, { replace: true });
           else router.replace(href);
@@ -493,7 +493,7 @@ export function CartPlaceOrder({ onDeposit, scope, draftKey, ticket: originalTic
       {placed ? <div className="grid gap-3">
         <p role="status" className="wrap-anywhere">Checkout reference · {placed.number}</p>
         <Button asChild variant="customer-primary" size="customer" className="w-fit">
-          <Link href={placed.href}>{placed.href.startsWith("/cart?") ? "View awaiting deposit" : "View order"}</Link>
+          <Link href={placed.href}>View order</Link>
         </Button>
       </div> : <>
         {reviewMode && !liveReview && <div ref={reviewHeading} tabIndex={-1} aria-label="Order review">
@@ -722,10 +722,10 @@ export function CartPlaceOrder({ onDeposit, scope, draftKey, ticket: originalTic
         {blocked && <p role="status">{blocked}</p>}
         <Button type="submit" form={formId} variant="customer-primary" className={deposit.primary}
           disabled={disabled} pending={operation === "place"} pendingLabel="Saving…">
-          {retry ? "Retry checkout" : reviewedTotal !== undefined ? "Accept price & pay deposit" : "Pay deposit"} <ArrowRight aria-hidden />
+          {retry ? "Retry checkout" : reviewedTotal !== undefined ? "Pay updated deposit" : "Pay deposit"} <ArrowRight aria-hidden />
         </Button>
         <Button type="submit" form={formId} value="later" variant="customer-secondary" size="customer-lg"
-          disabled={disabled}>Save to Awaiting Deposit</Button>
+          disabled={disabled}>Place order & pay later</Button>
       </div>
     </DepositPresentation>;
   }

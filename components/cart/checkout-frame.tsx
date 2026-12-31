@@ -23,7 +23,7 @@ export const checkoutLink = buttonVariants({ variant: "customer-tertiary", size:
 
 export function CheckoutFrame({ items = [], quote, children, origin, scope, loading, studioReturnHref, placementUnavailable, requestedDraftId,
   stage = "details", orderHref, orderLocked, orderSummary, transactionAction, onBack, preview, receiving, previewPricing, cartReturnHref }: {
-  items?: CheckoutItem[]; quote?: CartCheckoutQuote; children: ReactNode; origin?: "studio" | "custom"; scope?: "guest" | "account";
+  items?: CheckoutItem[]; quote?: CartCheckoutQuote; children: ReactNode; origin?: "studio" | "custom" | "designs"; scope?: "guest" | "account";
   loading?: boolean; studioReturnHref?: string; cartReturnHref?: string;
   placementUnavailable?: boolean;
   requestedDraftId?: string;
@@ -72,11 +72,13 @@ export function CheckoutFrame({ items = [], quote, children, origin, scope, load
     <FolioSurface checkout>{children}</FolioSurface>
   </main>;
   const presetHref = draftId && presetReturn?.draftId === draftId && presetReturn.scope === scope ? presetReturn.href : undefined;
-  const singleStudioRing = origin === "studio" && scope && items.length === 1;
-  const back = orderHref ?? studioReturnHref ?? presetHref ?? (singleStudioRing ? `/design/edit/${items[0].draftId}?scope=${scope}`
+  const fromDesigns = origin === "designs";
+  const quoted = items.length === 1 && !!items[0].quote;
+  const singleStudioRing = origin === "studio" && scope && items.length === 1 && !quoted;
+  const back = orderHref ?? (fromDesigns ? "/account/designs" : undefined) ?? studioReturnHref ?? presetHref ?? (singleStudioRing ? `/design/edit/${items[0].draftId}?scope=${scope}`
     : cartReturnHref ?? cartSelectionHref(items.map(({ draftId }) => draftId)));
   const summary = loading ? <CheckoutSummarySkeleton /> : orderSummary ?? (items.length > 0 && <CheckoutSummary items={items} quote={quote}
-    editHref={orderLocked || stage !== "details" ? undefined : presetHref ?? (items.length === 1 && scope ? `/design/edit/${items[0].draftId}?scope=${scope}` : undefined)}
+    editHref={orderLocked || fromDesigns || quoted || stage !== "details" ? undefined : presetHref ?? (items.length === 1 && scope ? `/design/edit/${items[0].draftId}?scope=${scope}` : undefined)}
     placementUnavailable={placementUnavailable} receiving={receiving} previewPricing={previewPricing}
     showReadiness={stage === "review"} />);
   const heading = orderHref || origin === "custom" && orderLocked ? "Pay your deposit"
@@ -89,7 +91,7 @@ export function CheckoutFrame({ items = [], quote, children, origin, scope, load
           ? <button type="button" onClick={onBack} className={cn(checkoutLink, "h-auto min-h-11 max-w-full justify-start gap-1.5 px-0 text-left text-xs whitespace-normal sm:text-sm")}>
             <ArrowLeft aria-hidden className="shrink-0" /> {origin === "custom" && stage === "details" ? "Back to design" : "Back to details"}
           </button> : <Link href={back} className={cn(checkoutLink, "h-auto min-h-11 max-w-full justify-start gap-1.5 px-0 text-left text-xs whitespace-normal sm:text-sm")}>
-          <ArrowLeft aria-hidden className="shrink-0" /> {orderHref?.startsWith("/cart?") ? "Back to deposits" : orderHref ? "Order Detail" : presetHref ? "Back to your ring" : studioReturnHref || singleStudioRing ? "Back to design" : "Back to cart"}
+          <ArrowLeft aria-hidden className="shrink-0" /> {orderHref ? "Order Detail" : fromDesigns ? "Back to My Designs" : presetHref ? "Back to your ring" : studioReturnHref || singleStudioRing ? "Back to design" : "Back to cart"}
         </Link>}
         <MemoraBrandLogo size="sm" variant="ocean" className={styles.headerLogo} />
         {preview && <span className="justify-self-end text-right text-xs font-medium text-customer-muted">Development preview</span>}

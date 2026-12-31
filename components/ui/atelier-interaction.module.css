@@ -26,7 +26,7 @@
   background: var(--luminous-ocean);
   color: var(--luminous-porcelain);
 }
-.checkbox[data-slot="checkbox"]:focus-visible {
+.checkbox[data-slot="checkbox"]:focus-visible:where(:not([data-escape-focus])) {
   outline: 2px solid var(--luminous-ocean);
   outline-offset: 3px;
   box-shadow: none;

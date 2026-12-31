@@ -70,7 +70,7 @@
   cursor: default;
 }
 .none[data-selected] svg { flex: none; color: var(--studio-accent); }
-.none:has(input:focus-visible) { outline: 2px solid var(--studio-accent); outline-offset: -2px; }
+.none:has(input:focus-visible:where(:not([data-escape-focus]))) { outline: 2px solid var(--studio-accent); outline-offset: -2px; }
 @media (max-width: 520px) {
   .service { grid-template-columns: minmax(0, 1fr); }
   .setup { padding: 0 .85rem .75rem; justify-self: end; }

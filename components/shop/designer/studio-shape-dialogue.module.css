@@ -59,9 +59,9 @@
   resize: none;
 }
 .dock textarea::placeholder { color: var(--pavilion-secondary); }
-.dock form:focus-within { border-color: #aa8b5d; }
+.dock form:focus-within:where(:not(:has([data-escape-focus]))) { border-color: #aa8b5d; }
 .dock textarea:focus-visible { outline: none; }
-.dock form:has(textarea:focus-visible) { outline: 1px solid #aa8b5d; outline-offset: 2px; }
+.dock form:has(textarea:focus-visible:where(:not([data-escape-focus]))) { outline: 1px solid #aa8b5d; outline-offset: 2px; }
 .dock [data-dialogue-footer] { border-top: 0; padding-top: 1px; }
 .dock [data-dialogue-keyhint] { margin-inline-start: auto; color: var(--pavilion-secondary); font-size: .75rem; }
 .scene[data-dialogue-active] .dock form { padding: .55rem .85rem; }
@@ -284,8 +284,8 @@
 [data-studio-theme] .reading { padding: .25rem 0; }
 [data-studio-theme] .chapterHeader { border-color: var(--studio-line); }
 [data-studio-theme] .scene[data-dialogue-active] .dock { position: relative; bottom: auto; }
-[data-studio-theme] .dock form:focus-within { border-color: var(--studio-accent); }
-[data-studio-theme] .dock form:has(textarea:focus-visible) { outline-color: var(--studio-accent); }
+[data-studio-theme] .dock form:focus-within:where(:not(:has([data-escape-focus]))) { border-color: var(--studio-accent); }
+[data-studio-theme] .dock form:has(textarea:focus-visible:where(:not([data-escape-focus]))) { outline-color: var(--studio-accent); }
 [data-studio-theme] .dock [data-dialogue-send]:disabled { background: var(--studio-paper); color: var(--studio-muted); }
 [data-studio-theme] .dock [data-dialogue-send-label] { display: inline; }
 [data-studio-theme] .scene .dock [data-dialogue-send] { width: auto; min-width: 3rem; min-height: 48px; }
@@ -293,7 +293,7 @@
   padding: clamp(.75rem, 1.2vw, 1.1rem);
   border-color: var(--studio-control-line);
 }
-[data-studio-theme] .scene:not([data-dialogue-compact]) .dock form:focus-within { border-color: var(--studio-accent); }
+[data-studio-theme] .scene:not([data-dialogue-compact]) .dock form:focus-within:where(:not(:has([data-escape-focus]))) { border-color: var(--studio-accent); }
 [data-studio-theme] .scene:not([data-dialogue-compact]) .dock textarea { field-sizing: fixed; min-block-size: 4.5rem; }
 [data-studio-theme] .turn {
   border-inline-end: 2px solid var(--studio-accent);

@@ -1,7 +1,7 @@
 import { useId } from "react";
 import styles from "./order-folio.module.css";
 
-type Emblem = "paid" | "pending" | "invoice" | "decline" | "consent" | "ended" | "refund";
+type Emblem = "paid" | "pending" | "invoice" | "quill" | "consent" | "ended" | "refund";
 
 // All motifs share the same engraving area inside the 39-unit bezel.
 function Engraving({ kind }: { kind: Emblem }) {
@@ -33,7 +33,7 @@ function Engraving({ kind }: { kind: Emblem }) {
         <circle cx="82" cy="76" r="9" strokeWidth="2"/>
         <path fill="currentColor" d="m82 71 3 5-3 5-3-5z"/>
       </>;
-    case "decline":
+    case "quill":
       return <>
         <path fill="currentColor" stroke="none" d="M53 90C55 61 70 45 93 44L88 57 79 60 87 60Q83 68 77 71L68 72 75 74Q68 80 60 82L86 50Q68 65 53 90Z"/>
         <path d="M86 50Q57 79 51 97M46 91q16-8 27-4t17-2q3-5-3-5-6 0-9 7t-16 8" strokeWidth="2"/>
@@ -73,11 +73,11 @@ function Seal({ kind }: { kind: Emblem }) {
   </svg>;
 }
 
-export function PromptSeal({ kind }: { kind: "decline" | "consent" }) {
+export function PromptSeal({ kind }: { kind: "quill" | "consent" }) {
   return <div className={styles.sealBanner} aria-hidden="true"><Seal kind={kind}/></div>;
 }
 
-export function PaymentArt({ kind }: { kind: Exclude<Emblem, "decline" | "consent"> }) {
+export function PaymentArt({ kind }: { kind: Exclude<Emblem, "quill" | "consent"> }) {
   return <div className={styles.paymentArt} aria-hidden="true">
     <div className={styles.paper}>
       <span>MEMORA</span>

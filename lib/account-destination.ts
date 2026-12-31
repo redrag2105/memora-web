@@ -3,10 +3,11 @@ import { cartDestinationLimit, cartDraftReturnDestination, exactOrderDraftIds } 
 import { canonicalMyRingsPath, myRingsHref, myRingsPath, physicalRingHref, physicalRingId } from "./my-rings-location.ts";
 
 const routes = new Map<string, readonly string[]>([
-  ["/cart", ["ring", "tab", "design", "resume"]],
+  ["/cart", ["ring", "tab"]],
   ["/checkout", ["ring", "purchase", "resume", "from"]],
   ["/orders", ["order", "view", "page", "status", "ring", "claim", "transaction", "payment", "notice"]],
   ["/account/claims", ["claim", "view", "page", "status"]],
+  ["/account/designs", ["design", "resume"]],
   ["/account/memory", ["card", "page", "order"]],
   ["/consultation", ["view"]],
   ["/privacy/requests", []],
@@ -83,10 +84,8 @@ export function accountDestination(value: unknown): string | undefined {
     }
     for (const item of values) {
       if (pathname === "/cart" && key === "tab" && item !== "deposit" && item !== "designs") return;
-      if (pathname === "/cart" && (key === "design" || key === "resume")) {
-        if (accepted.get("tab") !== "designs" || (key === "resume" && item !== "1")) return;
-      }
       if (!(preset ? presetFields[key as keyof typeof presetFields] : /^[\w-]{1,64}$/).test(item)) return;
+      if (pathname === "/account/designs" && key === "resume" && item !== "1") return;
       accepted.append(key, item);
     }
   }

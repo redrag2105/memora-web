@@ -1,19 +1,73 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import { Ellipsis, Trash2 } from "lucide-react";
+import { CircleMinus, Ellipsis, ShoppingBag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { OperationalDialog, StandardConfirmation } from "@/components/ui/folio-dialogs";
 import { cn } from "@/lib/utils";
-import { DesignCodeActions, useDesignCodeAction } from "./design-code-actions";
-import styles from "./cart.module.css";
+import { PreviewLinkActions, usePreviewLink } from "./design-code-actions";
+import styles from "./shopping-bag.module.css";
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { CheckoutRingThumbnail } from "./checkout-summary";
+import type { DesignPreviewDescriptor } from "@/lib/catalog/design-thumbnail";
+
+type BagRing = { draftId: string; updatedAt?: string; templateName: string; materialName: string; preview?: DesignPreviewDescriptor };
+
+export function RemoveRings({ rings, disabled, onRemove }: {
+  rings: readonly BagRing[]; disabled: boolean;
+  onRemove: (ids: readonly string[]) => Promise<boolean | void>;
+}) {
+  const [snapshot, setSnapshot] = useState<readonly BagRing[]>([]);
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const changed = rings.length !== snapshot.length || snapshot.some((r, i) => r.draftId !== rings[i]?.draftId || r.updatedAt !== rings[i]?.updatedAt);
+  const first = snapshot[0];
+  const plural = snapshot.length > 1;
+  async function confirm() {
+    if (pending || disabled || changed) return;
+    setPending(true);
+    try {
+      if (await onRemove(snapshot.map(r => r.draftId)) === false) setFailed(true);
+      else setSnapshot([]);
+    } catch {
+      setFailed(true);
+    } finally { setPending(false); }
+  }
+  return <Dialog open={!!first} onOpenChange={open => {
+    if (pending) return;
+    setFailed(false);
+    setSnapshot(open ? [...rings] : []);
+  }}>
+    <DialogTrigger className={styles.erase} disabled={disabled || !rings.length}
+      aria-label={rings.length === 1 ? `Remove ${rings[0].templateName}` : `Remove ${rings.length} selected rings`}>
+      <CircleMinus size={17} aria-hidden /> Remove
+    </DialogTrigger>
+    <DialogContent className={styles.confirm} overlayClassName={styles.veil} showCloseButton={!pending}>
+      {first && <>
+        <div className={styles.silk}>
+          <CheckoutRingThumbnail design={first.preview} materialName={first.materialName} />
+        </div>
+        <span>Shopping bag</span>
+        <DialogTitle>Remove {plural ? "these" : "this"} <em>{plural ? "rings" : "ring"}</em>?</DialogTitle>
+        <DialogDescription>{snapshot.map(r => r.templateName).join(", ")}</DialogDescription>
+        {(changed || failed) && !pending && <p role="alert">{failed ? "We couldn’t confirm removal. Check your bag before trying again." : "Your selection changed. Close this dialog and review it again."}</p>}
+        <div className={styles.decisions}>
+          <button type="button" autoFocus disabled={pending} onClick={() => setSnapshot([])}><ShoppingBag size={18} aria-hidden />Keep in bag</button>
+          <button type="button" disabled={disabled || pending || changed || failed} onClick={() => void confirm()}>
+            <CircleMinus size={18} aria-hidden />{pending ? "Removing…" : plural ? `Remove ${snapshot.length} rings` : "Remove ring"}
+          </button>
+        </div>
+      </>}
+    </DialogContent>
+  </Dialog>;
+}
 
 type CartDestructiveAction = { label: string; title: string; description: string; run: () => boolean | void | Promise<boolean | void> };
 
-function CartOptions({ label, disabled, duplicate, share, destructive, destructiveDisabled, removeLabel }: {
+function CartOptions({ label, disabled, duplicate, share, destructive, destructiveDisabled }: {
   label: string; disabled: boolean; duplicate?: () => void; share?: ReactNode; destructive?: CartDestructiveAction;
-  destructiveDisabled?: boolean; removeLabel?: string;
+  destructiveDisabled?: boolean;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState(false);
@@ -29,7 +83,7 @@ function CartOptions({ label, disabled, duplicate, share, destructive, destructi
   const itemClass = "min-h-11 cursor-pointer px-3 font-medium focus:bg-customer-disabled/55 focus:text-customer-ink";
 
   return <>
-    {(duplicate || share || destructive && !removeLabel) && <DropdownMenu open={menu} onOpenChange={setMenu} modal={false}>
+    {(duplicate || share || destructive) && <DropdownMenu open={menu} onOpenChange={setMenu} modal={false}>
       <DropdownMenuTrigger asChild>
         <Button ref={trigger} type="button" variant="customer-icon" size="customer-icon" aria-label={label} disabled={disabled}>
           <Ellipsis aria-hidden />
@@ -42,89 +96,55 @@ function CartOptions({ label, disabled, duplicate, share, destructive, destructi
           onSelect={duplicate}>Duplicate design</DropdownMenuItem>}
         {share && <DropdownMenuItem className={itemClass} disabled={disabled}
           onSelect={() => show("share")}>Share design</DropdownMenuItem>}
-        {destructive && !removeLabel && <DropdownMenuItem variant="destructive" disabled={disabled || destructiveDisabled}
+        {destructive && <DropdownMenuItem variant="destructive" disabled={disabled || destructiveDisabled}
           className={cn(itemClass, "data-[variant=destructive]:text-customer-error data-[variant=destructive]:focus:text-customer-error")}
           onSelect={() => show("destructive")}>{destructive.label}</DropdownMenuItem>}
       </DropdownMenuContent>
     </DropdownMenu>}
     {share && <OperationalDialog open={dialog === "share"} onOpenChange={(open) => { if (!open) setDialog(null); }}
-      size="selection" title="Share design" description="Manage the preview link and Design Code for this ring."
+      size="selection" title="Share design" description="Create or revoke a view-only link for this ring."
       onCloseAutoFocus={restore}>
       <div className="grid min-w-0 gap-3">{share}</div>
     </OperationalDialog>}
     {destructive && <StandardConfirmation open={dialog === "destructive"} onOpenChange={(open) => setDialog(open ? "destructive" : null)}
       destructive title={destructive.title} description={destructive.description} confirmLabel={destructive.label}
-      cancelLabel={removeLabel ? "Keep ring" : "Keep cart"} disabled={disabled || destructiveDisabled}
+      cancelLabel="Keep cart" disabled={disabled || destructiveDisabled}
       failureMessage="The change could not be confirmed. Review your cart before trying again."
-      onCloseAutoFocus={removeLabel ? undefined : restore} onConfirm={destructive.run}
-      trigger={removeLabel ? (
-        <Button type="button" variant="customer-danger-link" size="customer" className={cn("px-2", styles.remove)}
-          disabled={disabled || destructiveDisabled} aria-label={removeLabel}>Remove</Button>
-      ) : undefined} />}
+      onCloseAutoFocus={restore} onConfirm={destructive.run} />}
   </>;
 }
 
-export function CartItemOptions({ scope, draftId, name, disabled, sharingDisabled, duplicate, remove }: {
-  scope: "account" | "guest"; draftId: string; name: string; disabled: boolean;
-  sharingDisabled?: boolean; duplicate?: () => void; remove?: () => Promise<boolean | void>;
+export function CartItemMenu({ ring, scope, disabled, duplicate }: {
+  ring: BagRing; scope: "account" | "guest"; disabled: boolean; duplicate?: () => void;
 }) {
-  const shareLocked = disabled || Boolean(sharingDisabled);
-  const previewLink = useDesignCodeAction({ scope, draftId, disabled: shareLocked, purpose: "PREVIEW_LINK" });
-  const designCode = useDesignCodeAction({ scope, draftId, disabled: shareLocked });
-  return <CartOptions label={`Ring options for ${name}`} disabled={disabled} duplicate={duplicate} removeLabel={`Remove ${name}`}
-    share={!sharingDisabled && <>
-      <DesignCodeActions action={previewLink} />
-      <DesignCodeActions action={designCode} />
-    </>}
-    destructive={remove && {
-      label: "Remove ring", title: `Remove ${name}?`, run: remove,
-      description: scope === "account" ? "This saved ring will be removed from your cart. Any unused Design Code for this ring will be revoked."
-        : "This saved ring will be removed from your guest cart.",
-    }} />;
+  const previewLink = usePreviewLink({ scope, draftId: ring.draftId, disabled });
+  return <CartOptions label={`Ring options for ${ring.templateName}`} disabled={disabled} duplicate={duplicate}
+    share={<PreviewLinkActions action={previewLink} />} />;
 }
 
-export function CartSelection({ selected, selectable, checked, toggleAll, remove, removableCount, removing, scope, locked, stale, clear }: {
+export function CartSelection({ items, navigation, selected, selectable, checked, toggleAll, remove, removableCount, removing, menu, locked, stale, clear }: {
+  items: readonly BagRing[]; navigation: ReactNode;
   selected: readonly string[]; selectable: boolean;
   checked: boolean | "mixed"; toggleAll: () => void; remove: (ids: readonly string[]) => Promise<boolean>; removableCount: number;
-  removing: boolean; scope: "account" | "guest";
+  removing: boolean; menu?: ReactNode;
   locked: boolean; stale: boolean; clear?: () => Promise<boolean | void>;
 }) {
-  const [confirmation, setConfirmation] = useState<readonly string[]>([]);
   const count = selected.length;
-  const confirmedCount = confirmation.length;
-  const selectionChanged = confirmedCount !== count || confirmation.some((id, index) => id !== selected[index]);
-  return <div className={cn("flex flex-wrap items-center justify-between gap-x-2 py-1", styles.selection)}>
-    <label className="inline-flex min-h-11 items-center gap-2 rounded-md px-1 text-sm font-medium has-focus-visible:outline-2 has-focus-visible:outline-customer-ink">
-      <input type="checkbox" className="size-5 accent-customer-ink" disabled={locked || !selectable} checked={checked === true}
-        ref={(input) => { if (input) input.indeterminate = checked === "mixed"; }}
-        aria-checked={checked} onChange={toggleAll} />
-      Select all
-    </label>
-    <div className="ml-auto flex min-h-11 flex-wrap items-center justify-end gap-x-2">
-      <p aria-live="polite" className="text-right text-xs whitespace-nowrap text-customer-muted sm:text-sm">{count} selected</p>
-      <div className="w-20 shrink-0 sm:w-32">
-      <StandardConfirmation destructive onOpenChange={(open) => { if (open) setConfirmation([...selected]); }}
-        title={`Remove ${confirmedCount} selected ${confirmedCount === 1 ? "ring" : "rings"}?`}
-        description={selectionChanged ? "Your selection changed. Close this dialog and review it again."
-          : `${confirmedCount === 1 ? "This design will be removed from your cart." : "These designs will be removed from your cart."}${scope === "account" ? " Any unused Design Codes for the removed designs will be revoked." : ""}`}
-        cancelLabel={confirmedCount === 1 ? "Keep ring" : "Keep rings"}
-        confirmLabel={`Remove ${confirmedCount} ${confirmedCount === 1 ? "ring" : "rings"}`}
-        disabled={locked || stale || selectionChanged || count !== removableCount}
-        failureMessage="The cart may have changed. Review your selection before trying again."
-        onConfirm={() => remove(confirmation)} trigger={
-          <Button type="button" variant="customer-danger-link" size="customer"
-            aria-label={`Remove ${count} selected ${count === 1 ? "ring" : "rings"}`} disabled={locked || stale || count === 0 || count !== removableCount}
-            className={cn("w-full gap-1 px-1 text-xs whitespace-nowrap sm:text-sm", styles.remove,
-              !count && !removing && "invisible opacity-0")}>
-            <Trash2 aria-hidden className="size-3.5 shrink-0" />
-            <span>{removing ? "Removing…" : <>Remove<span className="max-sm:hidden"> selected</span></>}</span>
-          </Button>
-        } />
-      </div>
-      {clear && <CartOptions label="Cart options" disabled={locked} destructiveDisabled={stale} destructive={{
+  const rings = items.filter(item => selected.includes(item.draftId));
+  return <div className={styles.toolbar}>
+    <div className={styles.selection}>
+      <button type="button" disabled={locked || !selectable} onClick={toggleAll}>
+        {checked === true ? "Deselect all" : "Select all"}
+      </button>
+      <span aria-live="polite">{count} selected</span>
+      {count > 0 && <RemoveRings rings={rings} onRemove={remove}
+        disabled={locked || stale || removing || count !== removableCount || count !== rings.length} />}
+    </div>
+    {menu}
+    {navigation}
+    {clear && <CartOptions label="Cart options" disabled={locked} destructiveDisabled={stale} destructive={{
         label: "Clear cart", title: "Clear your guest cart?", description: "All saved rings in this guest cart will be removed.", run: clear,
       }} />}
-    </div>
     {removableCount < count && <p className="w-full text-sm text-customer-muted">
       {removableCount} of {count} selected rings can be removed. Deselect any ring without a Remove option to continue.
     </p>}

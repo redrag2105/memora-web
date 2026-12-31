@@ -511,7 +511,7 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
       setLocalFeedback({ text: actionBlocker ?? "Review your ring configuration before checking out.", error: true });
       return;
     }
-    const href = await mutation.checkout(reviewItems, owner, purchaseCheckpoint());
+    const href = await mutation.checkout([activeReview], owner, purchaseCheckpoint());
     if (href) depart({ href, proceed: () => openRoute(href) });
   }
 
@@ -660,7 +660,7 @@ export function StudioWorkspace({ initialRing, originalPreset, collectionHref, b
   const needsPurchaseAccount = !edit && owner?.key === "guest" &&
     reviewItems.some(({ selection }) => selection && selection.personalizationPackage !== "NONE");
   const actionLabel = openingCheckout ? "Checking availability…" : edit ? "Save changes" :
-    needsPurchaseAccount ? "Sign in to continue" : "Checkout";
+    needsPurchaseAccount ? "Sign in to continue" : "Buy now";
   const actionBlocker = missingQuoteDetails ? "Choose a starting metal and ring size for each ring."
     : edit ? saveBlockReason : checkoutBlockReason;
   const issue = activeProgress?.configurationIssue;

@@ -552,7 +552,7 @@
 .invitation svg { color:#ffdc97; flex:none; }
 .sectionContent .invitation :is(button,a):hover { background:#264966; }
 @media(prefers-reduced-motion:no-preference) {
-  .invitation:has(:is(button,a):is(:hover,:focus-visible)) .guide { transform:translateY(-3px) rotate(-5deg); }
+  .invitation:has(:is(button,a):is(:hover,:focus-visible:where(:not([data-escape-focus])))) .guide { transform:translateY(-3px) rotate(-5deg); }
   .invitation :is(button,a) { transition:background .2s; }
 }
 @media(min-width:62rem) {

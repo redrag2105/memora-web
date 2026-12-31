@@ -1,6 +1,5 @@
 "use client";
 
-import { belongsInOrders, depositCartHref } from "@/lib/orders/mainflow";
 import { orderHistoryPageLimit } from "@/lib/orders/order-history";
 import { useState, type ReactNode } from "react";
 import { ArrowUpRight } from "lucide-react";
@@ -28,9 +27,7 @@ export function OrderGallery({ guest = false, guestOrdersEnabled = false, initia
   const [page, setPage] = useState(() => paged ? readGalleryQuery(new URLSearchParams(location)).page : 1);
   const data = useOrderGalleryData(guest, initial, initialStatus, { ...defaultGalleryQuery, page }, onAccessLost,
     !paged && initial.totalPages > 1);
-  const source = data.history ?? data.page?.orders ?? [];
-  const orders = source.filter(belongsInOrders);
-  const pending = source.some(row => row.status === "AWAITING_P1" && !row.depositVerified);
+  const orders = data.history ?? data.page?.orders ?? [];
   const alternate = guest ? <Link href="/orders">View account orders</Link>
     : guestOrdersEnabled && <Link href="/orders?view=guest">Track a guest order</Link>;
   if (data.state === "loading") return <OrderGalleryLoading guest={guest} trackGuest={guestOrdersEnabled} />;
@@ -40,22 +37,20 @@ export function OrderGallery({ guest = false, guestOrdersEnabled = false, initia
     {!paged && initial.totalPages > 1 && <button onClick={() => setPaged(true)}>Browse by page</button>}{alternate}
   </OrderMessage>;
   const totalPages = data.history ? 1 : data.page.totalPages;
-  if (!orders.length && totalPages > 1) return <OrderMessage scene="empty" guest={guest} title={<>No paid orders <em>here</em></>}
-    description="Check another page for purchases with a confirmed deposit.">
-    {pending && <Link href={depositCartHref(guest)}>View pending deposits</Link>}
+  if (!orders.length && totalPages > 1) return <OrderMessage scene="empty" guest={guest} title={<>No orders <em>here</em></>}
+    description="Check another page for your orders.">
     {page < totalPages && <button onClick={() => setPage(page + 1)}>Next page</button>}
     {page > 1 && <button onClick={() => setPage(page - 1)}>Previous page</button>}
   </OrderMessage>;
   if (!orders.length) return <div data-empty-account-orders={!guest ? "" : undefined}>
-    <OrderMessage guest={guest} footer={emptyFooter} scene="empty" title={pending ? <>Awaiting <em>deposit</em></> : guest ? <>No guest orders <em>yet</em></> : <>Your first <em>ring</em></>}
-      description={pending ? "Your checkout is saved in the shopping bag. Your rings will appear here once your deposit is confirmed." : guest ? "We couldn’t find any guest purchases for the email you verified. If you signed in at checkout, check your account orders."
-        : "You’ll be able to follow your rings here once your deposit is confirmed."}>
-      {pending && <Link href={depositCartHref(guest)}>View pending deposits</Link>}
+    <OrderMessage guest={guest} footer={emptyFooter} scene="empty" title={guest ? <>No guest orders <em>yet</em></> : <>Your first <em>ring</em></>}
+      description={guest ? "We couldn’t find any guest purchases for the email you verified. If you signed in at checkout, check your account orders."
+        : "You’ll be able to follow your rings here after checkout."}>
       {guest && alternate}
       <Link href="/collection">Explore collection{!guest && <span><ArrowUpRight size={20} aria-hidden /></span>}</Link>
       {!guest && alternate}
     </OrderMessage>
   </div>;
   return <OrdersTheatre guest={guest} initial={{ ...data.page, orders, totalPages, total: totalPages > 1 ? undefined : orders.length }}
-    onPage={setPage} hasDeposits={pending} trackGuest={guestOrdersEnabled} onAccessLost={onAccessLost} />;
+    onPage={setPage} trackGuest={guestOrdersEnabled} onAccessLost={onAccessLost} />;
 }

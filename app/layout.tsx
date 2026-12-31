@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { EscapeFocus } from "@/components/ui/escape-focus";
 import { connection } from "next/server";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import {
@@ -109,6 +110,7 @@ export default async function RootLayout({
     >
       <head><script dangerouslySetInnerHTML={{ __html: placeReloadedDocument }} /></head>
       <body suppressHydrationWarning className="antialiased">
+        <EscapeFocus />
         <MarketingScrollProvider><NavigationFeedbackProvider><StorefrontSupportProvider support={support}>
           <NuqsAdapter><LunarCampaignProvider window={seasonalWindow} now={seasonalWindow ? requestTime : 0}
             allowPreview={process.env.NODE_ENV === "development"}>

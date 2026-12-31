@@ -63,7 +63,7 @@ test("each same-name physical ring selects exactly its own order item and Back r
     await expect(main.getByText(ring.displaySerial, { exact: true })).toBeVisible();
     await expect(main.getByText(ring.material + " · Size " + ring.size)).toBeVisible();
     await expect(main.locator('time[datetime="' + receivedAt + '"]')).toBeVisible();
-    await expect(main.getByText("Design preview")).toBeVisible();
+    await expect(main.getByText("Design preview")).toHaveCount(0);
     await expect(main.getByText("Under warranty")).toBeVisible();
     if (index === 0) await expect(main.getByRole("link", { name: "Open Digital Memory" })).toHaveAttribute("href", "/account/memory?card=" + memory.cardId);
     else await expect(main.getByRole("link", { name: "Open Digital Memory" })).toHaveCount(0);
@@ -100,12 +100,13 @@ test("each same-name physical ring selects exactly its own order item and Back r
   await expect(orderDetail.getByText(order.orderNo, { exact: false }).first()).toBeVisible();
   await expect(orderDetail.getByText("Invoice total", { exact: true })).toBeVisible();
   await expect(orderDetail.getByText(/15[.,\s]750[.,\s]000/).first()).toBeVisible();
-  await expect(orderDetail.getByText("Your order has been delivered.")).toBeVisible();
+  await expect(orderDetail.getByRole("region", { name: "Home delivery" }).getByText("Delivered", { exact: true })).toBeVisible();
   await expect(orderDetail.getByRole("button", { name: /View specifications for Nhẫn Dấu Ấn, ring [12]/ })).toHaveCount(2);
   await expect(orderDetail.getByText(/Completed|Delivered/).first()).toBeVisible();
   await orderDetail.getByRole("button", { name: "Transactions", exact: true }).click();
-  await expect(orderDetail.getByRole("button", { name: /View transaction for Initial payment,.*Paid/ })).toBeVisible();
-  await expect(orderDetail.getByRole("button", { name: /View transaction for Final payment,.*Paid/ })).toBeVisible();
+  await expect(orderDetail.getByRole("button", { name: /View transaction for Deposit,.*Paid/ })).toBeVisible();
+  await orderDetail.getByText("Balance paid", { exact: true }).click();
+  await expect(orderDetail.getByRole("button", { name: /View transaction for Balance,.*Paid/ })).toBeVisible();
   await expect(orderDetail.getByText(invoiceNo, { exact: false })).toBeVisible();
   await screenshot(page, info, "order-overview", true);
 });

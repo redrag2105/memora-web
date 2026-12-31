@@ -155,7 +155,8 @@ export function readCartSelection(items: readonly { draftId: string }[], search 
   return exactOrderDraftIds(new URLSearchParams(search).getAll("ring")).filter((id) => owned.has(id));
 }
 
-export function cartCheckoutHref(ids: readonly string[], resumeGuest = false, origin?: "studio") {
+export function cartCheckoutHref(ids: readonly string[], resumeGuest = false, origin?: "studio" | "designs") {
+  if (origin && ids.length !== 1) return "/cart";
   const draftIds = exactCheckoutDraftIds(ids);
   if (!draftIds.length) return "/cart";
   const query = new URLSearchParams(draftIds.map((id) => ["ring", id]));

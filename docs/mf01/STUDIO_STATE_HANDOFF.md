@@ -1,5 +1,9 @@
 # Studio checkpoint and transaction handoff
 
+**Current target.** Only Custom can save a draft. Preset offers no autosave or draft save. Revision editing takes place in Studio on the same blank. The Studio team owns the Preset exit warning.
+
+See [Shopping workspace](SHOPPING_WORKSPACE.md) for the customer states. Earlier implementation evidence is historical.
+
 ## What runs today
 
 - Protected Original, Preset and custom reference routes use CustomDesignAccess. useStudioOwner checks the current session on mount and invalidation. Login and permission checks still run before showing private work. Loading copy describes the requested page.
@@ -29,7 +33,7 @@ These are required semantics for integration, not deployed endpoint claims.
 | P1 | Draft create/update requires owner from session, stable design ID, source, expected version, canonical snapshot, client mutation ID and content digest. Recovery needs its own tab/session sequence, base version, expiry and tombstone. | Return persisted ID, version, digest and timestamp. Compare before acknowledging. Reject stale, deleted or locked records. Reauthenticate on 401, deny foreign access on 403, resolve 409/412 conflicts, surface field errors on 422. Local saves do not promise cloud sync or automatic reconnect. |
 | P1 | Generation and thumbnail jobs need owner, design and geometry IDs, version, source digest and request key. | Return durable job ID, attempt balance, status and matching artifact. Resume by ID. Ignore stale completions. No guarantee of server quota reconciliation or cross-device thumbnail freshness. |
 
-Custom price comes from jeweler assessment and a Manager quote. Accepted, unexpired quotes proceed to direct checkout. Do not route unquoted Custom work into ordinary cart purchase. Catalog constraints still apply, including any mandatory preset slots. Legacy after-deposit SW/Text assumptions conflict with this brief and need contract alignment.
+Studio edits one ring at a time. Select an authorized uploaded resource without reuploading it and preserve each ring’s consent and locks. Buy now checks out one ring. Only Shopping Bag supports multiple selections. Save Custom to My Designs or request pricing. Jeweler assesses feasibility internally. A quoted Custom stays in My Designs until the customer chooses Buy now or Add to cart. My Designs shows Quote details and Revise in Studio. Review quote in the Bag is read-only. Selection for Checkout expresses agreement. There is no separate acceptance or rejection step. Combine valid quoted Custom and Preset lines in one checkout. See [shopping states](SHOPPING_WORKSPACE.md) for the target. Earlier multi-ring workspace and single-quote redirects describe historical implementations.
 
 ## Acceptance evidence
 

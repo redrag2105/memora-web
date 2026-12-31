@@ -36,7 +36,18 @@ const itemSummary = z.object({
   preview: designPreviewSchema.optional().catch(undefined),
   maintenancePlan: z.literal(retailCarePlanCode).optional(),
 });
-const itemView = itemSummary.extend({ draftId: z.uuid(), reviewKey: digest.optional(), duplicateKey: digest.optional(), removeKey: digest.optional() });
+// Presentation data for an exact quoted revision. The legacy cart mapper never supplies this.
+const bagQuote = z.object({
+  draftId: z.uuid(), version: z.int().positive(), amount: money.positive(), explanation: label,
+  lines: z.array(z.object({ label, amount: money })).min(1),
+}).refine(quote => quote.lines.reduce((sum, line) => sum + line.amount, 0) === quote.amount);
+export type BagQuote = z.infer<typeof bagQuote>;
+const itemView = itemSummary.extend({
+  updatedAt: z.iso.datetime({ offset: true }).optional(), draftId: z.uuid(),
+  reviewKey: digest.optional(), duplicateKey: digest.optional(), removeKey: digest.optional(),
+  designVersion: z.int().positive().optional(),
+  quote: bagQuote.optional(),
+}).refine(item => !item.quote || item.quote.draftId === item.draftId && item.quote.amount === item.estimatedPrice);
 const cartView = z.object({ id: z.uuid().optional(), items: z.array(itemView), totalEstimatedPrice: money });
 export const accountCartViewSchema = z.object({ cart: cartView, claimKey: digest.optional() });
 export const guestClaimPreviewSchema = z.object({ items: z.array(itemSummary), revision: digest.optional() });

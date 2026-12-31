@@ -260,7 +260,7 @@
 }
 
 .label svg { flex: none; width: 20px; height: 20px; transition: transform 220ms var(--luminous-ease); }
-.exhibitLink:is(:hover, :focus-visible) .label svg { transform: translateY(5px); }
+.exhibitLink:is(:hover, :focus-visible:where(:not([data-escape-focus]))) .label svg { transform: translateY(5px); }
 
 .action,
 .retry {
@@ -278,12 +278,12 @@
 .action svg,
 .breadcrumb svg { flex: none; width: 16px; height: 16px; }
 .action svg { transition: transform 200ms var(--luminous-ease); }
-.exhibitLink:focus-visible .object { transform: translateY(-9px) rotate(-8deg) scale(1.035); }
-.exhibitLink:focus-visible [data-podium] .object { transform: translateY(-4px) scale(1.025); }
-.exhibitLink:focus-visible .stage::before { opacity: 1; }
-.exhibitLink:focus-visible .plinth::after { transform: scaleX(1.12); opacity: .64; }
-.exhibitLink:focus-visible .action svg,
-.designLink:focus-visible .action svg { transform: translate(3px, -3px); }
+.exhibitLink:focus-visible:where(:not([data-escape-focus])) .object { transform: translateY(-9px) rotate(-8deg) scale(1.035); }
+.exhibitLink:focus-visible:where(:not([data-escape-focus])) [data-podium] .object { transform: translateY(-4px) scale(1.025); }
+.exhibitLink:focus-visible:where(:not([data-escape-focus])) .stage::before { opacity: 1; }
+.exhibitLink:focus-visible:where(:not([data-escape-focus])) .plinth::after { transform: scaleX(1.12); opacity: .64; }
+.exhibitLink:focus-visible:where(:not([data-escape-focus])) .action svg,
+.designLink:focus-visible:where(:not([data-escape-focus])) .action svg { transform: translate(3px, -3px); }
 
 @media (hover: hover) and (pointer: fine) {
   .exhibitLink:hover .object { transform: translateY(-9px) rotate(-8deg) scale(1.035); }
@@ -497,10 +497,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .stage::before, .plinth::after, .object, .action svg, .label svg, .designImage img { transition: none; }
-  .exhibitLink:is(:hover, :focus-visible) .object,
-  .exhibitLink:is(:hover, :focus-visible) [data-podium] .object,
+  .exhibitLink:is(:hover, :focus-visible:where(:not([data-escape-focus]))) .object,
+  .exhibitLink:is(:hover, :focus-visible:where(:not([data-escape-focus]))) [data-podium] .object,
   .designLink:hover img,
-  .page a:is(:hover, :focus-visible) :is(.action, .label) svg { transform: none; }
+  .page a:is(:hover, :focus-visible:where(:not([data-escape-focus]))) :is(.action, .label) svg { transform: none; }
   .entrance { display: none; }
 }
 .atelierInvitation {

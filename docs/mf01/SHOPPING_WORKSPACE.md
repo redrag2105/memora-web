@@ -1,39 +1,42 @@
-# Giỏ hàng, đơn chờ cọc và My Designs
+# Shopping Bag, My Designs và Orders
 
-Theo `mainflows/LATEST` và quyết định mới nhất về cọc. Mã checkout chỉ trở thành đơn trong Orders khi đã xác nhận cọc 50% giá sản phẩm sau giảm giá, làm tròn lên một lần cho cả đơn. Phí giao không tính vào tiền cọc. Số dư sau QC thuộc Orders.
+Shopping Bag không hỗ trợ tạo, nhập hay đổi Shared Design Code để sao chép thiết kế cho Guest hoặc Customer. Liên kết xem trước chỉ cho phép xem.
 
-## Bản đồ màn hình
+## Mốc tạo đơn
 
-| Tab / màn hình | Dữ liệu hiển thị | Hành động của khách |
+Bấm Buy now từ Studio, My Designs hoặc Checkout từ giỏ gửi yêu cầu tạo đơn. Chỉ khi tạo thành công và có mã đơn mới đưa vào Orders, kể cả khi chưa mở QR hoặc chưa trả cọc. Nếu kết quả chưa rõ, đối soát thay vì tự tạo thêm đơn. Buy now chỉ mua nhẫn hiện tại. Không mở danh sách giỏ hoặc chọn thêm nhẫn khi Checkout. Hợp đồng API mới chưa có, không giả định endpoint hay payload.
+
+| Trang | Nội dung | Hành động |
 | --- | --- | --- |
-| **Shopping Bag** · `/cart` | Nhẫn khách đã thêm vào giỏ và thông số của từng dòng. Tạm tính chỉ gồm các dòng đang chọn. | Chọn nhẫn, chỉnh cấu hình hoặc quản lý món theo quyền hiện có. Giá cần kiểm tra lại phải được xác minh trước khi thanh toán. **Checkout** tiếp tục luồng Cart/Checkout hiện có. |
-| **Awaiting Deposit** · `/cart?tab=deposit` | Checkout của tài khoản hoặc Guest đã xác minh email đang ở `AWAITING_P1` và còn liên quan đến khoản cọc đầu. Mỗi dòng có mã đơn và trạng thái; chỉ hiển thị số tiền cọc khi chi tiết xác nhận còn được trả. | Mở từng đơn. Desktop có thẻ tóm tắt cạnh danh sách; mobile mở ngay dưới dòng. **View orders** đi tới danh sách đầy đủ. **Refresh payment status** đọc lại các trạng thái đang hiển thị. |
-| **My Designs** · `/cart?tab=designs`, lối cũ `/account/designs` | Bản thiết kế thuộc tài khoản trên thiết bị này, kèm tiến trình báo giá đúng phiên bản nếu có. Guest có thể mở Catalog để chọn Preset không khắc hoặc đăng nhập để dùng Studio. Giữ các phạm vi, tìm kiếm, phần xem chi tiết và Design Theatre hiện có. | **Start a design**, tìm theo tên, **Continue designing**, **Resume design** hoặc **Review options**. Với bản có tham chiếu giỏ đã lưu, mở preview rồi dùng **Shopping bag references** → **Check shopping bag** để mở đúng dòng theo `draftId`. |
-| **Orders** · `/orders` | Chỉ đơn đã xác nhận cọc, gồm chi tiết chính thức, các đợt thanh toán, biên nhận, tiến độ và giao nhận. Đơn đã cọc hoặc các đơn ở bước sau vẫn tra cứu tại đây. | Tìm theo mã đơn hoặc tên nhẫn. Mở đúng đơn qua `/orders?order=<orderId>`. Mở đúng nhẫn qua `/orders?order=<orderId>&ring=<ringItemId>` khi có quan hệ xác thực. |
+| Shopping Bag | Preset và Custom có giá đúng phiên bản do khách chủ động thêm. | Nhấn dòng xem thông số. Checkbox tròn chọn nhiều, độc lập với xem, sửa và xóa. Xóa từ thông số hoặc vùng lựa chọn có xác nhận. Checkout được nhiều Custom hoặc trộn với Preset. |
+| My Designs | Chỉ Custom thuộc tài khoản. | Xem các trạng thái bên dưới. Trang riêng, gồm cả nhẫn đã báo giá. Không có Preset hoặc đơn chờ cọc. |
+| Orders | Mọi đơn tạo thành công của chủ tài khoản hoặc Guest đã xác minh, gồm cả Awaiting deposit. | Xem chi tiết, mở lại Pay your deposit cho cùng đơn nếu đủ điều kiện. Không có tab Awaiting Deposit hoặc All trong Cart. |
 
-## Trạng thái trong Awaiting Deposit
+Trong Shopping Bag, nhãn PRESET có biểu tượng vương miện, nhãn CUSTOM có biểu tượng ngòi bút. Không lặp lại trạng thái sẵn sàng thanh toán hoặc đã có giá dưới tên nhẫn. Giữ nút Remove riêng cho vùng chọn và cửa sổ thông số. Dùng liên kết My Designs trên thanh điều hướng.
 
-| Khách thấy | Bằng chứng cần có | Nút chính |
-| --- | --- | --- |
-| **Deposit due** | Đơn thuộc phiên đăng nhập, cùng `orderId` ở danh sách và chi tiết, `AWAITING_P1`, bước `DEPOSIT_P1`, chưa có khoản P1 thành công hay đang xử lý. Chi tiết xác nhận có quyền trả cùng số tiền VND. | **Review and pay deposit** mở `/checkout?deposit=<orderId>&scope=account`. Checkout đọc lại order trước khi cho thanh toán. Guest dùng `scope=guest`. Link cũ từ Orders mở lại đúng checkout trong Cart. |
-| **Payment pending** | Chi tiết ghi nhận lần thanh toán P1 còn chờ xác nhận. | **View payment status** mở đúng phiên thanh toán. Số tiền trong Cart và CTA đặt cọc không xuất hiện trong thẻ này. |
-| **Payment session expired** | Link/lần trả tiền cũ hoặc thời hạn thanh toán hết hạn theo dữ liệu của đơn. | **Check again**. Khách xem lại trạng thái trước khi tiếp tục. |
-| **Payment unsuccessful** | Các lần trả P1 trước đây đã có kết quả cuối, đồng thời máy chủ xác nhận đơn được phép trả lại, còn nguyên liên kết và khoản phải trả. | **Review and pay deposit** tiếp tục đơn cũ. |
-| **Payment status unavailable** | Chi tiết tìm được đơn đang ở `AWAITING_P1`, nhưng chưa đủ bằng chứng để trả hoặc kiểm tra tiền. | **Check again**. |
-| **Không có dòng trong tab** | Có P1 `SUCCEEDED`, thuộc bước thanh toán khác, hoặc đơn đã chuyển sang xác nhận thiết kế, sản xuất, chờ bàn giao, hoàn tất hay hủy. | Theo dõi trong **Orders** theo quyền và trạng thái gốc. |
-| **No deposits due** | Kết quả đọc thành công, danh sách được kiểm tra đầy đủ và không có đơn phù hợp. | **View orders** nếu cần xem lịch sử. |
-| **Không tải được / không đủ kết quả** | Lỗi danh sách, thiếu chi tiết hoặc trả sai ID. Các dòng chưa xác minh không được đưa vào danh sách. | **Try again** hoặc **View orders**. Khi hết phiên, **Sign in** giữ đường trở lại tab. Khách vãng lai dùng **Verify guest email** nếu cờ guest orders được bật, giữ luồng xác minh hiện tại. |
+## Studio và phiên bản
 
-Desktop và mobile dùng chung quy tắc. Guest dùng `/cart?tab=deposit&view=guest`. Khi hết phiên, xác minh email qua `/orders?view=guest&return=deposit` rồi quay lại giỏ của Guest. Chỉ mở trả cọc khi số tiền khớp. Khi lịch sử vượt giới hạn tổng hợp, xem từng trang.
+- Studio chỉ thiết kế một nhẫn mỗi lần. Preset không tự lưu và không lưu nháp. Rời khi đang sửa chỉ hỏi xác nhận thoát, do nhóm Studio phụ trách. Hoàn tất chọn Add to cart hoặc Buy now. Guest chỉ mua Preset không khắc qua Catalog, xác minh email tại Checkout.
+- Custom đang sửa hiển thị **In progress**, mở tiếp tại Studio. **Design complete** cho sửa hoặc hỏi giá. **Awaiting quote** chỉ xem thông số. **Rejected** là Jeweler từ chối vì không khả thi, hiển thị lý do. Khách không thực hiện bước duyệt hoặc từ chối giá riêng.
+- Khi Manager gửi giá, giữ phiên bản đó ở My Designs với trạng thái **Quote ready**. Buy now chỉ mua nhẫn này. Add to cart thêm vào Bag để có thể mua cùng nhẫn khác. Xóa khỏi Bag vẫn giữ thiết kế. Tab Quote details trong My Designs giải thích từng khoản và có nút Revise in Studio. Review quote trong giỏ chỉ để xem. Phiên bản kế tiếp tăng số, giữ nguyên phôi nhẫn. Mọi lựa chọn khác có thể thay đổi trên bản mới theo quy tắc dịch vụ. Lưu lịch sử, không ghi đè bản đã gửi. Khi gửi lại, không cho Checkout bằng giá cũ. Phát hành lại giá cho cùng thiết kế không sửa không làm tăng phiên bản thiết kế.
+- Có thể tái sử dụng tài nguyên cá nhân hóa hợp lệ theo chủ sở hữu và consent từng nhẫn. SW khóa sau lần gắn thành công trên từng phiên bản. FP thật chỉ thu ở cửa hàng sau cọc.
 
-## Cách truy vết một thiết kế
+## Cọc và nhận hàng
 
-1. Vào **My Designs**, tìm tên thiết kế và mở preview. Có thể phân biệt các bản theo loại, ngày cập nhật và thông số. **Draft** là bản đã lưu, **Recovered draft** là bản phục hồi trên thiết bị và **Review options** là bản có lựa chọn cần kiểm tra.
-2. Nếu một nhẫn đã có tham chiếu Shopping Bag trong bản lưu, mở **Shopping bag references** và chọn **Check shopping bag**. Giỏ tìm theo `draftId` trong dữ liệu của phiên hiện tại. Nếu dòng đã bị xóa, giỏ hiển thị thông báo dòng không còn trong giỏ.
-3. Trước khi xác nhận cọc, kiểm tra mã tại **Awaiting Deposit**. Sau khi xác nhận, tìm mã trong **Orders**.
-4. **Related orders** của bản thiết kế cần dữ liệu ghép đúng chủ sở hữu, design key, phiên bản thiết kế, `orderId` và `ringItemId`. Web hiện có phần hiển thị và helper liên kết, nhưng nguồn đọc quan hệ này chưa kết nối. Khi khách lọc **Ordered designs**, thư viện báo liên kết chưa khả dụng và có nút **View orders**. Việc tìm đơn theo mã hoạt động độc lập.
-5. Bản Custom đã hoàn tất có thể chỉnh trong Studio tới khi gửi yêu cầu. Khi gửi, khóa phiên bản. Jeweler kiểm tra tính khả thi, có thể hỏi thêm hoặc báo không khả thi. Manager báo giá. Khách có thể đồng ý để sang Checkout hoặc từ chối. Khi hết hạn, yêu cầu giá mới cho cùng phiên bản. Âm thanh và Text không có bước duyệt sau cọc.
-6. Hợp đồng tạm `/api/account/design-progress` ghép tài khoản, mã thiết kế, thời điểm lưu và phiên bản. Chưa có BE mới. Dữ liệu thiết bị không tự tạo giá, giao dịch hay xác nhận thành công. Trong môi trường QA, từ memora-web chạy `node ../.workspace-artifacts/customer/galleries/Memora-Customer-QA/tools/preview-orders.cjs --designs` với web đang chạy trên localhost:5176. Thêm `--check` để tự kiểm tra trong Edge. Mock chỉ tồn tại trong cửa sổ thử nghiệm, không gọi PayOS.
+- Trang Checkout dùng thay cho popup Review selection. Chọn phương thức thanh toán và nhận hàng. Home delivery chỉ chọn địa chỉ, chưa chọn ngày hoặc khung giờ. Chốt lựa chọn rồi chỉ đọc trong Order Details cho tới Ready for handover. Không hẹn ngày nhận FP ở Checkout.
+- Cọc bằng 50% tổng sản phẩm sau giảm giá, làm tròn lên một lần cho cả đơn, loại phí giao. Order Details và Checkout dùng chung popup Pay your deposit. Trạng thái giao dịch chờ, lỗi hoặc hết hạn thuộc đúng đơn trong Orders. Chỉ xác nhận cọc khi đối soát thành công. Không mở sản xuất hoặc thu FP thật chỉ vì đã tạo đơn.
+- Khi toàn bộ đơn đạt QC, ở Ready for handover và còn chờ xác nhận, Order Details tự mở popup thông báo hoàn thành, nêu lựa chọn từ Checkout và hỏi giữ hay đổi. Đóng popup không đồng nghĩa xác nhận. Chỉ sau khi chốt Home delivery mới chọn ngày và khung giờ. Pickup không hiện lịch giao. Phí giao và xác nhận lịch theo MF03, lịch đề xuất chưa phải lịch chính thức.
+
+## Tra cứu và quyền chia sẻ
+
+- Mỗi lần Guest tra cứu đơn phải xác minh bằng OTP mới qua đúng email Checkout. OTP không thay mã bàn giao.
+- Khi đăng ký tài khoản bằng email đã xác minh có đơn Guest, luôn cho chọn Đồng bộ hoặc Để sau cho tới khi các đơn đó được liên kết.
+- Sau khi nhận nhẫn, chủ đơn đăng nhập đặt PIN và tự chia sẻ liên kết kèm PIN. Người xem không cần tài khoản. Đổi PIN yêu cầu tất cả nhập lại, xóa PIN ngừng chia sẻ. Không gửi lời mời qua email, không lưu email người xem, không thu hồi từng người.
+- Khi đạt QC báo khách qua thông báo và email kèm số dư. Nếu đơn chưa tiến triển, nhắc lại qua cả hai kênh sau 3, 7 và 14 ngày. Sau 30 ngày báo Quản lý. Đơn vẫn chờ để Quản lý liên hệ và quyết định.
+
+## Phạm vi H.5
+
+Bản thử độc lập trong Concept → Giỏ hàng dùng dữ liệu giả trong phiên, QR không thanh toán, giao diện chuyển tiếp Studio chỉ minh họa. Không kết nối backend. Các bản ghi dưới đây là lịch sử triển khai trước H.5.
 
 ## Ghi nhận lần tích hợp trước (baseline e629eea)
 
@@ -47,7 +50,7 @@ Desktop và mobile dùng chung quy tắc. Guest dùng `/cart?tab=deposit&view=gu
 
 ### Các file triển khai
 
-- `app/(marketing)/cart/page.tsx`, `components/cart/my-designs.tsx`.
+- `app/(marketing)/cart/page.tsx`, `app/(marketing)/account/designs/page.tsx`
 - `components/cart/cart-layout.tsx`, `components/cart/cart-workspace.tsx`, `components/cart/cart-workspace-navigation.tsx`, `components/cart/cart-workspace.module.css`
 - `components/cart/awaiting-deposit.tsx`, `lib/orders/initial-deposit.ts`, `lib/shopping-workspace.test.mjs`, `lib/account-destination.ts`
 - `components/account/my-designs.tsx`, `docs/mf01/SHOPPING_WORKSPACE.md`, `docs/CURRENT_STATE.md`

@@ -72,7 +72,7 @@ export function EngravingSelection({ options, onSelect, single = false, label = 
       const card = cn("rounded-xl border transition-colors motion-reduce:transition-none",
         selected ? "border-(--luminous-ocean) bg-(--luminous-solid-gold)/15" : "border-ring-primary/20 bg-(--luminous-porcelain)");
       const choice = <label key={service} className={cn(
-        "relative flex min-h-[4.625rem] min-w-0 items-center gap-2.5 px-2.5 py-2.5 has-[:focus-visible]:rounded-xl has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-(--luminous-lapis)",
+        "relative flex min-h-[4.625rem] min-w-0 items-center gap-2.5 px-2.5 py-2.5 has-[:focus-visible:not([data-escape-focus])]:rounded-xl has-[:focus-visible:not([data-escape-focus])]:outline-2 has-[:focus-visible:not([data-escape-focus])]:outline-offset-2 has-[:focus-visible:not([data-escape-focus])]:outline-(--luminous-lapis)",
         card,
         disabled ? "opacity-60" : "cursor-pointer hover:border-ring-primary/60")}>
           <input type={single ? "radio" : "checkbox"} name={single ? name : undefined} className="peer sr-only"
@@ -121,7 +121,7 @@ export function EngravingPlacementChoices<Value extends string>({ label, options
   return <fieldset data-engraving-placement="" className="min-w-0" aria-describedby={issue ? id : undefined}>
     <legend className="mb-2 text-sm font-semibold">{label}</legend>
     <div className={compact ? "grid auto-rows-fr grid-cols-2 gap-2" : "flex flex-wrap gap-2"}>
-      {options.map((option) => <label key={option.value} className={cn("relative flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-ring-primary/25 px-2 py-1 text-center text-sm transition-colors hover:border-ring-primary/65 has-[:checked]:border-(--luminous-ocean) has-[:checked]:bg-(--luminous-solid-gold)/15 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 motion-reduce:transition-none",
+      {options.map((option) => <label key={option.value} className={cn("relative flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[10px] border border-ring-primary/25 px-2 py-1 text-center text-sm transition-colors hover:border-ring-primary/65 has-[:checked]:border-(--luminous-ocean) has-[:checked]:bg-(--luminous-solid-gold)/15 has-[:focus-visible:not([data-escape-focus])]:outline-2 has-[:focus-visible:not([data-escape-focus])]:outline-offset-2 motion-reduce:transition-none",
         compact ? "min-w-0 font-medium" : "min-w-24 flex-1")}>
         <input type="radio" name={id} checked={value === option.value} className="sr-only"
           aria-invalid={value === option.value && Boolean(issue) || undefined} onChange={() => onChange(option.value)} />

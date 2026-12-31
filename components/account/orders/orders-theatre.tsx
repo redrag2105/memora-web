@@ -10,7 +10,6 @@ import { orderTabs } from "@/lib/orders/order-customer-status";
 import { defaultGalleryQuery, filterOrderHistory, galleryDates, galleryHref, galleryOrderDate, gallerySorts,
   matchingRing, readGalleryQuery, validGalleryRange, validOrderSearch, type GalleryQuery } from "@/lib/orders/order-gallery-query";
 import { prefersReducedMotion } from "@/lib/ui/reduced-motion";
-import { depositCartHref } from "@/lib/orders/mainflow";
 import { useGuestOrderArtwork, useOrderJournalDesigns } from "./order-gallery-client";
 import { clearOrderGalleryReturn, openGalleryOrder, readOrderGalleryReturn, useOrdersLocation, writeGalleryQuery } from "./order-gallery-navigation";
 import { describeOrderExhibit, OrderAmount } from "./order-journal-row";
@@ -46,8 +45,8 @@ function Refine({ query, update }: { query: GalleryQuery; update: (change: Parti
   </>;
 }
 
-export function OrdersTheatre({ onPage, hasDeposits, initial, guest, trackGuest, onAccessLost }: {
-  onPage: (page: number) => void; hasDeposits?: boolean; initial: AccountOrdersPage; guest: boolean; trackGuest: boolean; onAccessLost: (issue: CollectionIssue) => void;
+export function OrdersTheatre({ onPage, initial, guest, trackGuest, onAccessLost }: {
+  onPage: (page: number) => void; initial: AccountOrdersPage; guest: boolean; trackGuest: boolean; onAccessLost: (issue: CollectionIssue) => void;
 }) {
   const location = useOrdersLocation();
   const urlQuery = readGalleryQuery(new URLSearchParams(location));
@@ -202,7 +201,6 @@ export function OrdersTheatre({ onPage, hasDeposits, initial, guest, trackGuest,
     <OrderTide className={s.tide} orderId={active.id} />
     <div className={s.top} inert={searching}>
       <h1>{guest ? "Guest orders" : "My orders"} <sup>{count}</sup></h1>
-      {hasDeposits && <StorefrontLink href={depositCartHref(guest)} data-deposits="" className={s.guest}>Pending deposits <ArrowUpRight size={15} /></StorefrontLink>}
       {guest ? <StorefrontLink href="/orders" className={s.guest} prefetch={false}>View account orders <ArrowUpRight size={15} /></StorefrontLink>
         : trackGuest && <StorefrontLink href="/orders?view=guest" className={s.guest}>Track a guest order <ArrowUpRight size={15} /></StorefrontLink>}
       <button ref={launcher} className={s.launch} onClick={() => toggle(true)} aria-expanded={searching}>

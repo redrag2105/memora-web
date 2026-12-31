@@ -93,7 +93,7 @@ export function DepositPresentation({ result, complete, back, locked, paid, rema
     <header className={s.header}>
       {typeof back === "function"
         ? <button type="button" disabled={locked} onClick={back}><ArrowLeft size={17} aria-hidden />Edit details</button>
-        : <Link href={back}><ArrowLeft size={17} aria-hidden />{complete ? "My orders" : "Back to cart"}</Link>}
+        : <Link href={back}><ArrowLeft size={17} aria-hidden />{complete ? "My orders" : "View order"}</Link>}
       <MemoraBrandLogo variant="ocean" />
     </header>
     <div className={s.spread}>

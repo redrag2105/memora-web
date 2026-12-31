@@ -74,7 +74,7 @@
   box-shadow: inset 2px 0 var(--commerce-ink);
 }
 .row[data-targeted] { scroll-margin-top: calc(var(--storefront-header-height, 64px) + 12px); }
-.row[data-targeted]:focus { outline: 2px solid var(--commerce-ink); outline-offset: -2px; }
+.row[data-targeted]:focus:where(:not([data-escape-focus])) { outline: 2px solid var(--commerce-ink); outline-offset: -2px; }
 @media (hover: hover) {
   .row:not([data-selected]):hover { background-color: var(--commerce-highlight); }
 }

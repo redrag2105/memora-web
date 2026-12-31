@@ -123,8 +123,8 @@
 }
 
 .explore svg { width: 17px; height: 17px; transition: transform 200ms var(--luminous-ease); }
-.explore:is(:focus-visible, :hover) { background: transparent; color: var(--chapter-ink); border-color: currentColor; }
-.explore:is(:focus-visible, :hover) svg { transform: translate(3px, -3px); }
+.explore:is(:focus-visible:where(:not([data-escape-focus])), :hover) { background: transparent; color: var(--chapter-ink); border-color: currentColor; }
+.explore:is(:focus-visible:where(:not([data-escape-focus])), :hover) svg { transform: translate(3px, -3px); }
 .explore:focus-visible { outline: 2px solid var(--chapter-ink); outline-offset: 4px; }
 
 .gallery {
@@ -272,5 +272,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .explore, .explore svg { transition: none; }
-  .explore:is(:focus-visible, :hover) svg { transform: none; }
+  .explore:is(:focus-visible:where(:not([data-escape-focus])), :hover) svg { transform: none; }
 }

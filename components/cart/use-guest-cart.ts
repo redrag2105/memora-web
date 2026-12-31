@@ -99,7 +99,7 @@ export function useGuestCart(preserveOnRefresh = false) {
     setSizeEditor(null);
   }, []);
 
-  const load = useCallback(async (session: "ensure" | "restart" | "current", savedDraftId?: string, resetSession = false) => {
+  const load = useCallback(async (session: "ensure" | "restart" | "current", resetSession = false) => {
     if (preserveOnRefresh && active.current && !resetSession) return;
     const prior = preserveOnRefresh && session !== "restart" && !resetSession ? lastCart.current : undefined;
     active.current?.abort();
@@ -123,7 +123,7 @@ export function useGuestCart(preserveOnRefresh = false) {
       if (session === "restart") await restartGuestSession(controller.signal);
       const cartRevision = watchStudioCart();
       const cached = peekCartRead();
-      const shared = preserveOnRefresh && !savedDraftId && session !== "restart" &&
+      const shared = preserveOnRefresh && session !== "restart" &&
         cached?.scope === "guest" && cached.owner === owner ? await readStudioCart(Boolean(prior)).catch(() => undefined) : undefined;
       const cart = shared?.scope === "guest" && shared.owner === owner ? shared.cart : await loadGuestCart(controller.signal);
       if (active.current === controller) {
@@ -144,9 +144,6 @@ export function useGuestCart(preserveOnRefresh = false) {
           }
         } else if (prior?.id === cart.id) setSelected((previous) => retainCartSelection(previous, cart.items));
         else setSelected([]);
-        if (savedDraftId && cart.items.some(({ draftId }) => draftId === savedDraftId)) {
-          toast.success("A copy of the shared design was added to your cart.", { id: `cart-import:${savedDraftId}` });
-        }
       }
     } catch (error) {
       if (active.current !== controller || controller.signal.aborted) return;
@@ -172,7 +169,7 @@ export function useGuestCart(preserveOnRefresh = false) {
     window.addEventListener(studioCartSettled, onStudioCart);
     const channel = getGuestSessionChannel();
     function onSessionChange(event: MessageEvent<unknown>) {
-      if (event.data === guestSessionChanged) void load("current", undefined, true);
+      if (event.data === guestSessionChanged) void load("current", true);
     }
     channel?.addEventListener("message", onSessionChange);
     return () => {
@@ -284,7 +281,7 @@ export function useGuestCart(preserveOnRefresh = false) {
       if (expiry) {
         setSelected([]);
         setState(cartError(expiry));
-      } else if (error instanceof CartRemovalScopeChanged) void load("current", undefined, true);
+      } else if (error instanceof CartRemovalScopeChanged) void load("current", true);
       else setFeedback({ text: "Removal could not be confirmed. Refresh your cart before trying again.", error: true, focus: true });
       return false;
     } finally {

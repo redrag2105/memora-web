@@ -9,7 +9,7 @@ import { canStartOrderClaim } from "@/lib/account-claim-submission";
 import { productionAuthorizationStatus } from "@/lib/order-production-lock";
 import { canReviewDirectCancellation } from "@/lib/pre-production-cancellation";
 import { postLockCancellationOrderStatus } from "@/lib/order-cancellation";
-import { balanceStates } from "@/lib/orders/mainflow";
+import { productDeposit, balanceStates } from "@/lib/orders/mainflow";
 import type { GuestOrderView } from "@/lib/guest-orders";
 import { actionClass as buttonClass, primaryAction } from "./account-order-records";
 import { OrderDetailLayout, OrderRingGallery, OrderRingRow, OrderSection, OrderSupportActions, detailSection as panelClass, quoteFinance } from "./order-detail-layout";
@@ -48,7 +48,7 @@ export function GuestOrderOverview({ result, selection, load, pending, heading, 
   const handover = orderHasHandover(order, result.storeHandoverStatusAvailable);
   const showPayment = !["REQUESTED", "PROCESSING", "REFUND_PENDING"].includes(result.cancellation?.status ?? "") && result.paymentsAvailable &&
     ((balanceStates.includes(order.status) && confirmation?.stage !== "FINAL_P3") ||
-      (order.status === "AWAITING_P1" && !order.productionWait && confirmation?.stage !== "DEPOSIT_P1"));
+      (order.status === "AWAITING_P1" && !order.depositVerified && !!order.productTotal && !order.productionWait && confirmation?.stage !== "DEPOSIT_P1"));
   const authorization = productionAuthorizationStatus.safeParse(order.status).success;
   const activeCancellation = result.cancellation && ["REQUESTED", "PROCESSING", "REFUND_PENDING"].includes(result.cancellation.status);
   const support = !activeCancellation && (Boolean(result.cancellation) || canReviewDirectCancellation(order.status, "guest") ||
@@ -75,7 +75,7 @@ export function GuestOrderOverview({ result, selection, load, pending, heading, 
 
   return <OrderDetailLayout key={order.id} order={order} back={back} heading={heading} priority={priority} pieces={result.rings}
     hasHandover={handover} receiving={receiving}
-    payment={showPayment && <OrderPayOsPayment deliveryHold={deliveryHold} key={order.id} orderId={order.id} scope="guest" emphasized={false} disabled={pending}
+    payment={showPayment && <OrderPayOsPayment depositOrder={order.status === "AWAITING_P1" && order.productTotal ? productDeposit(order.productTotal) : undefined} deliveryHold={deliveryHold} key={order.id} orderId={order.id} scope="guest" emphasized={false} disabled={pending}
       onAccessExpired={() => load(selection, false)} onOrderUpdated={() => load(selection, false, true)} onPaymentConfirmed={setConfirmation} />}
     nextAction={confirmation ? "View confirmation" : activeCancellation ? "View cancellation" : productionWait ? "View update" :
       priorityHandover ? "Receiving details" : undefined}

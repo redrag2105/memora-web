@@ -282,7 +282,7 @@
   color: var(--color-customer-error);
   text-decoration-color: color-mix(in srgb, currentColor 58%, transparent);
 }
-.theme[data-studio-theme] :is(button, a):is([data-studio-danger], [data-variant="customer-danger-link"]):is(:hover, :focus-visible) {
+.theme[data-studio-theme] :is(button, a):is([data-studio-danger], [data-variant="customer-danger-link"]):is(:hover, :focus-visible:where(:not([data-escape-focus]))) {
   text-decoration-color: currentColor;
   outline-color: currentColor;
 }
@@ -619,7 +619,7 @@
 }
 .shell [data-studio-audio-upload] { cursor: pointer; }
 .shell [data-studio-audio-upload]:has(input:disabled) { cursor: default; opacity: .6; }
-.shell [data-studio-audio-upload]:has(input:focus-visible) { outline: 2px solid var(--studio-accent); outline-offset: 2px; }
+.shell [data-studio-audio-upload]:has(input:focus-visible:where(:not([data-escape-focus]))) { outline: 2px solid var(--studio-accent); outline-offset: 2px; }
 .shell [data-signature-editor] > [data-engraving-placement] {
   padding-block-start: .65rem;
   border-block-start: 1px solid var(--studio-line);

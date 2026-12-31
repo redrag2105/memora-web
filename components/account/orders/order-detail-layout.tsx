@@ -305,7 +305,7 @@ export function OrderDetailLayout({ order, invoice, support, hasHandover, receiv
                     </div>
                     {finance.paid !== undefined && <div className={styles.financeFact}><dt>Paid</dt><dd className="tabular-nums">{orderMoney(finance.paid, finance.currency)}</dd></div>}
                     {finance.remaining !== undefined && finance.remaining !== finance.due && <div className={styles.financeBalance}><dt>Balance</dt><dd className="tabular-nums">{orderMoney(finance.remaining, finance.currency)}</dd></div>}
-                    {finance.due !== undefined && <div className={styles.financeBalance}><dt>Due now</dt><dd className="tabular-nums">{orderMoney(finance.due, finance.currency)}</dd></div>}
+                    {finance.due !== undefined && <div className={styles.financeBalance}><dt>{order.status === "AWAITING_P1" ? "50% deposit" : "Due now"}</dt><dd className="tabular-nums">{orderMoney(finance.due, finance.currency)}</dd></div>}
                   </dl>)}
                 <SummaryPanels.Provider value={{ active, select: selectPanel }}>
                   <div className={styles.financialControls} onKeyDown={event => {

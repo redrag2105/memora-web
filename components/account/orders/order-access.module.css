@@ -147,7 +147,7 @@
   color:var(--ink);
 }
 .field input[name=otp] { font-size:22px; font-weight:650; font-variant-numeric:tabular-nums; letter-spacing:.42em; }
-.field input:focus { border-color:#183f5b; box-shadow:0 0 0 3px #315b771e; }
+.field input:focus:where(:not([data-escape-focus])) { border-color:#183f5b; box-shadow:0 0 0 3px #315b771e; }
 .error { color:#862b2a; overflow-wrap:anywhere; }
 .error button { min-height:44px; text-decoration:underline; text-underline-offset:4px; font-weight:650; }
 .scene[data-order-scene] .title { font-size:clamp(54px,5.35vw,105px); line-height:1.08; }

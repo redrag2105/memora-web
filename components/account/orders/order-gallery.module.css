@@ -166,7 +166,7 @@ a.row { cursor: pointer; }
 .unavailableAmount { font-size: .75rem; }
 .orderAction { display: inline-flex; min-height: 1.8rem; align-items: center; gap: .3rem; color: #f1d4a1; font-size: .82rem; font-weight: 740; }
 .orderAction > span { display: grid; place-items: center; }
-a.row:is(:hover, :focus-visible) .orderAction { text-decoration: underline; text-underline-offset: .25em; }
+a.row:is(:hover, :focus-visible:where(:not([data-escape-focus]))) .orderAction { text-decoration: underline; text-underline-offset: .25em; }
 
 .row[data-preview-index] .caption { padding-inline: .35rem; color: #14293d; }
 .row[data-preview-index] :is(.orderMeta, .ringSpec) { color: #4d6172; }
@@ -200,7 +200,7 @@ a.row:is(:hover, :focus-visible) .orderAction { text-decoration: underline; text
 
 @media (prefers-reduced-motion: no-preference) {
   .ringMount { transition: transform .42s var(--luminous-ease); }
-  a.row:focus-visible .ringMount { transform: translateY(-.25rem) scale(1.04); }
+  a.row:focus-visible:where(:not([data-escape-focus])) .ringMount { transform: translateY(-.25rem) scale(1.04); }
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
