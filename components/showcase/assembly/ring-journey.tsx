@@ -61,7 +61,10 @@ export function RingJourney() {
       const stop = bindJourney(node, motion);
       const controller = new AbortController();
       let current: AssemblyModels | undefined;
-      if (window.WebGL2RenderingContext) {
+      let started = false;
+      function loadStage() {
+        if (started || controller.signal.aborted || !window.WebGL2RenderingContext) return;
+        started = true;
         load()
           .then((module) => {
             controller.signal.throwIfAborted();
@@ -84,7 +87,11 @@ export function RingJourney() {
             if (!controller.signal.aborted) failed();
           });
       }
+      const observer = typeof IntersectionObserver === "undefined" ? undefined : new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) { observer?.disconnect(); loadStage(); } }, { rootMargin: "800px 0px" });
+      if (observer) observer.observe(node);
+      else loadStage();
       return () => {
+        observer?.disconnect();
         controller.abort();
         stop();
         current?.dispose();

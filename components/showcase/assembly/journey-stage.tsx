@@ -550,9 +550,12 @@ function Product({ models, motion, ready, failed }: Props) {
       5,
       4 + Math.cos(t * 41),
     );
-    if (!pending.current) {
+    if (!pending.current && motion.invalidate) {
       pending.current = true;
-      requestAnimationFrame(ready);
+      requestAnimationFrame(() => {
+        if (motion.invalidate) ready();
+        else pending.current = false;
+      });
     }
   }, -1);
   return (
